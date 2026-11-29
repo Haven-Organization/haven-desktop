@@ -5,7 +5,15 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-import { type PropsWithChildren, type JSX, cloneElement, isValidElement, useRef, useState } from "react";
+import {
+    type PropsWithChildren,
+    type JSX,
+    type ReactNode,
+    cloneElement,
+    isValidElement,
+    useRef,
+    useState,
+} from "react";
 import React from "react";
 import {
     FloatingArrow,
@@ -35,6 +43,15 @@ export interface ReactionsRowButtonTooltipViewSnapshot {
      * The formatted list of sender names who reacted.
      */
     formattedSenders?: string;
+    /**
+     * Haven: the same list with formatted names (custom emoji and all) for the senders that have
+     * one, shown in place of `formattedSenders` when set.
+     */
+    formattedSendersNode?: ReactNode;
+    /**
+     * Haven: identifies `formattedSendersNode`'s content, so a view model can tell when it changed.
+     */
+    formattedSendersKey?: string;
     /**
      * The caption to display (e.g., the shortcode of the reaction).
      */
@@ -100,6 +117,7 @@ export function ReactionsRowButtonTooltipView({
 }: Readonly<ReactionsRowButtonTooltipViewProps>): JSX.Element {
     const {
         formattedSenders,
+        formattedSendersNode,
         caption,
         tooltipOpen,
         content,
@@ -222,7 +240,7 @@ export function ReactionsRowButtonTooltipView({
                             </div>
                         )}
                         <div className={styles.body}>
-                            <div className={styles.senders}>{formattedSenders}</div>
+                            <div className={styles.senders}>{formattedSendersNode ?? formattedSenders}</div>
                             {caption && <div className={styles.caption}>{caption}</div>}
                         </div>
                     </div>

@@ -5,6 +5,7 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
+import { createElement, type ReactNode } from "react";
 import { type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
 import {
     BaseViewModel,
@@ -19,6 +20,7 @@ import { _t } from "../../../../../languageHandler";
 import { formatList } from "../../../../../utils/FormattingUtils";
 import { unicodeToShortcode } from "../../../../../HtmlUtils";
 import { REACTION_SHORTCODE_KEY } from "./reactionShortcode";
+import { getMemberFormattedDisplayNameHtml } from "../../../../../../../../../src/apps/framework/formattedDisplayName/formattedDisplayName";
 
 export interface ReactionsRowButtonTooltipViewModelProps {
     /**
@@ -77,12 +79,21 @@ export class ReactionsRowButtonTooltipViewModel
 
         if (room) {
             const senders: string[] = [];
+            // Haven: formatted names (MSC4589, behind the "Formatted names" lab), as HTML, for
+            // the senders that have one. Not for a name shown disambiguated with the user's ID,
+            // which a formatted name would hide.
+            const senderHtmls: (string | undefined)[] = [];
             let customReactionName: string | undefined;
 
             for (const reactionEvent of reactionEvents) {
                 const member = room.getMember(reactionEvent.getSender()!);
                 const name = member?.name ?? reactionEvent.getSender()!;
                 senders.push(name);
+                senderHtmls.push(
+                    member && member.name === member.rawDisplayName
+                        ? getMemberFormattedDisplayNameHtml(member)
+                        : undefined,
+                );
                 // Haven: keep the first reactor's shortcode, don't let a later reactor whose own
                 // event happens to lack the metadata (e.g. sent from a client that doesn't attach
                 // it) clobber one already found - this was silently dropping the whole "reacted
@@ -124,6 +135,17 @@ export class ReactionsRowButtonTooltipViewModel
             const knownShortcode = unicodeToShortcode(content);
             const shortName = knownShortcode || customReactionName;
             const formattedSenders = formatList(senders, 6);
+            const formattedSendersNode: ReactNode = senderHtmls.some(Boolean)
+                ? formatList(
+                      senders.map((name, i) => {
+                          const html = senderHtmls[i];
+                          return html
+                              ? createElement("span", { key: i, dangerouslySetInnerHTML: { __html: html } })
+                              : name;
+                      }),
+                      6,
+                  )
+                : undefined;
             // Haven: an `mxc://` reaction is never freeform text even when customReactionImagesEnabled
             // is off and it therefore failed to resolve into an actual imageSrc above - it's still a
             // custom pack reference, just not one this client is configured to render as an image.
@@ -142,6 +164,8 @@ export class ReactionsRowButtonTooltipViewModel
 
             return {
                 formattedSenders,
+                formattedSendersNode,
+                formattedSendersKey: senderHtmls.join("\n"),
                 caption,
                 content,
                 hasEmojiIcon,
@@ -173,6 +197,7 @@ export class ReactionsRowButtonTooltipViewModel
 
         if (
             nextSnapshot.formattedSenders === currentSnapshot.formattedSenders &&
+            nextSnapshot.formattedSendersKey === currentSnapshot.formattedSendersKey &&
             nextSnapshot.caption === currentSnapshot.caption &&
             nextSnapshot.content === currentSnapshot.content &&
             nextSnapshot.hasEmojiIcon === currentSnapshot.hasEmojiIcon &&

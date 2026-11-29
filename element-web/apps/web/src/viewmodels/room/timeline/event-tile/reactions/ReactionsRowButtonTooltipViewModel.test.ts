@@ -16,6 +16,7 @@ import {
     type ReactionsRowButtonTooltipViewModelProps,
 } from "./ReactionsRowButtonTooltipViewModel";
 import { unicodeToShortcode } from "../../../../../HtmlUtils";
+import SettingsStore from "../../../../../settings/SettingsStore";
 
 vi.mock("../../../../../HtmlUtils", async () => ({
     ...(await vi.importActual("../../../../../HtmlUtils")),
@@ -105,6 +106,49 @@ describe("ReactionsRowButtonTooltipViewModel", () => {
 
         expect(snapshot.formattedSenders).toBe("Alice");
         expect(snapshot.caption).toContain(":thumbsup:");
+    });
+
+    // Haven: formatted names (MSC4589) in the list of who reacted, with the "Formatted names" lab on.
+    it("shows senders' formatted names, but not over a name disambiguated with the user's ID", () => {
+        vi.spyOn(SettingsStore, "getValue").mockImplementation(
+            (name) => name === "feature_msc4589_formatted_displaynames",
+        );
+        const member = (userId: string, name: string, rawDisplayName: string): RoomMember =>
+            ({
+                userId,
+                name,
+                rawDisplayName,
+                membership: "join",
+                events: {
+                    member: {
+                        getContent: () => ({
+                            "displayname": rawDisplayName,
+                            "org.matrix.msc4589.formatted_displayname": {
+                                format: "org.matrix.custom.html",
+                                formatted_body: `<b>${rawDisplayName}</b>`,
+                            },
+                        }),
+                    },
+                },
+            }) as unknown as RoomMember;
+        vi.spyOn(room, "getMember").mockImplementation((userId) =>
+            userId === "@alice:example.org"
+                ? member(userId, "Alice", "Alice")
+                : member(userId!, "Bob (@bob:example.org)", "Bob"),
+        );
+
+        const vm = new ReactionsRowButtonTooltipViewModel(
+            createProps({
+                reactionEvents: [createReactionEvent("@alice:example.org"), createReactionEvent("@bob:example.org")],
+            }),
+        );
+        tearDownAfterTest(vm);
+        const snapshot = vm.getSnapshot();
+
+        expect(snapshot.formattedSenders).toBe("Alice and Bob (@bob:example.org)");
+        expect(snapshot.formattedSendersKey).toContain("<b>Alice</b>");
+        expect(snapshot.formattedSendersKey).not.toContain("<b>Bob</b>");
+        expect(snapshot.formattedSendersNode).toBeTruthy();
     });
 
     it("should fall back to sender ID when member is not found", () => {
