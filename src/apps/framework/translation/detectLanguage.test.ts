@@ -141,6 +141,22 @@ describe("detectForeignText", () => {
         expect(foreign(text)).toEqual({ language: "de", text, partial: false });
     });
 
+    it("is only the sentences in another writing system, in a line that's mainly English", () => {
+        expect(
+            foreign(
+                "Hello!! I hope i could find many new friend here! こんにちは!ここでたくさん友達が見つかるといいなと思っています!",
+            ),
+        ).toEqual({
+            language: "ja",
+            text: "こんにちは! ここでたくさん友達が見つかるといいなと思っています!",
+            partial: true,
+        });
+    });
+
+    it("leaves a few words of another writing system in an English sentence alone", () => {
+        expect(foreign("I had the best ラーメン yesterday, it was amazing.")).toBeUndefined();
+    });
+
     it("is only the lines in another language when the rest is English", () => {
         expect(foreign(MIXED)).toEqual({
             language: "ja",

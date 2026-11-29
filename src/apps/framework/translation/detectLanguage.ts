@@ -249,7 +249,10 @@ function mostlyEnglishWords(text: string): boolean {
  */
 export function onlyEnglishWords(text: string): boolean {
     if (!englishWords) return false;
-    const words = textForDetection(text).toLowerCase().match(/\p{L}[\p{L}']*/gu) ?? [];
+    const words =
+        textForDetection(text)
+            .toLowerCase()
+            .match(/\p{L}[\p{L}']*/gu) ?? [];
     return words.length > 0 && words.every(isEnglishWord);
 }
 
@@ -308,17 +311,19 @@ const CONFIDENT_FRANC_MARGIN = 0.04;
  * :shortcodes:.
  */
 export function textForDetection(text: string): string {
-    return text
-        .replace(/^\s*[!/.][\p{L}\p{N}_-]+(?=\s|$)/u, " ")
-        .replace(/```[\s\S]*?```/g, " ")
-        .replace(/`[^`\n]*`/g, " ")
-        .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, " ")
-        .replace(/\bwww\.\S+/gi, " ")
-        .replace(/\S+@\S+\.\S+/g, " ")
-        .replace(/[@#!+][^\s:]+:[\w.-]+(?::\d+)?/g, " ")
-        // Fediverse-style mentions, @name or @name@server, which bridged posts keep in their text.
-        .replace(/(^|\s)@[\w.-]+(?:@[\w.-]+)?/g, "$1 ")
-        .replace(/:[\w+-]+:/g, " ");
+    return (
+        text
+            .replace(/^\s*[!/.][\p{L}\p{N}_-]+(?=\s|$)/u, " ")
+            .replace(/```[\s\S]*?```/g, " ")
+            .replace(/`[^`\n]*`/g, " ")
+            .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S+/gi, " ")
+            .replace(/\bwww\.\S+/gi, " ")
+            .replace(/\S+@\S+\.\S+/g, " ")
+            .replace(/[@#!+][^\s:]+:[\w.-]+(?::\d+)?/g, " ")
+            // Fediverse-style mentions, @name or @name@server, which bridged posts keep in their text.
+            .replace(/(^|\s)@[\w.-]+(?:@[\w.-]+)?/g, "$1 ")
+            .replace(/:[\w+-]+:/g, " ")
+    );
 }
 
 const count = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
@@ -399,8 +404,7 @@ export function detectLanguage(
     if (!language) return undefined;
     const margin = top[1] - (runnerUp?.[1] ?? 0);
     const readableCloseBehind = scores.some(
-        ([code, score]) =>
-            score >= top[1] - UNSURE_READABLE_MARGIN && readable.has(FRANC_TO_LANGUAGE[code] ?? ""),
+        ([code, score]) => score >= top[1] - UNSURE_READABLE_MARGIN && readable.has(FRANC_TO_LANGUAGE[code] ?? ""),
     );
     return {
         language,
@@ -425,6 +429,9 @@ function mainScript(text: string): string | undefined {
     }
     return best?.[0];
 }
+
+/** Where a sentence ends: after its closing punctuation (and any more of it, as in "!!" or "?!"). */
+const SENTENCE_END = /(?<=[.!?。！？]+)(?![.!?。！？])/u;
 
 /** The part of a message to translate, and the language it's in. */
 export interface ForeignText {
@@ -457,11 +464,31 @@ export function detectForeignText(
 
     const messageScript = mainScript(textForDetection(message));
     const linesByLanguage = new Map<string, string[]>();
+    const add = (language: string, text: string): void => {
+        linesByLanguage.set(language, [...(linesByLanguage.get(language) ?? []), text]);
+    };
+    /** `text` in a language to translate, when it's mainly in another writing system than the message. */
+    const foreignPart = (text: string): string | undefined => {
+        if (mainScript(textForDetection(text)) === messageScript) return undefined;
+        const detected = detectLanguage(text, readable, detector);
+        return detected?.confident && !readable.has(detected.language) ? detected.language : undefined;
+    };
     for (const line of message.split("\n")) {
-        if (mainScript(textForDetection(line)) === messageScript) continue;
-        const detected = detectLanguage(line, readable, detector);
-        if (!detected?.confident || readable.has(detected.language)) continue;
-        linesByLanguage.set(detected.language, [...(linesByLanguage.get(detected.language) ?? []), line.trim()]);
+        const language = foreignPart(line);
+        if (language) {
+            add(language, line.trim());
+            continue;
+        }
+        // A line mainly in the message's own writing system can still have sentences in another
+        // ("Hello!! I hope I find new friends here! こんにちは!ここで友達が見つかるといいな!").
+        const sentences = new Map<string, string[]>();
+        for (const sentence of line.split(SENTENCE_END)) {
+            const sentenceLanguage = foreignPart(sentence);
+            if (sentenceLanguage) {
+                sentences.set(sentenceLanguage, [...(sentences.get(sentenceLanguage) ?? []), sentence.trim()]);
+            }
+        }
+        for (const [sentenceLanguage, parts] of sentences) add(sentenceLanguage, parts.join(" "));
     }
     let best: [string, string[]] | undefined;
     for (const entry of linesByLanguage) {
