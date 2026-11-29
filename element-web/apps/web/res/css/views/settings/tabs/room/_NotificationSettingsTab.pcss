@@ -33,6 +33,20 @@ Please see LICENSE files in the repository root for full details.
     }
 }
 
+/* Haven: whether the room's notifications show a system notification and play a sound. */
+.mx_NotificationSettingsTab_alerts {
+    width: 360px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-3x);
+
+    .mx_NotificationSettingsTab_microCopy {
+        color: $secondary-content;
+        font-size: $font-12px;
+        line-height: $font-15px;
+    }
+}
+
 input[type="file"].mx_NotificationSound_soundUpload {
     display: none;
 }

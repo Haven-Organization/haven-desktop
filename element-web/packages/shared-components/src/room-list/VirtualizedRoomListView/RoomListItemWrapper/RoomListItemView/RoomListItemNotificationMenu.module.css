@@ -1,0 +1,8 @@
+/*
+ * Haven: the menu focuses whichever item the pointer is over, and the browser then draws its
+ * keyboard focus ring on it. Hidden while the menu is used with the pointer; kept once a key is
+ * pressed, so keyboard navigation still shows where it is.
+ */
+.pointer [role^="menuitem"]:focus-visible {
+    outline: none;
+}

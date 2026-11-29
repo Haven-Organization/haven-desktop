@@ -102,6 +102,12 @@ export interface RoomListItemViewSnapshot {
     canMarkAsUnread: boolean;
     /** The room's notification state */
     roomNotifState: RoomNotifState;
+    /** Haven: the level notifications go back to when turned on again, while they're off (muted). */
+    notifLevelWhenOn?: RoomNotifState;
+    /** Haven: whether this room's notifications show a system notification. Defaults to true. */
+    notifPopup?: boolean;
+    /** Haven: whether this room's notifications play a sound. Defaults to true. */
+    notifSound?: boolean;
     /** Available sections the room can be assigned to */
     sections: Section[];
     /** Whether sections are enabled in the room list */
@@ -143,6 +149,12 @@ export interface RoomListItemViewActions {
     onLeaveRoom: () => void;
     /** Called when setting the room notification state */
     onSetRoomNotifState: (state: RoomNotifState) => void;
+    /** Haven: turns the room's notifications on (back at their previous level) or off. */
+    onSetNotificationsOn?: (on: boolean) => void;
+    /** Haven: turns the room's system notifications on or off. */
+    onSetNotifPopup?: (popup: boolean) => void;
+    /** Haven: turns the room's notification sound on or off. */
+    onSetNotifSound?: (sound: boolean) => void;
     /** Called when creating a new section */
     onCreateSection: () => void;
     /** Called when toggling a room's membership in a section */

@@ -49,6 +49,12 @@ import { CHATS_TAG, getCustomSectionData, isDefaultSectionTag } from "../../stor
 import { _t } from "../../languageHandler";
 import { fetchUserStatus } from "../../utils/userStatus";
 // Haven: MSC4591 formatted room names
+import {
+    getRoomNotificationPrefs,
+    ROOM_NOTIFICATION_PREFS_TYPE,
+    setRoomNotificationPrefs,
+    setRoomNotificationsOn,
+} from "../../../../../../src/apps/framework/roomNotifications/roomNotificationPrefs";
 import { FORMATTED_NAMES_LAB } from "../../../../../../src/apps/framework/formattedDisplayName/formattedDisplayName";
 import { getRoomFormattedNameHtml } from "../../../../../../src/apps/framework/formattedDisplayName/formattedRoomName";
 
@@ -151,6 +157,8 @@ export class RoomListItemViewModel
         this.disposables.trackListener(props.room, RoomEvent.Tags, this.onRoomChanged);
         // Haven: MSC4591 - a formatted room name can change without the plain name changing.
         this.disposables.trackListener(props.room, RoomStateEvent.Events, this.onRoomStateEvent);
+        // Haven: the room's system notification and sound choices (roomNotificationPrefs.ts).
+        this.disposables.trackListener(props.room, RoomEvent.AccountData, this.onRoomAccountData);
         const formattedNamesRef = SettingsStore.watchSetting(FORMATTED_NAMES_LAB, null, () => this.updateItem());
         this.disposables.track(() => SettingsStore.unwatchSetting(formattedNamesRef));
 
@@ -189,6 +197,10 @@ export class RoomListItemViewModel
 
     private onNotificationChanged = (): void => {
         this.updateItem();
+    };
+
+    private onRoomAccountData = (...args: unknown[]): void => {
+        if ((args[0] as MatrixEvent | undefined)?.getType() === ROOM_NOTIFICATION_PREFS_TYPE) this.updateItem();
     };
 
     private onEchoChamberPropertyUpdated = (key: unknown): void => {
@@ -413,6 +425,7 @@ export class RoomListItemViewModel
         }
 
         const isNotificationMute = elementRoomNotifState === ElementRoomNotifState.Mute;
+        const notifPrefs = getRoomNotificationPrefs(room);
 
         // Video room and call state tracking
         const call = CallStore.instance.getCall(room.roomId);
@@ -463,6 +476,9 @@ export class RoomListItemViewModel
             canMarkAsRead,
             canMarkAsUnread,
             roomNotifState,
+            notifLevelWhenOn: notifPrefs.levelWhenOn as RoomNotifState | undefined,
+            notifPopup: notifPrefs.popup,
+            notifSound: notifPrefs.sound,
             sections,
             areSectionsEnabled,
             canOpenDevtools,
@@ -560,6 +576,30 @@ export class RoomListItemViewModel
         // Set the notification state using EchoChamber
         const echoChamber = EchoChamber.forRoom(this.props.room);
         echoChamber.notificationVolume = elementNotifState;
+    };
+
+    // Haven: notifications On/Off, and the room's system notification and sound choices.
+    public onSetNotificationsOn = (on: boolean): void => {
+        const echoChamber = EchoChamber.forRoom(this.props.room);
+        setRoomNotificationsOn(
+            this.props.client,
+            this.props.room.roomId,
+            on,
+            echoChamber.notificationVolume ?? ElementRoomNotifState.AllMessages,
+            (state) => (echoChamber.notificationVolume = state),
+        ).catch((e) => logger.warn("Couldn't turn the room's notifications on or off", e));
+    };
+
+    public onSetNotifPopup = (popup: boolean): void => {
+        setRoomNotificationPrefs(this.props.client, this.props.room.roomId, { popup }).catch((e) =>
+            logger.warn("Couldn't change the room's system notifications", e),
+        );
+    };
+
+    public onSetNotifSound = (sound: boolean): void => {
+        setRoomNotificationPrefs(this.props.client, this.props.room.roomId, { sound }).catch((e) =>
+            logger.warn("Couldn't change the room's notification sound", e),
+        );
     };
 
     public onCreateSection = async (): Promise<void> => {

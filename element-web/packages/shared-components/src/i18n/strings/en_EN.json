@@ -254,6 +254,9 @@
             "settings": "Settings"
         },
         "notification_options": "Notification options",
+        "notification_popup": "System notifications",
+        "notification_sound": "Sound",
+        "notifications_on": "Notifications",
         "open_space_menu": "Open space menu",
         "primary_filters": "Room list filters",
         "room": {

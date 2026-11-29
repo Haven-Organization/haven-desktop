@@ -48,6 +48,7 @@ import ToastStore from "./stores/ToastStore";
 import { stripPlainReply } from "./utils/Reply";
 import { BackgroundAudio } from "./audio/BackgroundAudio";
 import { type MatrixDispatcher } from "./dispatcher/dispatcher.ts";
+import { getRoomNotificationPrefs } from "../../../../src/apps/framework/roomNotifications/roomNotificationPrefs";
 
 /*
  * Dispatches:
@@ -634,10 +635,13 @@ export default class Notifier extends TypedEventEmitter<keyof EmittedEvents, Emi
                 return;
             }
 
-            if (this.isEnabled()) {
+            // Haven: the room's own choice of system notification and sound (roomNotificationPrefs.ts).
+            // The notification still counts and lists in the Notifications panel either way.
+            const roomPrefs = getRoomNotificationPrefs(room);
+            if (this.isEnabled() && roomPrefs.popup) {
                 this.displayPopupNotification(ev, room);
             }
-            if (actions.tweaks.sound && this.isAudioEnabled()) {
+            if (actions.tweaks.sound && this.isAudioEnabled() && roomPrefs.sound) {
                 PlatformPeg.get()?.loudNotification(ev, room);
                 void this.playAudioNotification(ev, room);
             }

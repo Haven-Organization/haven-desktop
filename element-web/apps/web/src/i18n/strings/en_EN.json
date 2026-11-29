@@ -2405,11 +2405,16 @@
             "topic_field_label": "Room Topic"
         },
         "notifications": {
+            "alerts_description": "These only change how Haven alerts you. Notifications still count and show in the Notifications panel.",
             "browse_button": "Browse",
             "custom_sound_prompt": "Set a new custom sound",
+            "enabled": "Notifications",
+            "enabled_description": "Off mutes the room. The choices below are kept for when you turn it back on.",
             "notification_sound": "Notification sound",
+            "play_sound": "Play a sound",
             "settings_link": "Get notifications as set up in your <a>settings</a>",
             "sounds_section": "Sounds",
+            "system_notifications": "Show system notifications",
             "upload_sound_label": "Upload custom sound",
             "uploaded_sound": "Uploaded sound"
         },

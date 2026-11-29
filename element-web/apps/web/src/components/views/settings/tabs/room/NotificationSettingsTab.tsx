@@ -8,6 +8,8 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { type JSX, createRef } from "react";
 import { logger } from "matrix-js-sdk/src/logger";
+import { type MatrixEvent, RoomEvent } from "matrix-js-sdk/src/matrix";
+import { Form, SettingsToggleInput } from "@vector-im/compound-web";
 
 import { _t } from "../../../../../languageHandler";
 import AccessibleButton, { type ButtonEvent } from "../../../elements/AccessibleButton";
@@ -26,6 +28,13 @@ import SettingsTab from "../SettingsTab";
 import { SettingsSection } from "../../shared/SettingsSection";
 import { SettingsSubsection } from "../../shared/SettingsSubsection";
 import { SDKContextClass } from "../../../../../contexts/SDKContextClass.ts";
+import StyledCheckbox from "../../../elements/StyledCheckbox";
+import {
+    getRoomNotificationPrefs,
+    ROOM_NOTIFICATION_PREFS_TYPE,
+    setRoomNotificationPrefs,
+    setRoomNotificationsOn,
+} from "../../../../../../../../../src/apps/framework/roomNotifications/roomNotificationPrefs";
 
 interface IProps {
     roomId: string;
@@ -60,6 +69,36 @@ export default class NotificationsSettingsTab extends React.Component<IProps, IS
             uploadedFile: null,
         };
     }
+
+    // Haven: the room's system notification and sound choices (roomNotificationPrefs.ts) can
+    // change from another device or the room list's menu.
+    public componentDidMount(): void {
+        this.context.getRoom(this.props.roomId)?.on(RoomEvent.AccountData, this.onRoomAccountData);
+    }
+
+    public componentWillUnmount(): void {
+        this.context.getRoom(this.props.roomId)?.off(RoomEvent.AccountData, this.onRoomAccountData);
+    }
+
+    private onRoomAccountData = (ev: MatrixEvent): void => {
+        if (ev.getType() === ROOM_NOTIFICATION_PREFS_TYPE) this.forceUpdate();
+    };
+
+    private onNotificationsOnChange = (on: boolean): void => {
+        setRoomNotificationsOn(
+            this.context,
+            this.props.roomId,
+            on,
+            this.roomProps.notificationVolume ?? RoomNotifState.AllMessages,
+            (state) => this.onRoomNotificationChange(state),
+        ).catch((e) => logger.warn("Couldn't turn the room's notifications on or off", e));
+    };
+
+    private onAlertChange = (change: { popup?: boolean; sound?: boolean }): void => {
+        setRoomNotificationPrefs(this.context, this.props.roomId, change).catch((e) =>
+            logger.warn("Couldn't change how the room's notifications alert", e),
+        );
+    };
 
     private triggerUploader = async (e: ButtonEvent): Promise<void> => {
         e.stopPropagation();
@@ -161,11 +200,28 @@ export default class NotificationsSettingsTab extends React.Component<IProps, IS
             );
         }
 
+        // Haven: notifications On/Off (Off is Mute), the level they're on at, and whether they show a
+        // system notification and play a sound. While off, the rest is greyed out, showing the level
+        // they'll go back to.
+        const isMuted = this.roomProps.notificationVolume === RoomNotifState.Mute;
+        const prefs = getRoomNotificationPrefs(this.context.getRoom(this.props.roomId));
+        const level = isMuted ? (prefs.levelWhenOn ?? RoomNotifState.AllMessages) : this.roomProps.notificationVolume;
+
         return (
             <SettingsTab>
                 <SettingsSection heading={_t("notifications|enable_prompt_toast_title")}>
+                    <Form.Root onSubmit={(evt) => evt.preventDefault()}>
+                        <SettingsToggleInput
+                            name="haven_room_notifications_on"
+                            label={_t("room_settings|notifications|enabled")}
+                            helpMessage={_t("room_settings|notifications|enabled_description")}
+                            checked={!isMuted}
+                            onChange={(evt) => this.onNotificationsOnChange(evt.target.checked)}
+                        />
+                    </Form.Root>
                     <div className="mx_NotificationSettingsTab_notificationsSection">
                         <StyledRadioGroup
+                            disabled={isMuted}
                             name="roomNotificationSetting"
                             definitions={[
                                 {
@@ -227,21 +283,29 @@ export default class NotificationsSettingsTab extends React.Component<IProps, IS
                                         </>
                                     ),
                                 },
-                                {
-                                    value: RoomNotifState.Mute,
-                                    label: (
-                                        <>
-                                            {_t("common|mute")}
-                                            <div className="mx_NotificationSettingsTab_microCopy">
-                                                {_t("notifications|mute_description")}
-                                            </div>
-                                        </>
-                                    ),
-                                },
                             ]}
                             onChange={this.onRoomNotificationChange}
-                            value={this.roomProps.notificationVolume}
+                            value={level}
                         />
+                    </div>
+                    <div className="mx_NotificationSettingsTab_alerts">
+                        <StyledCheckbox
+                            checked={prefs.popup}
+                            disabled={isMuted}
+                            onChange={(evt) => this.onAlertChange({ popup: evt.target.checked })}
+                        >
+                            {_t("room_settings|notifications|system_notifications")}
+                        </StyledCheckbox>
+                        <StyledCheckbox
+                            checked={prefs.sound}
+                            disabled={isMuted}
+                            onChange={(evt) => this.onAlertChange({ sound: evt.target.checked })}
+                        >
+                            {_t("room_settings|notifications|play_sound")}
+                        </StyledCheckbox>
+                        <div className="mx_NotificationSettingsTab_microCopy">
+                            {_t("room_settings|notifications|alerts_description")}
+                        </div>
                     </div>
 
                     <SettingsSubsection heading={_t("room_settings|notifications|sounds_section")}>

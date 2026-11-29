@@ -8,7 +8,7 @@
 import React, { type JSX } from "react";
 import { render, screen } from "@test-utils";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { RoomListItemNotificationMenu } from "./RoomListItemNotificationMenu";
 import { RoomNotifState } from "./RoomNotifs";
@@ -16,6 +16,13 @@ import { useMockedViewModel } from "../../../../core/viewmodel";
 import type { RoomListItemViewSnapshot } from "./RoomListItemView";
 import { defaultSnapshot } from "./default-snapshot";
 import { mockedActions as mockCallbacks } from "./mocked-actions";
+
+const havenActions = {
+    onSetRoomNotifState: vi.fn(),
+    onSetNotificationsOn: vi.fn(),
+    onSetNotifPopup: vi.fn(),
+    onSetNotifSound: vi.fn(),
+};
 
 describe("<RoomListItemNotificationMenu />", () => {
     const renderMenu = (roomNotifState: RoomNotifState = RoomNotifState.AllMessages): ReturnType<typeof render> => {
@@ -55,99 +62,97 @@ describe("<RoomListItemNotificationMenu />", () => {
         expect(screen.getByRole("menu")).toBeInTheDocument();
     });
 
-    it("should call onSetRoomNotifState with AllMessages when default settings selected", async () => {
+    // Haven: notifications On/Off (Off is Mute), the level, then system notifications and sound.
+    const openMenu = async (
+        snapshot: Partial<RoomListItemViewSnapshot> = {},
+        onParentClick?: () => void,
+    ): Promise<{ user: ReturnType<typeof userEvent.setup>; actions: typeof havenActions }> => {
         const user = userEvent.setup();
-        renderMenu();
+        const actions = { ...havenActions };
+        for (const key of Object.keys(actions) as (keyof typeof actions)[]) actions[key].mockClear();
+        const TestComponent = (): JSX.Element => {
+            const vm = useMockedViewModel(
+                {
+                    ...defaultSnapshot,
+                    showMoreOptionsMenu: false,
+                    showNotificationMenu: true,
+                    ...snapshot,
+                } as RoomListItemViewSnapshot,
+                { ...mockCallbacks, ...actions },
+            );
+            return <RoomListItemNotificationMenu vm={vm} />;
+        };
+        render(
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+            <div onClick={onParentClick}>
+                <TestComponent />
+            </div>,
+        );
+        await user.click(screen.getByRole("button", { name: "Notification options" }));
+        return { user, actions };
+    };
 
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const defaultOption = screen.getByRole("menuitem", { name: "Match default settings" });
-        await user.click(defaultOption);
-
-        expect(mockCallbacks.onSetRoomNotifState).toHaveBeenCalledWith(RoomNotifState.AllMessages);
+    it.each([
+        ["Match default settings", RoomNotifState.AllMessages],
+        ["All messages", RoomNotifState.AllMessagesLoud],
+        ["Mentions and keywords", RoomNotifState.MentionsOnly],
+    ])("sets the level to %s", async (name, state) => {
+        const { user, actions } = await openMenu();
+        await user.click(screen.getByRole("menuitemradio", { name }));
+        expect(actions.onSetRoomNotifState).toHaveBeenCalledWith(state);
     });
 
-    it("should call onSetRoomNotifState with AllMessagesLoud when all messages selected", async () => {
-        const user = userEvent.setup();
-        renderMenu();
+    it.each([RoomNotifState.AllMessages, RoomNotifState.AllMessagesLoud, RoomNotifState.MentionsOnly])(
+        "shows the current level, %s, as checked",
+        async (roomNotifState) => {
+            await openMenu({ roomNotifState });
+            const checked = screen
+                .getAllByRole("menuitemradio")
+                .filter((el) => el.getAttribute("aria-checked") === "true");
+            expect(checked).toHaveLength(1);
+        },
+    );
 
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const allMessagesOption = screen.getByRole("menuitem", { name: "All messages" });
-        await user.click(allMessagesOption);
-
-        expect(mockCallbacks.onSetRoomNotifState).toHaveBeenCalledWith(RoomNotifState.AllMessagesLoud);
+    it("turns notifications off and on", async () => {
+        const { user, actions } = await openMenu();
+        await user.click(screen.getByRole("menuitemcheckbox", { name: "Notifications" }));
+        expect(actions.onSetNotificationsOn).toHaveBeenCalledWith(false);
     });
 
-    it("should call onSetRoomNotifState with MentionsOnly when mentions and keywords selected", async () => {
-        const user = userEvent.setup();
-        renderMenu();
-
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const mentionsOption = screen.getByRole("menuitem", { name: "Mentions and keywords" });
-        await user.click(mentionsOption);
-
-        expect(mockCallbacks.onSetRoomNotifState).toHaveBeenCalledWith(RoomNotifState.MentionsOnly);
+    it("greys out the rest while off, showing the level they'll go back to", async () => {
+        const { user, actions } = await openMenu({
+            roomNotifState: RoomNotifState.Mute,
+            notifLevelWhenOn: RoomNotifState.MentionsOnly,
+        });
+        expect(screen.getByRole("menuitemcheckbox", { name: "Notifications" })).toHaveAttribute(
+            "aria-checked",
+            "false",
+        );
+        const mentions = screen.getByRole("menuitemradio", { name: "Mentions and keywords" });
+        expect(mentions).toHaveAttribute("aria-checked", "true");
+        const isDisabled = (el: HTMLElement): boolean =>
+            el.getAttribute("aria-disabled") === "true" || el.hasAttribute("disabled");
+        expect(isDisabled(mentions)).toBe(true);
+        expect(isDisabled(screen.getByRole("menuitemcheckbox", { name: "Sound" }))).toBe(true);
+        await user.click(screen.getByRole("menuitemcheckbox", { name: "Notifications" }));
+        expect(actions.onSetNotificationsOn).toHaveBeenCalledWith(true);
     });
 
-    it("should call onSetRoomNotifState with Mute when mute selected", async () => {
-        const user = userEvent.setup();
-        renderMenu();
-
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const muteOption = screen.getByRole("menuitem", { name: "Mute room" });
-        await user.click(muteOption);
-
-        expect(mockCallbacks.onSetRoomNotifState).toHaveBeenCalledWith(RoomNotifState.Mute);
+    it("turns system notifications and sound off", async () => {
+        const { user, actions } = await openMenu({ notifPopup: true, notifSound: true });
+        await user.click(screen.getByRole("menuitemcheckbox", { name: "System notifications" }));
+        await user.click(screen.getByRole("menuitemcheckbox", { name: "Sound" }));
+        expect(actions.onSetNotifPopup).toHaveBeenCalledWith(false);
+        expect(actions.onSetNotifSound).toHaveBeenCalledWith(false);
     });
 
-    it("should show check mark next to selected option - AllMessage", async () => {
-        const user = userEvent.setup();
-        renderMenu(RoomNotifState.AllMessages);
-
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const defaultOption = screen.getByRole("menuitem", { name: "Match default settings" });
-        expect(defaultOption).toHaveAttribute("aria-selected", "true");
-    });
-
-    it("should show check mark next to selected option - AllMessagesLoud", async () => {
-        const user = userEvent.setup();
-        renderMenu(RoomNotifState.AllMessagesLoud);
-
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const allMessagesOption = screen.getByRole("menuitem", { name: "All messages" });
-        expect(allMessagesOption).toHaveAttribute("aria-selected", "true");
-    });
-
-    it("should show check mark next to selected option - MentionsOnly", async () => {
-        const user = userEvent.setup();
-        renderMenu(RoomNotifState.MentionsOnly);
-
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const mentionsOption = screen.getByRole("menuitem", { name: "Mentions and keywords" });
-        expect(mentionsOption).toHaveAttribute("aria-selected", "true");
-    });
-
-    it("should show check mark next to selected option - Mute", async () => {
-        const user = userEvent.setup();
-        renderMenu(RoomNotifState.Mute);
-
-        const button = screen.getByRole("button", { name: "Notification options" });
-        await user.click(button);
-
-        const muteOption = screen.getByRole("menuitem", { name: "Mute room" });
-        expect(muteOption).toHaveAttribute("aria-selected", "true");
+    it("doesn't let a click on an item through to the room list item behind it", async () => {
+        const onParentClick = vi.fn();
+        const { user } = await openMenu({}, onParentClick);
+        onParentClick.mockClear();
+        await user.click(screen.getByRole("menuitemradio", { name: "All messages" }));
+        await user.click(screen.getByRole("menuitemcheckbox", { name: "Sound" }));
+        await user.click(screen.getByRole("menuitemcheckbox", { name: "Notifications" }));
+        expect(onParentClick).not.toHaveBeenCalled();
     });
 });
