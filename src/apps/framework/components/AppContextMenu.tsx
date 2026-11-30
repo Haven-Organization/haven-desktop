@@ -8,10 +8,14 @@
 
 import React, { type JSX } from "react";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { CheckboxInput } from "@vector-im/compound-web";
+import { ArrowRightIcon, BlockIcon, DeleteIcon, PopOutIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
-import { type IProps as IContextMenuProps } from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
+import {
+    MenuItemCheckbox,
+    type IProps as IContextMenuProps,
+} from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
 import IconizedContextMenu, {
-    IconizedContextMenuCheckbox,
     IconizedContextMenuOption,
     IconizedContextMenuOptionList,
 } from "../../../../element-web/apps/web/src/components/views/context_menus/IconizedContextMenu";
@@ -23,6 +27,7 @@ import { findWidgetApp, goToRoomLabel, widgetAppRoomId } from "../widgetApps/wid
 import { type HavenApp } from "../types";
 import { canPopOutApp, popOutApp } from "../appPopout/popOutApp";
 import { findGameApp, gameMoves } from "../gameApps/gameApps";
+import { confirmDisableApp } from "../disableApp";
 import { confirmRemoveFromApps, getRemovableAppKind } from "../removeFromApps";
 import { isInRoom } from "../gameApps/gameSource";
 
@@ -53,7 +58,12 @@ export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ..
     const room = target && isInRoom(client, target.roomId) ? client.getRoom(target.roomId) : null;
     const removable = !!getRemovableAppKind(client, app.id);
     return (
-        <IconizedContextMenu {...props} onFinished={onFinished} className="mx_SpacePanel_contextMenu" compact>
+        <IconizedContextMenu
+            {...props}
+            onFinished={onFinished}
+            className="mx_SpacePanel_contextMenu haven_AppContextMenu"
+            compact
+        >
             {!hideHeader && (
                 <div className="mx_SpacePanel_contextMenu_header haven_AppContextMenu_header">
                     {app.image ? (
@@ -65,16 +75,25 @@ export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ..
                 </div>
             )}
             <IconizedContextMenuOptionList first>
-                <IconizedContextMenuCheckbox
+                {/* Not IconizedContextMenuCheckbox, whose check mark is on the right. */}
+                <MenuItemCheckbox
+                    className="mx_IconizedContextMenu_item"
                     label="Pin to sidebar"
                     active={pinned}
                     onClick={() => {
                         onFinished();
                         void setAppPinned(client, app.id, !pinned);
                     }}
-                />
+                >
+                    {/* Only drawn: the menu item is what's clicked and read out. */}
+                    <span className="haven_AppContextMenu_checkbox" aria-hidden>
+                        <CheckboxInput tabIndex={-1} checked={pinned} onChange={() => {}} />
+                    </span>
+                    <span className="mx_IconizedContextMenu_label">Pin to sidebar</span>
+                </MenuItemCheckbox>
                 {canPopOutApp(client, app) && (
                     <IconizedContextMenuOption
+                        icon={<PopOutIcon />}
                         label="Pop out"
                         onClick={() => {
                             onFinished();
@@ -84,35 +103,45 @@ export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ..
                     />
                 )}
             </IconizedContextMenuOptionList>
-            {(room || removable) && (
-                <IconizedContextMenuOptionList>
-                    {room && (
-                        <IconizedContextMenuOption
-                            label={goToRoomLabel(room.name)}
-                            onClick={() => {
-                                onFinished();
-                                defaultDispatcher.dispatch<ViewRoomPayload>({
-                                    action: Action.ViewRoom,
-                                    room_id: room.roomId,
-                                    event_id: target?.eventId,
-                                    highlighted: !!target?.eventId,
-                                    metricsTrigger: undefined,
-                                });
-                            }}
-                        />
-                    )}
-                    {removable && (
-                        <IconizedContextMenuOption
-                            label="Remove from Apps"
-                            isDestructive
-                            onClick={() => {
-                                onFinished();
-                                void confirmRemoveFromApps(client, app.id, app.name);
-                            }}
-                        />
-                    )}
-                </IconizedContextMenuOptionList>
-            )}
+            <IconizedContextMenuOptionList>
+                {room && (
+                    <IconizedContextMenuOption
+                        icon={<ArrowRightIcon />}
+                        label={goToRoomLabel(room.name)}
+                        onClick={() => {
+                            onFinished();
+                            defaultDispatcher.dispatch<ViewRoomPayload>({
+                                action: Action.ViewRoom,
+                                room_id: room.roomId,
+                                event_id: target?.eventId,
+                                highlighted: !!target?.eventId,
+                                metricsTrigger: undefined,
+                            });
+                        }}
+                    />
+                )}
+                {removable ? (
+                    <IconizedContextMenuOption
+                        icon={<DeleteIcon />}
+                        label="Remove from Apps"
+                        isDestructive
+                        onClick={() => {
+                            onFinished();
+                            void confirmRemoveFromApps(client, app.id, app.name);
+                        }}
+                    />
+                ) : (
+                    <IconizedContextMenuOption
+                        icon={<BlockIcon />}
+                        label="Disable App"
+                        isDestructive
+                        onClick={() => {
+                            onFinished();
+                            void confirmDisableApp(client, app.id, app.name);
+                        }}
+                    />
+                )}
+            </IconizedContextMenuOptionList>
         </IconizedContextMenu>
     );
 }

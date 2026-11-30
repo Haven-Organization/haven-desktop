@@ -469,6 +469,31 @@
     color: $secondary-content;
 }
 
+// The menu's icons (and the Apps button's own menu's), as large as its checkbox so they line up.
+.haven_AppContextMenu.mx_IconizedContextMenu .mx_IconizedContextMenu_optionList .mx_IconizedContextMenu_item {
+    gap: var(--cpd-space-2x);
+
+    > svg,
+    .haven_AppContextMenu_checkbox svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    > svg + .mx_IconizedContextMenu_label {
+        padding-left: 0;
+    }
+}
+
+.haven_AppContextMenu .haven_AppContextMenu_checkbox {
+    flex-shrink: 0;
+    // Clicks and hovers go to the menu item.
+    pointer-events: none;
+
+    input {
+        pointer-events: none;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Apps launcher: AppsButton (compact variant) + AppsPickerModal
 // ---------------------------------------------------------------------------

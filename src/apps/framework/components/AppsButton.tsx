@@ -16,6 +16,7 @@ import { IconButton, Tooltip } from "@vector-im/compound-web";
 
 import { useContextMenu, toRightOf } from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
 import { AppsGridIcon } from "../icons/AppsGridIcon";
+import { AppsButtonContextMenu } from "./AppsButtonContextMenu";
 import { AppsPickerModal } from "./AppsPickerModal";
 import { getLaunchableApps } from "../registry";
 import { useAppPreferences } from "../appPreferences";
@@ -33,6 +34,7 @@ export function AppsButton({ client, variant, isPanelCollapsed }: Props): JSX.El
     // target. SpacePanel.tsx's own divider right after this button (spacebar variant) is
     // conditioned on this same emptiness check, so the two disappear together.
     const [menuDisplayed, handle, openMenu, closeMenu] = useContextMenu<HTMLButtonElement>();
+    const [optionsDisplayed, , openOptions, closeOptions] = useContextMenu<HTMLButtonElement>(handle);
     useWidgetAppEntries(client); // re-render when the user's widget apps change
     useGameAppEntries(client); // and their game apps
     useAppPreferences(client); // and when the user hides apps or turns them off
@@ -44,6 +46,10 @@ export function AppsButton({ client, variant, isPanelCollapsed }: Props): JSX.El
             client={client}
             onFinished={closeMenu}
         />
+    );
+
+    const options = optionsDisplayed && handle.current && (
+        <AppsButtonContextMenu {...toRightOf(handle.current.getBoundingClientRect())} onFinished={closeOptions} />
     );
 
     if (variant === "compact") {
@@ -61,6 +67,7 @@ export function AppsButton({ client, variant, isPanelCollapsed }: Props): JSX.El
                         ref={handle}
                         aria-label="Apps"
                         onClick={openMenu}
+                        onContextMenu={openOptions}
                         size="32px"
                         className={`haven_AppsButton_compactIcon${menuDisplayed ? " haven_AppsButton_compactIcon--active" : ""}`}
                     >
@@ -68,6 +75,7 @@ export function AppsButton({ client, variant, isPanelCollapsed }: Props): JSX.El
                     </IconButton>
                 </Tooltip>
                 {popup}
+                {options}
             </div>
         );
     }
@@ -89,6 +97,7 @@ export function AppsButton({ client, variant, isPanelCollapsed }: Props): JSX.El
                 // this button's own momentary pressed/toggled look.
                 className={`haven_SpaceAppButton${menuDisplayed ? " haven_SpaceAppButton--launcherActive" : ""}`}
                 onClick={openMenu}
+                onContextMenu={openOptions}
                 aria-label="Apps"
             >
                 <div className="haven_SpaceAppButton_icon" aria-hidden="true">
@@ -97,6 +106,7 @@ export function AppsButton({ client, variant, isPanelCollapsed }: Props): JSX.El
                 {!isPanelCollapsed && <span className="haven_SpaceAppButton_label">Apps</span>}
             </button>
             {popup}
+            {options}
         </li>
     );
 }
