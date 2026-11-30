@@ -11,6 +11,7 @@ import { findWidgetApp, useWidgetAppEntries } from "./widgetApps";
 import { widgetAppName } from "./widgetAppName";
 import { WidgetRoomMenu } from "./WidgetRoomMenu";
 import { originOf } from "./widgetTemplate";
+import { WorldRelaySettings } from "../worldRelay/WorldRelaySettings";
 
 export function WidgetAppSettings({ appId }: { appId: string }): JSX.Element | null {
     const client = useMatrixClientContext();
@@ -30,6 +31,7 @@ export function WidgetAppSettings({ appId }: { appId: string }): JSX.Element | n
             >
                 <WidgetRoomMenu client={client} entry={entry} />
             </SettingsSubsection>
+            {entry.worldRelay && <WorldRelaySettings appId={appId} name={widgetAppName(entry)} />}
             {!entry.bundled && <RemoveAppSubsection client={client} appId={appId} name={widgetAppName(entry)} />}
         </>
     );

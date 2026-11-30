@@ -10,7 +10,10 @@
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import { ElementWidget, WidgetMessaging } from "../../../../element-web/apps/web/src/stores/widgets/WidgetMessaging";
-import { iframeFeatures, sandboxFlags } from "../../../../element-web/apps/web/src/components/views/elements/AppTile";
+import {
+    havenSandboxFlags,
+    iframeFeatures,
+} from "../../../../element-web/apps/web/src/components/views/elements/AppTile";
 import WidgetUtils from "../../../../element-web/apps/web/src/utils/WidgetUtils";
 import { WidgetType } from "../../../../element-web/apps/web/src/widgets/WidgetType";
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
@@ -51,7 +54,7 @@ export function popOutWidgetApp(client: MatrixClient, entry: WidgetAppEntry): vo
         title: WidgetUtils.getWidgetName(app),
         src: new WidgetMessaging(widget, options).embedUrl,
         allow: iframeFeatures,
-        sandbox: sandboxFlags,
+        sandbox: havenSandboxFlags(app),
         background: getComputedStyle(document.body).backgroundColor,
         width: DEFAULT_WIDTH,
         height: DEFAULT_HEIGHT,

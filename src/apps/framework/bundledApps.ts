@@ -13,6 +13,7 @@ import { getBundledAppsConfig, isAppEnabled } from "./config";
 import { type GameAppEntry } from "./gameApps/gameApps";
 import { type WidgetAppEntry } from "./widgetApps/widgetApps";
 import { widgetTemplate } from "./widgetApps/widgetTemplate";
+import { relayOrigin } from "./worldRelay/policy";
 
 export function bundledAppId(configId: string): string {
     return `bundled:${configId}`;
@@ -74,6 +75,7 @@ function widgetFrom(id: string, e: Record<string, unknown>): WidgetAppEntry | un
             ...(str(e.avatar) ? { avatar_url: str(e.avatar) } : {}),
         },
         bundled: true,
+        ...(e.world_relay === true && relayOrigin(url) ? { worldRelay: true as const } : {}),
     };
 }
 

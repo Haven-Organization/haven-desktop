@@ -11,12 +11,17 @@ import { type IWidget } from "matrix-widget-api";
 import { type IApp } from "../../../../element-web/apps/web/src/stores/WidgetStore";
 import WidgetUtils from "../../../../element-web/apps/web/src/utils/WidgetUtils";
 import { type WidgetAppEntry } from "./widgetApps";
+import { relayOrigin } from "../worldRelay/policy";
 import { typeWithoutRoom } from "./widgetTemplate";
 
 export interface RunningWidgetApp {
     appId: string;
     /** The room it runs in, or null for none: then it has no room at all, not whichever is on screen. */
     roomId: string | null;
+    /** Bundled by the host. */
+    bundled?: true;
+    /** The site its world relay is for (worldRelay/host.tsx), if it has one. */
+    relayOrigin?: string;
 }
 
 const running = new WeakMap<object, RunningWidgetApp>();
@@ -24,6 +29,11 @@ const running = new WeakMap<object, RunningWidgetApp>();
 /** The widget app a widget being run is, if it's one. */
 export function runningWidgetApp(widget: IWidget | IApp): RunningWidgetApp | undefined {
     return running.get(widget);
+}
+
+/** Whether a widget being run is one the host bundles. Nothing the widget says of itself counts. */
+export function isBundledWidgetApp(widget: object): boolean {
+    return !!running.get(widget)?.bundled;
 }
 
 /**
@@ -41,6 +51,12 @@ export function widgetToRun(entry: WidgetAppEntry, roomId: string | null, userId
         // Not a room's event, but not none either, which Element takes for a widget of its own.
         roomId ? `$haven-widget-app` : undefined,
     );
-    running.set(widget, { appId: entry.id, roomId });
+    const origin = entry.bundled && entry.worldRelay ? relayOrigin(content.url) : undefined;
+    running.set(widget, {
+        appId: entry.id,
+        roomId,
+        ...(entry.bundled ? { bundled: true } : {}),
+        ...(origin ? { relayOrigin: origin } : {}),
+    });
     return widget;
 }

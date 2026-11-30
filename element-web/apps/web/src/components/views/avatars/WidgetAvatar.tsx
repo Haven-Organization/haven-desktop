@@ -10,9 +10,11 @@ import React, { type ComponentProps } from "react";
 import { type IWidget } from "matrix-widget-api";
 import classNames from "classnames";
 
-import { type IApp, isAppWidget } from "../../../stores/WidgetStore";
+import { type IApp } from "../../../stores/WidgetStore";
 import BaseAvatar, { type BaseAvatarType } from "./BaseAvatar";
 import { mediaFromMxc } from "../../../customisations/Media";
+// haven patch: see havenAvatarUrl
+import { isBundledWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
 import DefaultAppSvg from "../../../../res/img/element-icons/room/default_app.svg";
 import DefaultVideoSvg from "../../../../res/img/element-icons/room/default_video.svg";
 import DefaultCalSvg from "../../../../res/img/element-icons/room/default_cal.svg";
@@ -22,6 +24,15 @@ import DefaultClockSvg from "../../../../res/img/element-icons/room/default_cloc
 interface IProps extends Omit<ComponentProps<BaseAvatarType>, "name" | "url" | "urls"> {
     app: IApp | IWidget;
     size: string;
+}
+
+// haven patch: widgets without a room (Haven's apps) have their picture too, and ones the host bundles may have it
+// anywhere on the web
+function havenAvatarUrl(app: IApp | IWidget): string | null {
+    const avatar = (app as Partial<IApp>).avatar_url;
+    if (typeof avatar !== "string" || !avatar) return null;
+    if (avatar.startsWith("mxc://")) return mediaFromMxc(avatar).getSquareThumbnailHttp(20);
+    return isBundledWidgetApp(app) && avatar.startsWith("https://") ? avatar : null;
 }
 
 const WidgetAvatar: React.FC<IProps> = ({ app, className, size = "20px", ...props }) => {
@@ -45,7 +56,7 @@ const WidgetAvatar: React.FC<IProps> = ({ app, className, size = "20px", ...prop
             name={app.id}
             className={classNames("mx_WidgetAvatar", className)}
             // MSC2765
-            url={isAppWidget(app) && app.avatar_url ? mediaFromMxc(app.avatar_url).getSquareThumbnailHttp(20) : null}
+            url={havenAvatarUrl(app)}
             urls={[iconUrl]}
             size={size}
         />

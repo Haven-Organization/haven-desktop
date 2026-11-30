@@ -62,6 +62,7 @@ import { SDKContextClass } from "../../contexts/SDKContextClass";
 import { UPDATE_EVENT } from "../AsyncStore";
 // haven patch: widgets in the user's apps
 import { runningWidgetApp, type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
+import { startWorldRelay } from "../../../../../../src/apps/framework/worldRelay/host";
 import { hookWidgetApp } from "../../../../../../src/apps/framework/widgetApps/widgetMessagingHooks";
 
 // TODO: Purge this code of its overgrown hacks and compatibility shims.
@@ -193,6 +194,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
     private readonly virtual: boolean;
     // haven patch: set when the widget is one of the user's apps, with a room of the user's choosing or none
     private readonly havenApp?: RunningWidgetApp;
+    private havenStopRelay?: () => void; // haven patch
     private readonly themeWatcher = new ThemeWatcher();
     private readUpToMap: { [roomIdOrThread: string]: string } = {}; // room ID (or room ID/thread root ID) to event ID
     // This promise will be called and needs to resolve before the widget will actually become sticky.
@@ -327,6 +329,11 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         });
         this.widgetApi.on(`action:${WidgetApiFromWidgetAction.OpenModalWidget}`, this.onOpenModal);
         if (this.havenApp) hookWidgetApp(this.client, this.widgetApi, this.havenApp); // haven patch
+        // haven patch: lets an app the host chose act as the user in worlds
+        if (this.havenApp) {
+            const name = this.widget.name ?? "This app";
+            this.havenStopRelay = startWorldRelay(this.client, iframe, this.havenApp, name);
+        }
 
         // When widgets are listening to events, we need to make sure they're only
         // receiving events for the right room
@@ -519,6 +526,8 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         }
 
         this.emit(WidgetMessagingEvent.Stop, this.widgetApi);
+        this.havenStopRelay?.(); // haven patch
+        this.havenStopRelay = undefined; // haven patch
         this.widgetApi?.stop();
         // XXX is the removeAllListeners necessary here?
         this.widgetApi?.removeAllListeners(); // Insurance against resource leaks

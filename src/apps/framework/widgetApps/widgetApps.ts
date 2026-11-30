@@ -48,6 +48,8 @@ export interface WidgetAppEntry {
     defaultRoomId?: string;
     /** Bundled by the host, not added by the user. */
     bundled?: boolean;
+    /** Bundled, and may ask to act as the user in worlds (worldRelay/relay.ts). Only ever from the host's config. */
+    worldRelay?: true;
 }
 
 const str = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);

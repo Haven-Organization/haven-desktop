@@ -60,6 +60,7 @@ import { WidgetContextMenu } from "../../../viewmodels/room/right-panel/WidgetCo
 import { SDKContext } from "../../../contexts/SDKContext.ts";
 // haven patch: pop widgets out into Haven's own window, still connected to the client
 import { WidgetPopoutStore } from "../../../../../../../src/apps/framework/widgetPopout/WidgetPopoutStore";
+import { isBundledWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
 import { AddToAppsButton } from "../../../../../../../src/apps/framework/widgetApps/AddToAppsButton";
 import {
     WidgetPoppedOut,
@@ -75,6 +76,11 @@ import {
 export const sandboxFlags =
     "allow-forms allow-popups allow-popups-to-escape-sandbox " +
     "allow-same-origin allow-scripts allow-presentation allow-downloads";
+
+// haven patch: what widgets the host bundles may do besides (Buzzar captures the mouse for looking around)
+const bundledSandboxFlags = `${sandboxFlags} allow-pointer-lock`;
+export const havenSandboxFlags = (app: object): string =>
+    isBundledWidgetApp(app) ? bundledSandboxFlags : sandboxFlags;
 
 // Additional iframe feature permissions
 // (see - https://sites.google.com/a/chromium.org/dev/Home/chromium-security/deprecating-permissions-in-cross-origin-iframes and https://wicg.github.io/feature-policy/)
@@ -530,7 +536,7 @@ export default class AppTile extends React.Component<IProps, IState> {
             iframe.allow = iframeFeatures;
             iframe.src = this.messaging.embedUrl;
             iframe.allowFullscreen = true;
-            iframe.sandbox = sandboxFlags;
+            iframe.sandbox = havenSandboxFlags(this.props.app); // haven patch
             this.iframeParent.appendChild(iframe);
             // In order to start the widget messaging we need iframe.contentWindow
             // to exist. Waiting until the next layout gives the browser a chance to
@@ -705,7 +711,7 @@ export default class AppTile extends React.Component<IProps, IState> {
             title: WidgetUtils.getWidgetName(props.app),
             src: this.messaging.embedUrl,
             allow: iframeFeatures,
-            sandbox: sandboxFlags,
+            sandbox: havenSandboxFlags(props.app),
             background: getComputedStyle(document.body).backgroundColor,
             width: rect?.width || 800,
             height: rect?.height || 600,

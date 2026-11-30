@@ -86,6 +86,10 @@ empty response, shows the room picker, and loads the widget again with the room.
 answer with an error. `avatar` is an `mxc://` URI or an https URL. `widget_type` (default
 `m.custom`) and `data` are as in a widget's state event.
 
+`"world_relay": true` on a widget lets it ask the user to act as them in 3D worlds (rooms of type
+`org.matrix.msc3815.world`) without signing in, on that site only. Its url must be https, or localhost
+for development. Only bundle a site you trust: whoever controls it can act as those users in worlds too.
+
 **Games** are webxdc (`.xdc`) or Flash (`.swf`, in a build with Ruffle) files, from either:
 
 - a file served with Haven: put it in `element-web/apps/web/res/games/` before building, for the web
