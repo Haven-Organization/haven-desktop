@@ -22,7 +22,9 @@ import {
     type FromPopout,
     type ToPopout,
 } from "../../../../../src/apps/framework/widgetPopout/protocol";
-import { type WebxdcArchive, type WebxdcSandbox } from "./webxdc";
+import { type WebxdcArchive, type WebxdcSandbox, type WebxdcSaveLocation } from "./webxdc";
+import { type KeptUpdate } from "./WebxdcUpdates";
+import { type WebxdcMovesLocation } from "./webxdcMovesLocation";
 import { WebxdcSession, type WebxdcSessionProblem } from "./WebxdcSession";
 
 /**
@@ -41,15 +43,22 @@ const CLOSED_POLL_MS = 1000;
 
 export interface WebxdcPopOutRequest {
     client: MatrixClient;
-    roomId: string;
-    eventId: string;
+    /** What the game is known by here: its file event's id, or its id in the user's apps. */
+    key: string;
+    /** Where its moves are kept. */
+    moves: WebxdcMovesLocation;
+    /** Where the player's save is kept: their account, unless it says otherwise. */
+    saves?: WebxdcSaveLocation;
     /**
      * The game's files. The window has to open straight from the click, before a game that hasn't
      * been played yet is downloaded, so this can still be on its way; undefined if it couldn't be.
      */
     archive: WebxdcArchive | Promise<WebxdcArchive | undefined>;
-    sandbox: WebxdcSandbox;
+    /** The game's sandbox, or what makes it from the game's files. */
+    sandbox: WebxdcSandbox | ((archive: WebxdcArchive) => WebxdcSandbox);
     name: string;
+    /** See WebxdcSessionOptions. */
+    onUnkeptMove?: (moves: () => KeptUpdate[]) => void;
     /** The window opened but never answered, e.g. a wrapper took it elsewhere. */
     onFailed: () => void;
     /** The game stopped, and its window was closed. */
@@ -73,7 +82,7 @@ export class WebxdcPopoutStore {
         return WebxdcPopoutStore.internalInstance;
     }
 
-    /** By the game's file event id. */
+    /** By the game's key. */
     private readonly entries = new Map<string, Entry>();
     private readonly listeners = new Set<() => void>();
 
@@ -83,8 +92,8 @@ export class WebxdcPopoutStore {
         win.addEventListener("pagehide", this.closeAll);
     }
 
-    public isPoppedOut(eventId: string): boolean {
-        return this.entries.has(eventId);
+    public isPoppedOut(key: string): boolean {
+        return this.entries.has(key);
     }
 
     /** Calls `listener` whenever a game pops out or comes back. Returns the unsubscribe function. */
@@ -98,14 +107,14 @@ export class WebxdcPopoutStore {
      * refuse it. Returns false when the window couldn't be opened at all.
      */
     public popOut(request: WebxdcPopOutRequest): boolean {
-        const existing = this.entries.get(request.eventId);
+        const existing = this.entries.get(request.key);
         if (existing) {
             existing.popup.focus();
             return true;
         }
 
         const url = new URL(POPOUT_PAGE, this.win.location.href).toString();
-        const name = POPOUT_WINDOW_NAME_PREFIX + "xdc_" + request.eventId.replace(/[^A-Za-z0-9]/g, "_");
+        const name = POPOUT_WINDOW_NAME_PREFIX + "xdc_" + request.key.replace(/[^A-Za-z0-9]/g, "_");
         let popup: Window | null = null;
         try {
             popup = this.win.open(url, name, "popup=yes,width=480,height=720");
@@ -121,40 +130,40 @@ export class WebxdcPopoutStore {
             session: null,
             started: false,
             readyTimer: setTimeout(() => {
-                if (this.entries.get(request.eventId) !== entry || entry.started) return;
+                if (this.entries.get(request.key) !== entry || entry.started) return;
                 logger.warn("webxdc: the pop-out window never answered");
-                this.popIn(request.eventId);
+                this.popIn(request.key);
                 request.onFailed();
             }, READY_TIMEOUT_MS),
             closedPoll: setInterval(() => {
-                if (opened.closed) this.popIn(request.eventId);
+                if (opened.closed) this.popIn(request.key);
             }, CLOSED_POLL_MS),
         };
-        this.entries.set(request.eventId, entry);
+        this.entries.set(request.key, entry);
         this.emit();
         return true;
     }
 
-    public focus(eventId: string): void {
-        this.entries.get(eventId)?.popup.focus();
+    public focus(key: string): void {
+        this.entries.get(key)?.popup.focus();
     }
 
     /** Saves the popped-out game now: resolves with whether the save was kept. */
-    public saveNow(eventId: string): Promise<boolean> {
-        return this.entries.get(eventId)?.session?.saveNow() ?? Promise.resolve(false);
+    public saveNow(key: string): Promise<boolean> {
+        return this.entries.get(key)?.session?.saveNow() ?? Promise.resolve(false);
     }
 
     /** Has the game hand over its save, then closes its window, to go on playing in the timeline. */
-    public async bringBack(eventId: string): Promise<void> {
-        await this.entries.get(eventId)?.session?.flush();
-        this.popIn(eventId);
+    public async bringBack(key: string): Promise<void> {
+        await this.entries.get(key)?.session?.flush();
+        this.popIn(key);
     }
 
     /** Closes the game's window and ends the game. */
-    public popIn(eventId: string): void {
-        const entry = this.entries.get(eventId);
+    public popIn(key: string): void {
+        const entry = this.entries.get(key);
         if (!entry) return;
-        this.entries.delete(eventId);
+        this.entries.delete(key);
         clearTimeout(entry.readyTimer);
         clearInterval(entry.closedPoll);
         entry.session?.stop();
@@ -163,7 +172,7 @@ export class WebxdcPopoutStore {
     }
 
     private readonly closeAll = (): void => {
-        for (const eventId of [...this.entries.keys()]) this.popIn(eventId);
+        for (const key of [...this.entries.keys()]) this.popIn(key);
     };
 
     private emit(): void {
@@ -199,7 +208,7 @@ export class WebxdcPopoutStore {
                 entry.session?.handleMessage((message as { data: unknown }).data);
                 return;
             case "closing":
-                this.popIn(entry.request.eventId);
+                this.popIn(entry.request.key);
                 return;
         }
     };
@@ -209,22 +218,25 @@ export class WebxdcPopoutStore {
         clearTimeout(entry.readyTimer);
         const { request, popup } = entry;
         const archive = await request.archive;
-        if (this.entries.get(request.eventId) !== entry) return;
+        if (this.entries.get(request.key) !== entry) return;
         if (!archive) {
             // The game couldn't be downloaded or opened; its card says why.
-            this.popIn(request.eventId);
+            this.popIn(request.key);
             return;
         }
+        const sandbox = typeof request.sandbox === "function" ? request.sandbox(archive) : request.sandbox;
         const session = new WebxdcSession({
             client: request.client,
-            roomId: request.roomId,
-            eventId: request.eventId,
+            moves: request.moves,
+            saves: request.saves,
+            onUnkeptMove: request.onUnkeptMove,
+            name: request.name,
             archive,
-            sandbox: request.sandbox,
+            sandbox,
             post: (data, targetOrigin) => this.toPopup(popup, { [POPOUT_MESSAGE_KEY]: "out", data, targetOrigin }),
             onProblem: (problem) => {
                 logger.warn("webxdc: a popped-out game stopped", problem);
-                this.popIn(request.eventId);
+                this.popIn(request.key);
                 request.onProblem?.(problem);
             },
             onSendFailed: () => logger.warn("webxdc: a popped-out game's move couldn't be saved"),
@@ -235,7 +247,7 @@ export class WebxdcPopoutStore {
             src: session.src,
             title: request.name,
             allow: WEBXDC_IFRAME_ALLOW,
-            sandbox: webxdcFrameSandbox(request.sandbox),
+            sandbox: webxdcFrameSandbox(sandbox),
             background: "#ffffff",
         });
     }

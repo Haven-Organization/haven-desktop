@@ -19,12 +19,12 @@ import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/d
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
 import { setAppPinned } from "../pinnedApps";
-import { findWidgetAppEntryByAppId, goToRoomLabel } from "../widgetApps/widgetApps";
+import { findWidgetApp, goToRoomLabel, widgetAppRoomId } from "../widgetApps/widgetApps";
 import { type HavenApp } from "../types";
 import { canPopOutApp, popOutApp } from "../appPopout/popOutApp";
-import { findGameAppEntryByAppId } from "../gameApps/gameApps";
-import { confirmRemoveFromApps } from "../removeFromApps";
-import { isInRoom } from "../gameApps/gameEvent";
+import { findGameApp, gameMoves } from "../gameApps/gameApps";
+import { confirmRemoveFromApps, getRemovableAppKind } from "../removeFromApps";
+import { isInRoom } from "../gameApps/gameSource";
 
 interface Props extends IContextMenuProps {
     app: HavenApp;
@@ -33,14 +33,25 @@ interface Props extends IContextMenuProps {
     hideHeader?: boolean;
 }
 
+/** The room an app is about, and the message there, if any. */
+function appTarget(client: MatrixClient, appId: string): { roomId: string; eventId?: string } | undefined {
+    const widget = findWidgetApp(client, appId);
+    if (widget) {
+        const roomId = widgetAppRoomId(client, widget) ?? widget.linked?.roomId;
+        return roomId ? { roomId } : undefined;
+    }
+    const game = findGameApp(client, appId);
+    if (!game) return undefined;
+    const moves = gameMoves(client, game);
+    return moves.kind === "room" ? moves : game.origin;
+}
+
 export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ...props }: Props): JSX.Element {
     const Icon = app.Icon;
-    // A room widget the user added to their apps (widgetApps.ts), rather than a built-in app.
-    const widgetEntry = findWidgetAppEntryByAppId(client, app.id);
-    const widgetRoom = widgetEntry ? client.getRoom(widgetEntry.room_id) : null;
-    // A game shared in a room that the user added to their apps (gameApps.ts).
-    const gameEntry = findGameAppEntryByAppId(client, app.id);
-    const gameRoom = gameEntry && isInRoom(client, gameEntry.room_id) ? client.getRoom(gameEntry.room_id) : null;
+    // A widget or game, added by the user or bundled by the host, rather than a built-in app.
+    const target = appTarget(client, app.id);
+    const room = target && isInRoom(client, target.roomId) ? client.getRoom(target.roomId) : null;
+    const removable = !!getRemovableAppKind(client, app.id);
     return (
         <IconizedContextMenu {...props} onFinished={onFinished} className="mx_SpacePanel_contextMenu" compact>
             {!hideHeader && (
@@ -73,57 +84,33 @@ export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ..
                     />
                 )}
             </IconizedContextMenuOptionList>
-            {widgetEntry && (
+            {(room || removable) && (
                 <IconizedContextMenuOptionList>
-                    {widgetRoom && (
+                    {room && (
                         <IconizedContextMenuOption
-                            label={goToRoomLabel(widgetRoom.name)}
+                            label={goToRoomLabel(room.name)}
                             onClick={() => {
                                 onFinished();
                                 defaultDispatcher.dispatch<ViewRoomPayload>({
                                     action: Action.ViewRoom,
-                                    room_id: widgetEntry.room_id,
+                                    room_id: room.roomId,
+                                    event_id: target?.eventId,
+                                    highlighted: !!target?.eventId,
                                     metricsTrigger: undefined,
                                 });
                             }}
                         />
                     )}
-                    <IconizedContextMenuOption
-                        label="Remove from Apps"
-                        isDestructive
-                        onClick={() => {
-                            onFinished();
-                            void confirmRemoveFromApps(client, app.id, app.name);
-                        }}
-                    />
-                </IconizedContextMenuOptionList>
-            )}
-            {gameEntry && (
-                <IconizedContextMenuOptionList>
-                    {gameRoom && (
+                    {removable && (
                         <IconizedContextMenuOption
-                            label={goToRoomLabel(gameRoom.name)}
+                            label="Remove from Apps"
+                            isDestructive
                             onClick={() => {
                                 onFinished();
-                                // To the message the game was shared in.
-                                defaultDispatcher.dispatch<ViewRoomPayload>({
-                                    action: Action.ViewRoom,
-                                    room_id: gameEntry.room_id,
-                                    event_id: gameEntry.event_id,
-                                    highlighted: true,
-                                    metricsTrigger: undefined,
-                                });
+                                void confirmRemoveFromApps(client, app.id, app.name);
                             }}
                         />
                     )}
-                    <IconizedContextMenuOption
-                        label="Remove from Apps"
-                        isDestructive
-                        onClick={() => {
-                            onFinished();
-                            void confirmRemoveFromApps(client, app.id, app.name);
-                        }}
-                    />
                 </IconizedContextMenuOptionList>
             )}
         </IconizedContextMenu>

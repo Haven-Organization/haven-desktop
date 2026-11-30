@@ -7,12 +7,13 @@
  * sandbox bundled with Haven. Either way the game gets its own files and nothing from the internet,
  * as the webxdc spec requires. Flash games run the same way, packaged with Ruffle (see flash.ts).
  *
- * Moves (the spec's "updates") are events of WEBXDC_UPDATE_EVENT_TYPE that reference the game's
- * file event, sent by each player as themselves. A reference keeps them out of threads, so they
- * never show as replies to a post.
+ * Moves (the spec's "updates") of a game played in a room are events of WEBXDC_UPDATE_EVENT_TYPE
+ * that reference the game's file event, sent by each player as themselves. A reference keeps them
+ * out of threads, so they never show as replies to a post. A game in the player's apps can keep them
+ * in their account instead, or nowhere (see webxdcMovesLocation.ts).
  */
 
-import { type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
+import { type MatrixClient, MatrixError, type MatrixEvent } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import { getWebxdcSandboxUrl } from "../../../../../src/apps/framework/config";
@@ -260,6 +261,23 @@ export async function readWebxdcArchive(blob: Blob): Promise<WebxdcArchive> {
     return { saveKey: await webxdcSaveKey(await blob.arrayBuffer()), manifest, icon, files };
 }
 
+/** Files a game's code can be in. */
+const CODE_FILES = /\.(m?js|cjs|html?|xhtml|wasm|svg)$/i;
+
+/**
+ * Whether a game keeps moves (sends updates), as far as its files say: whether any of its code names
+ * the function. Not the webxdc.js some come with, which Haven's own takes the place of. A game could
+ * still get at it some other way; see WebxdcSessionOptions.onUnkeptMove.
+ */
+export function usesWebxdcMoves(archive: WebxdcArchive): boolean {
+    // One character to a byte, for code in other than UTF-8 too, such as WebAssembly.
+    const decoder = new TextDecoder("latin1");
+    return archive.files.some(
+        ([path, bytes]) =>
+            CODE_FILES.test(path) && path !== "webxdc.js" && decoder.decode(bytes).includes("sendUpdate"),
+    );
+}
+
 /** A game's save key: a hash of its file (see WebxdcArchive.saveKey). */
 export async function webxdcSaveKey(file: ArrayBuffer): Promise<string> {
     const digest = await crypto.subtle.digest("SHA-256", file);
@@ -392,15 +410,21 @@ function readZipDirectory(directory: ArrayBuffer): ZipEntry[] {
  * Saves. A game saves the way any web page does, in localStorage. In the sandbox each game gets a
  * localStorage of its own (see the shim in res/webxdc-sandbox/sw.js), filled from the player's save
  * when the game starts and sent back a moment after it changes. The save is kept in the player's
- * account data, so it follows them to other devices; one too big for that goes up as a file.
+ * account data, or their account data for a room, so it follows them to other devices. Only one the server won't take there goes up
+ * as a file: every save of that kind leaves another file behind, which players can't delete.
  */
 
 /** Account data type of a game's save, followed by its save key. */
 export const WEBXDC_SAVE_TYPE_PREFIX = "software.haven.webxdc.save.";
 /** What a browser gives a page's localStorage. */
 export const WEBXDC_MAX_SAVE_SIZE = 5 * 1024 * 1024;
-/** Saves up to this size go in the account data itself. */
-const INLINE_SAVE_SIZE = 32 * 1024;
+/** Account data type of a game's moves, when they're kept there, followed by its save key. */
+export const WEBXDC_MOVES_TYPE_PREFIX = "software.haven.webxdc.moves.";
+
+/** Whether the server (or a proxy in front of it) turned a request away for its size. */
+export function isTooLargeError(e: unknown): boolean {
+    return e instanceof MatrixError && (e.errcode === "M_TOO_LARGE" || e.httpStatus === 413);
+}
 
 export type WebxdcSaveData = Record<string, string>;
 
@@ -408,6 +432,10 @@ interface SaveContent {
     updated?: number;
     data?: unknown;
     url?: string;
+    /** A hash of what the file at `url` holds, so the same save isn't uploaded again. */
+    sha256?: string;
+    /** The game's name, for the list of what's kept (Settings > Apps). */
+    name?: string;
 }
 
 /** Only string keys and values, as localStorage holds. Null if it's not a save, or too big. */
@@ -426,9 +454,59 @@ export interface WebxdcSave {
     updated: number;
 }
 
+/** Where a player's save for a game is kept: both are the player's alone. */
+export type WebxdcSaveLocation =
+    /** In their account, the same one everywhere. */
+    | { kind: "account" }
+    /** In their own account data for a room: a save apart, which the room's members can't see. */
+    | { kind: "room"; roomId: string };
+
+export const WEBXDC_ACCOUNT_SAVE: WebxdcSaveLocation = { kind: "account" };
+
+/**
+ * What a save is known by here and in the sandbox, which keeps a copy of it in the browser. A room's
+ * is told apart by its room, with a character no save key has, and not the ":" that follows one in
+ * the sandbox (see runtime.js), or the account's copy would take in the rooms'.
+ */
+export function webxdcSaveSlot(saveKey: string, location: WebxdcSaveLocation): string {
+    return location.kind === "room" ? `${saveKey}@${location.roomId}` : saveKey;
+}
+
+/** Saves written to rooms, by save slot: unlike the account's, those writes don't wait to come back over sync. */
+const roomSaves = new WeakMap<MatrixClient, Map<string, SaveContent>>();
+
+function readSaveContent(client: MatrixClient, saveKey: string, location: WebxdcSaveLocation): SaveContent | undefined {
+    const type = WEBXDC_SAVE_TYPE_PREFIX + saveKey;
+    if (location.kind === "account") return client.getAccountData(type as any)?.getContent<SaveContent>();
+    const synced = client.getRoom(location.roomId)?.getAccountData(type)?.getContent<SaveContent>();
+    const written = roomSaves.get(client)?.get(webxdcSaveSlot(saveKey, location));
+    return written && (synced?.updated ?? 0) < (written.updated ?? 0) ? written : synced;
+}
+
+async function writeSaveContent(
+    client: MatrixClient,
+    saveKey: string,
+    location: WebxdcSaveLocation,
+    content: SaveContent,
+): Promise<void> {
+    const type = (WEBXDC_SAVE_TYPE_PREFIX + saveKey) as any;
+    if (location.kind === "account") {
+        await client.setAccountData(type, content as any);
+        return;
+    }
+    await client.setRoomAccountData(location.roomId, type, content as any);
+    let written = roomSaves.get(client);
+    if (!written) roomSaves.set(client, (written = new Map()));
+    written.set(webxdcSaveSlot(saveKey, location), content);
+}
+
 /** The player's save for a game, or null when there's none. */
-export async function loadWebxdcSave(client: MatrixClient, saveKey: string): Promise<WebxdcSave | null> {
-    const content = client.getAccountData((WEBXDC_SAVE_TYPE_PREFIX + saveKey) as any)?.getContent<SaveContent>();
+export async function loadWebxdcSave(
+    client: MatrixClient,
+    saveKey: string,
+    location: WebxdcSaveLocation = WEBXDC_ACCOUNT_SAVE,
+): Promise<WebxdcSave | null> {
+    const content = readSaveContent(client, saveKey, location);
     if (!content) return null;
     const updated = typeof content.updated === "number" ? content.updated : 0;
     let data: WebxdcSaveData | null = null;
@@ -449,20 +527,45 @@ export async function loadWebxdcSave(client: MatrixClient, saveKey: string): Pro
 }
 
 /** Keep the player's save for a game. Returns false when it's too big or not a save. */
-export async function storeWebxdcSave(client: MatrixClient, saveKey: string, data: unknown): Promise<boolean> {
+export async function storeWebxdcSave(
+    client: MatrixClient,
+    saveKey: string,
+    data: unknown,
+    name?: string,
+    location: WebxdcSaveLocation = WEBXDC_ACCOUNT_SAVE,
+): Promise<boolean> {
     const save = cleanWebxdcSave(data);
     if (!save) return false;
-    const json = JSON.stringify(save);
-    const content: SaveContent = { updated: Date.now() };
-    if (new TextEncoder().encode(json).length <= INLINE_SAVE_SIZE) {
-        content.data = save;
-    } else {
+    const content: SaveContent = { updated: Date.now(), name };
+    try {
+        await writeSaveContent(client, saveKey, location, { ...content, data: save });
+        return true;
+    } catch (e) {
+        if (!isTooLargeError(e)) throw e;
+    }
+    const json = new TextEncoder().encode(JSON.stringify(save));
+    const sha256 = await webxdcSaveKey(json.buffer as ArrayBuffer);
+    const before = readSaveContent(client, saveKey, location);
+    let url = before?.sha256 === sha256 ? before.url : undefined;
+    if (!url) {
         const upload = await client.uploadContent(new Blob([json], { type: "application/json" }), {
             name: "webxdc-save.json",
             includeFilename: false,
         });
-        content.url = upload.content_uri;
+        url = upload.content_uri;
     }
-    await client.setAccountData((WEBXDC_SAVE_TYPE_PREFIX + saveKey) as any, content as any);
+    await writeSaveContent(client, saveKey, location, { ...content, url, sha256 });
     return true;
+}
+
+/**
+ * Forgets the player's save for a game. An empty save, rather than none, so it's newer than the
+ * copies their browsers keep (see runtime.js), which would otherwise bring the save back.
+ */
+export async function clearWebxdcSave(
+    client: MatrixClient,
+    saveKey: string,
+    location: WebxdcSaveLocation = WEBXDC_ACCOUNT_SAVE,
+): Promise<void> {
+    await writeSaveContent(client, saveKey, location, { updated: Date.now(), data: {} });
 }

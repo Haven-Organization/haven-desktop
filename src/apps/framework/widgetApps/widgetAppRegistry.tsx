@@ -1,10 +1,11 @@
 /*
  * Haven apps framework - widget apps as HavenApps
  *
- * Turns the user's widget apps (widgetApps.ts) into HavenApp definitions, so the space bar, the
- * apps picker and MatrixChat's page switching treat them like built-in apps. The definitions are
- * cached by app id, and each widget app keeps one Component for as long as it exists: a new
- * component type on every lookup would remount the widget (and reload its iframe) on any render.
+ * Turns widget apps (widgetApps.ts), the user's own and those the host bundles, into HavenApp
+ * definitions, so the space bar, the apps picker and MatrixChat's page switching treat them like
+ * built-in apps. The definitions are cached by app id, and each widget app keeps one Component for
+ * as long as it exists: a new component type on every lookup would remount the widget (and reload
+ * its iframe) on any render.
  */
 
 import React, { lazy, type ComponentType, type JSX } from "react";
@@ -13,62 +14,61 @@ import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import { mediaFromMxc } from "../../../../element-web/apps/web/src/customisations/Media";
 import { type HavenApp } from "../types";
-import { getWidgetAppEntries, widgetAppHomeAction, widgetAppId, type WidgetAppEntry } from "./widgetApps";
+import { getBundledWidgets } from "../bundledApps";
+import { getWidgetAppEntries, widgetAppHomeAction, type WidgetAppEntry } from "./widgetApps";
+import { widgetAppName } from "./widgetAppName";
 
 // Lazy for the same reason as Social's view (see social/app.ts): this file is imported at boot by
-// the registry, and the view pulls in AppTile and the widget stores.
+// the registry, and these pull in AppTile and the widget stores.
 const LazyWidgetAppView = lazy(() => import("./WidgetAppView").then((m) => ({ default: m.WidgetAppView })));
+const LazyWidgetSettings = lazy(() => import("./WidgetAppSettings").then((m) => ({ default: m.WidgetAppSettings })));
 
-const components = new Map<string, ComponentType<Record<string, never>>>();
+type Page = ComponentType<Record<string, never>>;
+const components = new Map<string, { page: Page; settings: Page }>();
 const apps = new Map<string, HavenApp>();
 
-function componentFor(entry: WidgetAppEntry): ComponentType<Record<string, never>> {
-    const id = widgetAppId(entry.room_id, entry.widget_id);
-    let component = components.get(id);
-    if (!component) {
-        const { room_id: roomId, widget_id: widgetId } = entry;
-        const WidgetAppPage = (): JSX.Element => <LazyWidgetAppView roomId={roomId} widgetId={widgetId} />;
-        component = WidgetAppPage;
-        components.set(id, component);
+function componentsFor(appId: string): { page: Page; settings: Page } {
+    let own = components.get(appId);
+    if (!own) {
+        const page = (): JSX.Element => <LazyWidgetAppView appId={appId} />;
+        const settings = (): JSX.Element => <LazyWidgetSettings appId={appId} />;
+        own = { page, settings };
+        components.set(appId, own);
     }
-    return component;
-}
-
-/** The widget's name for the apps list: its own, else its title, else a generic one. */
-export function widgetAppName(entry: WidgetAppEntry): string {
-    const { name, data } = entry.content as { name?: unknown; data?: { title?: unknown } };
-    if (typeof name === "string" && name.trim()) return name.trim();
-    if (typeof data?.title === "string" && data.title.trim()) return data.title.trim();
-    return "Widget";
+    return own;
 }
 
 function imageFor(client: MatrixClient, entry: WidgetAppEntry): string | undefined {
     const avatar = entry.content.avatar_url;
-    if (typeof avatar !== "string" || !avatar.startsWith("mxc://")) return undefined;
-    return mediaFromMxc(avatar, client).getSquareThumbnailHttp(64) ?? undefined;
+    if (typeof avatar !== "string") return undefined;
+    if (avatar.startsWith("mxc://")) return mediaFromMxc(avatar, client).getSquareThumbnailHttp(64) ?? undefined;
+    // Only the host's own config can point an icon elsewhere on the web.
+    return entry.bundled && avatar.startsWith("https://") ? avatar : undefined;
 }
 
 function appFor(client: MatrixClient, entry: WidgetAppEntry): HavenApp {
-    const id = widgetAppId(entry.room_id, entry.widget_id);
+    const { id } = entry;
     const name = widgetAppName(entry);
     const image = imageFor(client, entry);
     const cached = apps.get(id);
     if (cached && cached.name === name && cached.image === image) return cached;
 
+    const { page, settings } = componentsFor(id);
     const app: HavenApp = {
         id,
         name,
         Icon: ExtensionsIcon,
         image,
-        homeAction: widgetAppHomeAction(entry.room_id, entry.widget_id),
-        Component: componentFor(entry),
+        homeAction: widgetAppHomeAction(id),
+        Component: page,
+        SettingsComponent: settings,
     };
     apps.set(id, app);
     return app;
 }
 
-/** The user's widget apps, in the order they added them. */
+/** The widgets the host bundles, then the user's own, in the order they added them. */
 export function getWidgetApps(client: MatrixClient | null | undefined): HavenApp[] {
     if (!client) return [];
-    return getWidgetAppEntries(client).map((entry) => appFor(client, entry));
+    return [...getBundledWidgets(), ...getWidgetAppEntries(client)].map((entry) => appFor(client, entry));
 }

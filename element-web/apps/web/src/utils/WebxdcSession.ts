@@ -18,9 +18,14 @@ import {
     type WebxdcArchive,
     WEBXDC_MAX_UPDATE_SIZE,
     type WebxdcSave,
+    type WebxdcSaveLocation,
+    webxdcSaveSlot,
+    WEBXDC_ACCOUNT_SAVE,
     type WebxdcSandbox,
 } from "./webxdc";
-import { WebxdcUpdates, WebxdcUpdateTooLargeError } from "./WebxdcUpdates";
+import { type KeptUpdate, LocalWebxdcUpdates, type WebxdcMoves, WebxdcUpdateTooLargeError } from "./WebxdcUpdates";
+import { WebxdcMovesFullError } from "./WebxdcAccountUpdates";
+import { startWebxdcMoves, type WebxdcMovesLocation } from "./webxdcMovesLocation";
 import { WebxdcRealtime, WEBXDC_REALTIME_MAX_SIZE } from "./WebxdcRealtime";
 
 /** How long a page in the frame has to say it's the game's own, after it loads. */
@@ -46,16 +51,22 @@ export type WebxdcSandboxNeed = "indexeddb" | "pages" | "other";
 
 export interface WebxdcSessionOptions {
     client: MatrixClient;
-    roomId: string;
-    eventId: string;
+    /** Where the game's moves are kept. Only a game played in a room has other players. */
+    moves: WebxdcMovesLocation;
+    /** Where the player's save is kept: their account, unless it says otherwise. */
+    saves?: WebxdcSaveLocation;
+    /** The game's name, kept with its save and moves. */
+    name?: string;
     archive: WebxdcArchive;
     sandbox: WebxdcSandbox;
     /** Posts a message to the game's frame. */
     post: (message: unknown, targetOrigin: string) => void;
     /** The game can't go on. */
     onProblem: (problem: WebxdcSessionProblem) => void;
-    /** A move couldn't be saved in the room. */
-    onSendFailed: () => void;
+    /** A move couldn't be kept. `full`: there's no room left for it in the player's account. */
+    onSendFailed: (full: boolean) => void;
+    /** The game made its first move of a run whose moves are kept nowhere. `moves` gives those so far. */
+    onUnkeptMove?: (moves: () => KeptUpdate[]) => void;
 }
 
 export class WebxdcSession {
@@ -70,7 +81,7 @@ export class WebxdcSession {
     public readonly src: string;
     public readonly origin: string;
 
-    private readonly updates: WebxdcUpdates;
+    private readonly updates: WebxdcMoves;
     private readonly started: Promise<void>;
     private unsubscribe?: () => void;
     /** The player's save, read once for every time the sandbox asks for the files. */
@@ -79,6 +90,7 @@ export class WebxdcSession {
     private stored: Promise<boolean> = Promise.resolve(true);
     private readonly flushes = new Map<number, () => void>();
     private nextFlush = 1;
+    private saidUnkept = false;
     private leaveRealtime?: () => void;
     private gameOpened = false;
     /** A page of the game said it's being left; the frame's next page has to say it's the game's. */
@@ -91,7 +103,7 @@ export class WebxdcSession {
     public constructor(private readonly options: WebxdcSessionOptions) {
         this.origin = options.sandbox.origin;
         this.src = `${options.sandbox.page}#t=${this.token}&o=${encodeURIComponent(window.location.origin)}`;
-        this.updates = new WebxdcUpdates(options.client, options.roomId, options.eventId);
+        this.updates = startWebxdcMoves(options.client, options.moves, options.archive.saveKey, options.name);
         this.started = this.updates.start();
         this.startCheck = setTimeout(() => this.problem({ kind: "failed" }), SANDBOX_START_MS);
     }
@@ -125,8 +137,22 @@ export class WebxdcSession {
         return this.stored;
     }
 
+    /** Resolves once the saves of a game on their way are kept (or couldn't be). */
+    public static async whenSaved(saveKey: string): Promise<void> {
+        const saves = [...WebxdcSession.saving].filter(([slot]) => slot === saveKey || slot.startsWith(`${saveKey}@`));
+        await Promise.allSettled(saves.map(([, saving]) => saving));
+    }
+
+    private get saves(): WebxdcSaveLocation {
+        return this.options.saves ?? WEBXDC_ACCOUNT_SAVE;
+    }
+
+    private get saveSlot(): string {
+        return webxdcSaveSlot(this.options.archive.saveKey, this.saves);
+    }
+
     private track(saving: Promise<unknown>): void {
-        const key = this.options.archive.saveKey;
+        const key = this.saveSlot;
         WebxdcSession.saving.set(key, saving);
         void saving.finally(() => {
             if (WebxdcSession.saving.get(key) === saving) WebxdcSession.saving.delete(key);
@@ -189,15 +215,16 @@ export class WebxdcSession {
     }
 
     private async handle(message: Record<string, unknown>): Promise<void> {
-        const { client, roomId, archive } = this.options;
+        const { client, moves, archive } = this.options;
+        const room = moves.kind === "room" ? moves : undefined;
         switch (message.type) {
             case "xdc.ready": {
                 clearTimeout(this.startCheck);
                 this.gameOpened = true;
                 const userId = client.getSafeUserId();
-                const before = WebxdcSession.saving.get(archive.saveKey);
+                const before = WebxdcSession.saving.get(this.saveSlot);
                 this.save ??= Promise.resolve(before)
-                    .then(() => loadWebxdcSave(client, archive.saveKey))
+                    .then(() => loadWebxdcSave(client, archive.saveKey, this.saves))
                     .catch((e) => {
                         logger.warn("webxdc: could not read the game's save", e);
                         return null;
@@ -208,10 +235,13 @@ export class WebxdcSession {
                     files: archive.files,
                     meta: {
                         selfAddr: userId,
-                        selfName: client.getRoom(roomId)?.getMember(userId)?.name ?? userId,
+                        selfName:
+                            (room && client.getRoom(room.roomId)?.getMember(userId)?.name) ??
+                            client.getUser(userId)?.displayName ??
+                            userId,
                         maxSize: WEBXDC_MAX_UPDATE_SIZE,
                         realtimeMaxSize: WEBXDC_REALTIME_MAX_SIZE,
-                        saveKey: archive.saveKey,
+                        saveKey: this.saveSlot,
                         save: save?.data ?? null,
                         saveUpdated: save?.updated ?? 0,
                     },
@@ -245,9 +275,14 @@ export class WebxdcSession {
             case "xdc.sendUpdate":
                 try {
                     await this.updates.send(message.update, typeof message.descr === "string" ? message.descr : "");
+                    if (this.updates instanceof LocalWebxdcUpdates && this.updates.kept.length && !this.saidUnkept) {
+                        this.saidUnkept = true;
+                        const { updates } = this;
+                        this.options.onUnkeptMove?.(() => [...updates.kept]);
+                    }
                 } catch (e) {
                     if (!(e instanceof WebxdcUpdateTooLargeError)) logger.warn("webxdc: could not send a move", e);
-                    this.options.onSendFailed();
+                    this.options.onSendFailed(e instanceof WebxdcMovesFullError);
                 }
                 return;
             case "xdc.save": {
@@ -255,7 +290,7 @@ export class WebxdcSession {
                 // What's kept now is what the frame gets if it reloads (the server may not have it yet).
                 const cleaned = cleanWebxdcSave(data);
                 const kept = cleaned ? { data: cleaned, updated: Date.now() } : null;
-                this.stored = storeWebxdcSave(client, archive.saveKey, data).then(
+                this.stored = storeWebxdcSave(client, archive.saveKey, data, this.options.name, this.saves).then(
                     (stored) => {
                         if (!stored) logger.warn("webxdc: a save was too big to keep");
                         return stored;
@@ -274,8 +309,12 @@ export class WebxdcSession {
                 return;
             case "xdc.rtJoin":
                 if (this.leaveRealtime) return;
+                if (!room) {
+                    this.post({ type: "xdc.realtimeUnavailable" });
+                    return;
+                }
                 try {
-                    this.leaveRealtime = WebxdcRealtime.for(client).join(roomId, this.options.eventId, (data) =>
+                    this.leaveRealtime = WebxdcRealtime.for(client).join(room.roomId, room.eventId, (data) =>
                         this.post({ type: "xdc.realtime", data }),
                     );
                 } catch (e) {
@@ -284,9 +323,9 @@ export class WebxdcSession {
                 }
                 return;
             case "xdc.rtSend":
-                if (!this.leaveRealtime || !(message.data instanceof Uint8Array)) return;
+                if (!room || !this.leaveRealtime || !(message.data instanceof Uint8Array)) return;
                 WebxdcRealtime.for(client)
-                    .send(roomId, this.options.eventId, message.data)
+                    .send(room.roomId, room.eventId, message.data)
                     .catch((e) => logger.info("webxdc: a realtime packet didn't go out", e));
                 return;
             case "xdc.rtLeave":

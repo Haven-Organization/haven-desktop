@@ -38,13 +38,64 @@ each app already uses internally — matches its directory name under `src/apps/
 `widgets` controls the "Add to Apps" button on room widgets. With it on (the default), anyone can
 add a widget from a room they're in to their own apps, from the button in the widget's title bar or
 on its row in the room's Extensions list. The widget then opens full-width from the apps picker
-and the space bar, still running in its room. Turning it off hides the button and the widgets
-users already added; their lists are kept, in their account data.
+and the space bar. It runs in a room of their choosing, from the dropdown in its title bar, or
+without one. Turning it off hides the button and the widgets users already added; their lists are
+kept, in their account data. It also hides bundled widgets.
 
 `games` does the same for webxdc and Flash games shared as files: the "Add to Apps" button on a
 game's card adds it to the user's own apps, where it opens on a page of its own and plays full
-size. It stays a link to the message it was shared in, so its moves and saves are the same as
-playing it from the room. Turning it off hides the button and the games users already added.
+size. Its save is kept in the user's account, or their account data for a room they choose. A webxdc
+game's moves are in their account too, unless they choose a room for them (which is what it takes for others to play) or not to keep them. Turning it off hides
+the button, the games users already added, and bundled games.
+
+## Bundled apps
+
+Widgets and games can be given to everyone, with no room to join first:
+
+```json
+"haven": {
+    "apps": {
+        "bundled": [
+            {
+                "id": "notes",
+                "type": "widget",
+                "name": "Notes",
+                "url": "https://notes.example.org/widget?user=$matrix_user_id&room=$matrix_room_id&theme=$theme",
+                "avatar": "mxc://example.org/abcdef"
+            },
+            {
+                "id": "chess",
+                "type": "game",
+                "name": "Chess",
+                "url": "games/chess.xdc",
+                "icon": "games/chess.png"
+            },
+            { "id": "turtle", "type": "game", "name": "Turtle", "url": "mxc://example.org/ghijkl", "flash": true }
+        ]
+    }
+}
+```
+
+They show in everyone's apps, and each user can pin or hide them. `id` is what a user's choices about
+the app are kept under: don't change it. Each entry needs `id`, `type`, `name` and `url`.
+
+**Widgets** start without a room: `$matrix_room_id` in the url is empty until the user picks one, and
+the widget should work that way. One that needs a room for something can ask for the user to pick it
+with a `software.haven.choose_room` widget API request (`fromWidget`, no data). Haven answers with an
+empty response, shows the room picker, and loads the widget again with the room. Other clients
+answer with an error. `avatar` is an `mxc://` URI or an https URL. `widget_type` (default
+`m.custom`) and `data` are as in a widget's state event.
+
+**Games** are webxdc (`.xdc`) or Flash (`.swf`, in a build with Ruffle) files, from either:
+
+- a file served with Haven: put it in `element-web/apps/web/res/games/` before building, for the web
+  and desktop apps alike, or in `games/` next to a web build's `index.html`. `url` is relative to that
+  page. An `https://` url works too, if its server allows cross-origin requests;
+- an `mxc://` URI that all users' servers can fetch.
+
+A game's save and moves are kept by a hash of its file, so a new version of the file starts afresh.
+`flash` says what kind of file it is when its url doesn't end in `.swf`; `icon` is an image served
+with Haven, an https URL or an `mxc://` URI.
 
 ## Blockquote style
 

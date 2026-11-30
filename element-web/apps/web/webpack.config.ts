@@ -153,7 +153,12 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
         // default for production builds - those are one-shot anyway, so there's no restart to
         // speed up, and it's not worth the risk of a stale on-disk cache affecting a shipped build.
         ...(devMode
-            ? { cache: { type: "filesystem" as const, buildDependencies: { config: [fileURLToPath(import.meta.url)] } } }
+            ? {
+                  cache: {
+                      type: "filesystem" as const,
+                      buildDependencies: { config: [fileURLToPath(import.meta.url)] },
+                  },
+              }
             : {}),
 
         experiments: {
@@ -282,9 +287,7 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                 // src/legacy-room-list-stub/index.ts's own doc.
                 "legacy-room-list": path.resolve(
                     __dirname,
-                    process.env.HAVEN_INCLUDE_OLD_ROOM_LIST
-                        ? "src/legacy-room-list"
-                        : "src/legacy-room-list-stub",
+                    process.env.HAVEN_INCLUDE_OLD_ROOM_LIST ? "src/legacy-room-list" : "src/legacy-room-list-stub",
                 ),
             },
             fallback: {
@@ -801,6 +804,8 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     { from: "webxdc-sandbox/**", context: path.resolve(__dirname, "res") },
                     // Haven: Ruffle, the Flash player, when the build has it (see HAVEN_RUFFLE)
                     { from: "ruffle/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
+                    // Haven: games the host bakes into the build (see docs/configure.md, Bundled apps)
+                    { from: "games/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
                     { from: "media/**", context: path.resolve(__dirname, "res/") },
                     { from: "config.json", noErrorOnMissing: true },
                     // Element Call embedded widget

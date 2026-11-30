@@ -35,6 +35,7 @@ describe("WebxdcPopoutStore", () => {
             relations: vi.fn().mockResolvedValue({ events: [], nextBatch: null }),
             getSafeUserId: vi.fn().mockReturnValue("@alice:example.org"),
             getRoom: vi.fn().mockReturnValue(null),
+            getUser: vi.fn().mockReturnValue(null),
             getAccountData: vi.fn().mockReturnValue(undefined),
         });
         popup = fakePopup();
@@ -55,8 +56,8 @@ describe("WebxdcPopoutStore", () => {
 
     const request = (onFailed = vi.fn()) => ({
         client,
-        roomId: "!room:example.org",
-        eventId: "$game",
+        key: "$game",
+        moves: { kind: "room" as const, roomId: "!room:example.org", eventId: "$game" },
         archive,
         sandbox: {
             base: "https://games.example.org/",

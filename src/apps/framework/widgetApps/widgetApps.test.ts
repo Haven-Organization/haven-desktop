@@ -1,296 +1,353 @@
 // @vitest-environment happy-dom
-// Haven: room widgets added to the user's apps - the stored links, adding and removing them,
-// dropping the ones the user removed from the room themselves, and putting a removed one back.
+// Haven: widgets added to the user's apps - what's stored, widgets from old links, their rooms,
+// following changes to the copy they came from, and what Element runs for them.
 import { EventEmitter } from "events";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ClientEvent, KnownMembership, type MatrixClient, MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
 
-import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
-import { SettingLevel } from "../../../../element-web/apps/web/src/settings/SettingLevel";
 import { PINNED_APPS_EVENT_TYPE } from "../pinnedApps";
+import { getAppSettings, setAppSettings } from "../appSettings";
 import {
     addWidgetApp,
-    canRecreateWidget,
-    entryForCurrentWidget,
+    addWidgetToRoom,
+    canAddWidgetToRoom,
+    contentForRoom,
+    findWidgetAppFor,
     getWidgetAppEntries,
     goToRoomLabel,
     LEGACY_WIDGET_TYPE,
-    recreateWidget,
-    refreshWidgetAppEntry,
+    newWidgetAppId,
+    OLD_WIDGET_APPS_EVENT_TYPE,
     removeWidgetApp,
-    updateWidgetAppEntry,
-    WIDGET_APPS_EVENT_TYPE,
     WIDGET_TYPE,
-    widgetAppId,
-    type WidgetAppEntry,
+    widgetAppRoomId,
 } from "./widgetApps";
+import { needsRoom, typeWithoutRoom, widgetTemplate } from "./widgetTemplate";
+import { acceptWidgetUpdate, followWidgetUpdate, ignoreWidgetUpdate, widgetUpdateToAsk } from "./widgetUpdates";
+import { getWidgetAppStatus } from "./widgetAppStatus";
 import { findOwnRemovals, isOwnRemoval } from "./useWidgetAppsWatcher";
-import { widgetAppConsentCarriesOver } from "./widgetConsent";
+import { runningWidgetApp, widgetToRun } from "./runningWidget";
+import { CHOOSE_ROOM_ACTION, hookWidgetApp } from "./widgetMessagingHooks";
+
+const { asked } = vi.hoisted(() => ({ asked: vi.fn() }));
+vi.mock("./manageWidget", () => ({ askRoomForRunningWidget: asked }));
 
 const ME = "@me:example.org";
 const BRIDGE = "@bridge:example.org";
 const ROOM_ID = "!room:example.org";
-const WIDGET_ID = "nostr-games";
-const CONTENT = {
-    type: "m.custom",
-    url: "https://bridge.example.org/xdc/hub?matrix_room_id=$matrix_room_id",
-    name: "Nostr Games",
-};
-
-function stateEvent(type: string, content: object, sender = BRIDGE, id = "$widget"): MatrixEvent {
-    return new MatrixEvent({ type, state_key: WIDGET_ID, content, sender, room_id: ROOM_ID, event_id: id });
-}
+const OTHER_ID = "!other:example.org";
+const WIDGET_ID = "fediverse-bridge-1f30";
+const TEMPLATE = "https://bridge.example.org/widget?user=$matrix_user_id&room=$matrix_room_id&theme=$theme";
+const CONTENT = { type: "m.custom", url: `${TEMPLATE}&widgetId=${WIDGET_ID}`, name: "Fediverse Bridge" };
 
 interface FakeRoom {
     room: Room;
-    state: Map<string, MatrixEvent>;
+    set(content: object, opts?: { sender?: string; id?: string; key?: string; type?: string; prev?: object }): void;
     canSend: Set<string>;
+    membership: string;
 }
 
-function makeRoom(membership: string = KnownMembership.Join): FakeRoom {
+function makeRoom(roomId = ROOM_ID): FakeRoom {
     const state = new Map<string, MatrixEvent>();
-    const canSend = new Set<string>();
-    const room = {
-        roomId: ROOM_ID,
-        name: "Games",
-        getMyMembership: () => membership,
-        currentState: {
-            getStateEvents: (type: string, key: string) => state.get(`${type}|${key}`) ?? null,
-            maySendStateEvent: (type: string) => canSend.has(type),
+    const fake: FakeRoom = {
+        canSend: new Set(),
+        membership: KnownMembership.Join,
+        set: (content, { sender = BRIDGE, id = "$widget", key = WIDGET_ID, type = LEGACY_WIDGET_TYPE, prev } = {}) => {
+            state.set(
+                `${type}|${key}`,
+                new MatrixEvent({
+                    type,
+                    state_key: key,
+                    content,
+                    sender,
+                    room_id: roomId,
+                    event_id: id,
+                    unsigned: prev ? { prev_content: prev } : {},
+                } as never),
+            );
         },
-    } as unknown as Room;
-    return { room, state, canSend };
+        room: {
+            roomId,
+            name: `Room ${roomId}`,
+            getMyMembership: () => fake.membership,
+            currentState: {
+                getStateEvents: (type: string, key?: string) =>
+                    key === undefined
+                        ? [...state].filter(([k]) => k.startsWith(`${type}|`)).map(([, ev]) => ev)
+                        : (state.get(`${type}|${key}`) ?? null),
+                maySendStateEvent: (type: string) => fake.canSend.has(type),
+            },
+        } as unknown as Room,
+    };
+    return fake;
 }
 
-function setState(fake: FakeRoom, ev: MatrixEvent): void {
-    fake.state.set(`${ev.getType()}|${ev.getStateKey()}`, ev);
-}
+type TestClient = MatrixClient & { sendStateEvent: ReturnType<typeof vi.fn> };
 
-/** A client whose account data writes echo straight back, as the homeserver's would. */
-function makeClient(rooms: Room[] = []): MatrixClient & { sendStateEvent: ReturnType<typeof vi.fn> } {
+function makeClient(rooms: Room[]): TestClient {
     const emitter = new EventEmitter();
     const accountData = new Map<string, MatrixEvent>();
-    const client = Object.assign(emitter, {
+    return Object.assign(emitter, {
         getUserId: () => ME,
+        getSafeUserId: () => ME,
         getRoom: (id: string) => rooms.find((r) => r.roomId === id) ?? null,
         getAccountData: (type: string) => accountData.get(type),
         setAccountData: async (type: string, content: object) => {
-            const ev = new MatrixEvent({ type, content });
+            const ev = new MatrixEvent({ type, content: JSON.parse(JSON.stringify(content)) });
             accountData.set(type, ev);
             emitter.emit(ClientEvent.AccountData, ev);
             return {};
         },
         sendStateEvent: vi.fn().mockResolvedValue({ event_id: "$new" }),
-    });
-    return client as unknown as MatrixClient & { sendStateEvent: ReturnType<typeof vi.fn> };
+    }) as unknown as TestClient;
 }
 
 const pinned = (client: MatrixClient): string[] =>
     client.getAccountData(PINNED_APPS_EVENT_TYPE as never)?.getContent()?.pinned ?? [];
 
+describe("widgetTemplate", () => {
+    it.each([
+        [`${TEMPLATE}&widgetId=abc`, TEMPLATE],
+        ["https://w.example/?widgetId=abc&a=1", "https://w.example/?a=1"],
+        ["https://w.example/?widgetId=abc", "https://w.example/"],
+        ["https://w.example/?a=1&widgetId=abc#/x?widgetId=1", "https://w.example/?a=1#/x?widgetId=1"],
+        ["https://w.example/path", "https://w.example/path"],
+        ["https://w.example/?myWidgetId=1", "https://w.example/?myWidgetId=1"],
+    ])("of %s", (url, template) => {
+        expect(widgetTemplate(url)).toBe(template);
+    });
+
+    it("knows which widgets need a room, and what others run as without one", () => {
+        expect(needsRoom({ type: "jitsi" })).toBe(true);
+        expect(needsRoom({ type: "m.custom" })).toBe(false);
+        expect(typeWithoutRoom("m.stickerpicker")).toBe("m.custom");
+        expect(typeWithoutRoom("m.etherpad")).toBe("m.etherpad");
+    });
+});
+
 describe("widget apps", () => {
-    let fake: FakeRoom;
-    let client: ReturnType<typeof makeClient>;
-    let allowed: Record<string, boolean>;
+    let home: FakeRoom;
+    let other: FakeRoom;
+    let client: TestClient;
 
     beforeEach(() => {
-        vi.restoreAllMocks();
-        fake = makeRoom();
-        setState(fake, stateEvent(LEGACY_WIDGET_TYPE, CONTENT));
-        setState(fake, stateEvent(WIDGET_TYPE, CONTENT));
-        client = makeClient([fake.room]);
-        allowed = {};
-        vi.spyOn(SettingsStore, "getValue").mockImplementation((() => allowed) as never);
-        vi.spyOn(SettingsStore, "firstSupportedLevel").mockReturnValue(SettingLevel.ROOM_ACCOUNT);
-        vi.spyOn(SettingsStore, "setValue").mockImplementation((async (
-            _name: string,
-            _room: string,
-            _level: SettingLevel,
-            value: Record<string, boolean>,
-        ) => {
-            allowed = value;
-        }) as never);
+        asked.mockReset();
+        home = makeRoom();
+        other = makeRoom(OTHER_ID);
+        home.set(CONTENT);
+        home.set(CONTENT, { type: WIDGET_TYPE });
+        client = makeClient([home.room, other.room]);
     });
 
-    it("stores a link to the room's widget, with its content, and pins it", async () => {
-        await addWidgetApp(client, fake.room, WIDGET_ID);
+    const add = async () => {
+        await addWidgetApp(client, home.room, WIDGET_ID);
+        return getWidgetAppEntries(client)[0];
+    };
 
-        expect(getWidgetAppEntries(client)).toEqual([
-            {
-                room_id: ROOM_ID,
-                widget_id: WIDGET_ID,
-                room_name: "Games",
-                state_types: [LEGACY_WIDGET_TYPE, WIDGET_TYPE],
-                content: CONTENT,
-                sender: BRIDGE,
-            },
-        ]);
-        expect(pinned(client)).toEqual([widgetAppId(ROOM_ID, WIDGET_ID)]);
+    it("stores the widget without what's particular to its room, and pins it", async () => {
+        const entry = await add();
+        expect(entry).toMatchObject({
+            id: await newWidgetAppId(TEMPLATE),
+            content: { ...CONTENT, url: TEMPLATE },
+            sender: BRIDGE,
+            linked: { roomId: ROOM_ID, widgetId: WIDGET_ID },
+            stateTypes: [LEGACY_WIDGET_TYPE, WIDGET_TYPE],
+        });
+        expect(pinned(client)).toEqual([entry.id]);
     });
 
-    it("counts adding a widget as allowing it to load", async () => {
-        await addWidgetApp(client, fake.room, WIDGET_ID);
-        expect(allowed).toEqual({ $widget: true });
+    it("is the same app for every room's copy", async () => {
+        const entry = await add();
+        const copy = {
+            roomId: OTHER_ID,
+            widgetId: "fediverse-bridge-9999",
+            url: `${TEMPLATE}&widgetId=fediverse-bridge-9999`,
+        };
+        expect(findWidgetAppFor([entry], copy)).toBe(entry);
+        expect(findWidgetAppFor([entry], { ...copy, url: "https://else.example" })).toBeUndefined();
     });
 
-    it("only stores the state types the room actually has the widget under", () => {
-        fake.state.delete(`${WIDGET_TYPE}|${WIDGET_ID}`);
-        expect(entryForCurrentWidget(fake.room, WIDGET_ID)?.state_types).toEqual([LEGACY_WIDGET_TYPE]);
+    it("starts in its room when its URL says the room, and without one otherwise", async () => {
+        expect(widgetAppRoomId(client, await add())).toBe(ROOM_ID);
+        home.set({ ...CONTENT, url: "https://pad.example/" }, { key: "pad" });
+        await addWidgetApp(client, home.room, "pad");
+        expect(widgetAppRoomId(client, getWidgetAppEntries(client)[1])).toBeNull();
     });
 
-    it("won't add a widget the room doesn't have", async () => {
-        setState(fake, stateEvent(LEGACY_WIDGET_TYPE, {}));
-        await expect(addWidgetApp(client, fake.room, WIDGET_ID)).rejects.toThrow();
-        expect(getWidgetAppEntries(client)).toEqual([]);
+    it("runs where the user says, none included", async () => {
+        const entry = await add();
+        await setAppSettings(client, entry.id, { roomId: null });
+        expect(widgetAppRoomId(client, entry)).toBeNull();
+        expect(getWidgetAppStatus(client, entry)).toEqual({ kind: "available", room: null });
+        await setAppSettings(client, entry.id, { roomId: OTHER_ID });
+        expect(getWidgetAppStatus(client, entry)).toMatchObject({ kind: "removed", room: other.room });
+        other.set({ ...CONTENT, url: `${TEMPLATE}&widgetId=x` }, { key: "x" });
+        expect(getWidgetAppStatus(client, entry)).toEqual({ kind: "available", room: other.room });
+        other.membership = KnownMembership.Leave;
+        expect(getWidgetAppStatus(client, entry).kind).toBe("left");
     });
 
-    it("removes the link and its pin", async () => {
-        await addWidgetApp(client, fake.room, WIDGET_ID);
-        await removeWidgetApp(client, ROOM_ID, WIDGET_ID);
+    it("needs a room when it's a call", async () => {
+        home.set({ ...CONTENT, type: "jitsi", url: "https://call.example/" }, { key: "call" });
+        await addWidgetApp(client, home.room, "call");
+        expect(getWidgetAppStatus(client, getWidgetAppEntries(client)[0])).toEqual({ kind: "needsRoom" });
+    });
+
+    it("removes the app, its pin and its settings", async () => {
+        const entry = await add();
+        await setAppSettings(client, entry.id, { roomId: OTHER_ID });
+        await removeWidgetApp(client, entry.id);
         expect(getWidgetAppEntries(client)).toEqual([]);
         expect(pinned(client)).toEqual([]);
+        expect(getAppSettings(client, entry.id).roomId).toBeUndefined();
     });
 
-    it("keeps the stored content up to date", async () => {
-        await addWidgetApp(client, fake.room, WIDGET_ID);
-        const newer = { ...CONTENT, url: "https://bridge.example.org/xdc/hub?game=chess" };
-        setState(fake, stateEvent(LEGACY_WIDGET_TYPE, newer, BRIDGE, "$newer"));
-        await updateWidgetAppEntry(client, entryForCurrentWidget(fake.room, WIDGET_ID)!);
-        expect(getWidgetAppEntries(client)[0].content).toEqual(newer);
+    it("keeps the ids and rooms of old links", async () => {
+        await client.setAccountData(
+            OLD_WIDGET_APPS_EVENT_TYPE as never,
+            {
+                widgets: [
+                    {
+                        room_id: ROOM_ID,
+                        widget_id: WIDGET_ID,
+                        room_name: "Old",
+                        state_types: [LEGACY_WIDGET_TYPE],
+                        content: CONTENT,
+                        sender: BRIDGE,
+                    },
+                ],
+            } as never,
+        );
+        const [entry] = getWidgetAppEntries(client);
+        expect(entry).toMatchObject({ id: `widget:${ROOM_ID}/${WIDGET_ID}`, content: { url: TEMPLATE } });
+        expect(widgetAppRoomId(client, entry)).toBe(ROOM_ID);
+        expect(getWidgetAppStatus(client, entry).kind).toBe("available");
+        // Stored without its widget id too, once the list is.
+        other.set({ ...CONTENT, url: "https://pad.example/" }, { key: "pad" });
+        await addWidgetApp(client, other.room, "pad");
+        const stored = client.getAccountData("software.haven.apps.widgets" as never)!.getContent().widgets;
+        expect(stored[0].content.url).toBe(TEMPLATE);
     });
 
-    describe("putting a removed widget back", () => {
-        let entry: WidgetAppEntry;
-
-        beforeEach(async () => {
-            await addWidgetApp(client, fake.room, WIDGET_ID);
-            entry = getWidgetAppEntries(client)[0];
-            setState(fake, stateEvent(LEGACY_WIDGET_TYPE, {}, "@mod:example.org", "$removed"));
-            setState(fake, stateEvent(WIDGET_TYPE, {}, "@mod:example.org", "$removed2"));
+    describe("in other rooms", () => {
+        it("can be added where the user may send each of its state types", async () => {
+            const entry = await add();
+            other.canSend.add(LEGACY_WIDGET_TYPE);
+            expect(canAddWidgetToRoom(client, other.room, entry)).toBe(false);
+            other.canSend.add(WIDGET_TYPE);
+            expect(canAddWidgetToRoom(client, other.room, entry)).toBe(true);
         });
 
-        it("writes the last content back under the same id and state types", async () => {
-            await recreateWidget(client, entry);
+        it("is added under an id of its own there, or its own id back home", async () => {
+            const entry = await add();
+            await addWidgetToRoom(client, other.room, entry);
             expect(client.sendStateEvent).toHaveBeenCalledTimes(2);
-            expect(client.sendStateEvent).toHaveBeenCalledWith(ROOM_ID, LEGACY_WIDGET_TYPE, CONTENT, WIDGET_ID);
-            expect(client.sendStateEvent).toHaveBeenCalledWith(ROOM_ID, WIDGET_TYPE, CONTENT, WIDGET_ID);
+            const [roomId, , content, key] = client.sendStateEvent.mock.calls[0];
+            expect(roomId).toBe(OTHER_ID);
+            expect(key).not.toBe(WIDGET_ID);
+            expect(content.url).toBe(`${TEMPLATE}&widgetId=${key}`);
+            await addWidgetToRoom(client, home.room, entry);
+            expect(client.sendStateEvent.mock.calls[2][3]).toBe(WIDGET_ID);
         });
 
-        it("always writes the type Element reads", async () => {
-            await recreateWidget(client, { ...entry, state_types: [WIDGET_TYPE] });
-            expect(client.sendStateEvent).toHaveBeenCalledWith(ROOM_ID, LEGACY_WIDGET_TYPE, CONTENT, WIDGET_ID);
-        });
-
-        it("is only offered to someone allowed to send every type", () => {
-            expect(canRecreateWidget(client, fake.room, entry)).toBe(false);
-            fake.canSend.add(LEGACY_WIDGET_TYPE);
-            expect(canRecreateWidget(client, fake.room, entry)).toBe(false);
-            fake.canSend.add(WIDGET_TYPE);
-            expect(canRecreateWidget(client, fake.room, entry)).toBe(true);
+        it("puts the widget id before a URL's fragment", async () => {
+            const entry = { ...(await add()), content: { ...CONTENT, url: "https://w.example/#/page" } };
+            expect(contentForRoom(entry, "x").url).toBe("https://w.example/?widgetId=x#/page");
         });
     });
 
-    describe("a widget the user removed themselves", () => {
-        beforeEach(async () => {
-            await addWidgetApp(client, fake.room, WIDGET_ID);
+    describe("changes to the copy it came from", () => {
+        it("are taken from the same account and site", async () => {
+            const entry = await add();
+            home.set({ ...CONTENT, name: "Renamed" }, { id: "$2" });
+            await followWidgetUpdate(client, entry);
+            expect(getWidgetAppEntries(client)[0].content.name).toBe("Renamed");
         });
 
-        it("is found, and dropped", () => {
-            setState(fake, stateEvent(LEGACY_WIDGET_TYPE, {}, ME, "$removed"));
-            expect(findOwnRemovals(client)).toEqual([{ roomId: ROOM_ID, widgetId: WIDGET_ID }]);
+        it.each([
+            ["another account", CONTENT.url, "@someone:example.org"],
+            ["another site", "https://elsewhere.example/widget", BRIDGE],
+        ])("are asked about from %s", async (_, url, sender) => {
+            const entry = await add();
+            home.set({ ...CONTENT, name: "Swapped", url }, { id: "$2", sender });
+            await followWidgetUpdate(client, entry);
+            expect(getWidgetAppEntries(client)[0].content).toEqual(entry.content);
+            const update = widgetUpdateToAsk(client, entry)!;
+            expect(update).toMatchObject({ sender });
+
+            await ignoreWidgetUpdate(client, entry, update);
+            expect(widgetUpdateToAsk(client, entry)).toBeUndefined();
+            await acceptWidgetUpdate(client, entry, update);
+            expect(getWidgetAppEntries(client)[0].content.name).toBe("Swapped");
         });
 
-        it("isn't confused with someone else removing it", () => {
-            setState(fake, stateEvent(LEGACY_WIDGET_TYPE, {}, "@mod:example.org", "$removed"));
-            expect(findOwnRemovals(client)).toEqual([]);
-        });
-
-        it("isn't confused with the user changing it", () => {
-            const ev = stateEvent(LEGACY_WIDGET_TYPE, { ...CONTENT, name: "Renamed" }, ME);
-            setState(fake, ev);
-            expect(isOwnRemoval(ev, ME)).toBe(false);
-            expect(findOwnRemovals(client)).toEqual([]);
-        });
-
-        it("isn't checked in a room the user has left", () => {
-            const left = makeRoom(KnownMembership.Leave);
-            setState(left, stateEvent(LEGACY_WIDGET_TYPE, {}, ME, "$removed"));
-            const otherClient = makeClient([left.room]);
-            void otherClient.setAccountData(
-                WIDGET_APPS_EVENT_TYPE as never,
-                {
-                    widgets: getWidgetAppEntries(client),
-                } as never,
-            );
-            expect(findOwnRemovals(otherClient)).toEqual([]);
+        it("aren't a widget id changing, nor the widget going away", async () => {
+            const entry = await add();
+            home.set({ ...CONTENT, url: `${TEMPLATE}&widgetId=other` }, { id: "$2", sender: "@someone:example.org" });
+            expect(widgetUpdateToAsk(client, entry)).toBeUndefined();
+            home.set({}, { id: "$3", sender: "@someone:example.org" });
+            expect(widgetUpdateToAsk(client, entry)).toBeUndefined();
         });
     });
 
-    describe("carrying over permission to load", () => {
-        const entry: WidgetAppEntry = {
-            room_id: ROOM_ID,
-            widget_id: WIDGET_ID,
-            state_types: [LEGACY_WIDGET_TYPE],
-            content: CONTENT,
-            sender: BRIDGE,
-        };
+    it("goes on without its room when the user removes the widget there themselves", async () => {
+        await add();
+        home.set({}, { sender: "@someone:example.org", prev: CONTENT });
+        expect(findOwnRemovals(client)).toEqual([]);
+        home.set({}, { sender: ME, prev: CONTENT });
+        expect(findOwnRemovals(client)).toEqual([getWidgetAppEntries(client)[0].id]);
+        expect(isOwnRemoval(null, ME)).toBe(false);
+    });
 
-        it("applies when the same account updates it on the same site", () => {
-            const current = { ...entry, content: { ...CONTENT, url: "https://bridge.example.org/xdc/hub?game=chess" } };
-            expect(widgetAppConsentCarriesOver(entry, current)).toBe(true);
+    describe("run", () => {
+        it("has an id for each room, and isn't taken for one of Element's own", async () => {
+            const entry = await add();
+            const there = widgetToRun(entry, ROOM_ID, ME);
+            const elsewhere = widgetToRun(entry, OTHER_ID, ME);
+            const nowhere = widgetToRun(entry, null, ME);
+            expect(new Set([there.id, elsewhere.id, nowhere.id]).size).toBe(3);
+            expect(there.url).toBe(TEMPLATE);
+            expect(there.eventId).toBeDefined();
+            expect(nowhere.roomId).toBeUndefined();
+            expect(runningWidgetApp(nowhere)).toEqual({ appId: entry.id, roomId: null });
+            expect(entry.content).not.toHaveProperty("id");
         });
 
-        it("doesn't when someone else set it", () => {
-            expect(widgetAppConsentCarriesOver(entry, { ...entry, sender: "@other:example.org" })).toBe(false);
+        it("isn't something a room's widget can claim to be", async () => {
+            const entry = await add();
+            expect(runningWidgetApp({ ...widgetToRun(entry, null, ME) })).toBeUndefined();
         });
 
-        it("doesn't when it moved to another site", () => {
-            const current = { ...entry, content: { ...CONTENT, url: "https://elsewhere.example.com/" } };
-            expect(widgetAppConsentCarriesOver(entry, current)).toBe(false);
+        it("asks for a room when it uses one it hasn't got, once, or when it says so", async () => {
+            const api = Object.assign(new EventEmitter(), { transport: { reply: vi.fn() } });
+            hookWidgetApp(client, api as never, { appId: "app", roomId: null });
+            const send = (action: string, data: object): CustomEvent => {
+                const ev = new CustomEvent(`action:${action}`, { detail: { data }, cancelable: true });
+                api.emit(`action:${action}`, ev);
+                return ev;
+            };
+            send("send_event", { room_id: ROOM_ID });
+            send("get_openid", {});
+            await new Promise((resolve) => setTimeout(resolve));
+            expect(asked).not.toHaveBeenCalled();
+            expect(send("send_event", {}).defaultPrevented).toBe(false);
+            send("org.matrix.msc2876.read_events", {});
+            await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+            expect(send(CHOOSE_ROOM_ACTION, {}).defaultPrevented).toBe(true);
+            await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(2));
+            expect(api.transport.reply).toHaveBeenCalledTimes(1);
+        });
+
+        it("isn't asked when it has a room, unless it says so", async () => {
+            const api = Object.assign(new EventEmitter(), { transport: { reply: vi.fn() } });
+            hookWidgetApp(client, api as never, { appId: "app", roomId: ROOM_ID });
+            expect(api.listenerCount("action:send_event")).toBe(0);
+            expect(api.listenerCount(`action:${CHOOSE_ROOM_ACTION}`)).toBe(1);
         });
     });
 
-    describe("following the room's changes to the widget", () => {
-        const newIcon = { ...CONTENT, avatar_url: "mxc://example.org/new" };
-
-        it("picks up the bridge's new icon and carries the user's yes over", async () => {
-            await addWidgetApp(client, fake.room, WIDGET_ID);
-            setState(fake, stateEvent(LEGACY_WIDGET_TYPE, newIcon, BRIDGE, "$newer"));
-            await refreshWidgetAppEntry(client, fake.room, getWidgetAppEntries(client)[0]);
-            expect(getWidgetAppEntries(client)[0].content).toEqual(newIcon);
-            expect(allowed.$newer).toBe(true);
-        });
-
-        it("keeps the approved version when someone else rewrote it", async () => {
-            await addWidgetApp(client, fake.room, WIDGET_ID);
-            setState(fake, stateEvent(LEGACY_WIDGET_TYPE, newIcon, "@other:example.org", "$other"));
-            await refreshWidgetAppEntry(client, fake.room, getWidgetAppEntries(client)[0]);
-            expect(getWidgetAppEntries(client)[0].content).toEqual(CONTENT);
-            expect(getWidgetAppEntries(client)[0].sender).toBe(BRIDGE);
-            expect(allowed.$other).toBeUndefined();
-        });
-
-        it("takes someone else's version once the user has allowed it", async () => {
-            await addWidgetApp(client, fake.room, WIDGET_ID);
-            setState(fake, stateEvent(LEGACY_WIDGET_TYPE, newIcon, "@other:example.org", "$other"));
-            allowed = { ...allowed, $other: true };
-            await refreshWidgetAppEntry(client, fake.room, getWidgetAppEntries(client)[0]);
-            expect(getWidgetAppEntries(client)[0].sender).toBe("@other:example.org");
-        });
-
-        it("takes the user's own changes", async () => {
-            await addWidgetApp(client, fake.room, WIDGET_ID);
-            setState(
-                fake,
-                stateEvent(LEGACY_WIDGET_TYPE, { ...newIcon, url: "https://elsewhere.example.com/" }, ME, "$mine"),
-            );
-            await refreshWidgetAppEntry(client, fake.room, getWidgetAppEntries(client)[0]);
-            expect(getWidgetAppEntries(client)[0].sender).toBe(ME);
-        });
-    });
-
-    it("names the room in menus unless its name is too long", () => {
-        expect(goToRoomLabel("Fediverse Notifications")).toBe("Go to Fediverse Notifications");
-        expect(goToRoomLabel("A room whose name goes on and on and on")).toBe("Go to room");
+    it("labels the way to its room", () => {
+        expect(goToRoomLabel("Games")).toBe("Go to Games");
+        expect(goToRoomLabel("x".repeat(40))).toBe("Go to room");
     });
 });

@@ -60,6 +60,9 @@ import Modal from "../../Modal";
 import ErrorDialog from "../../components/views/dialogs/ErrorDialog";
 import { SDKContextClass } from "../../contexts/SDKContextClass";
 import { UPDATE_EVENT } from "../AsyncStore";
+// haven patch: widgets in the user's apps
+import { runningWidgetApp, type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
+import { hookWidgetApp } from "../../../../../../src/apps/framework/widgetApps/widgetMessagingHooks";
 
 // TODO: Purge this code of its overgrown hacks and compatibility shims.
 
@@ -188,6 +191,8 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
     private viewedRoomId: string | null = null;
     private kind: WidgetKind;
     private readonly virtual: boolean;
+    // haven patch: set when the widget is one of the user's apps, with a room of the user's choosing or none
+    private readonly havenApp?: RunningWidgetApp;
     private readonly themeWatcher = new ThemeWatcher();
     private readUpToMap: { [roomIdOrThread: string]: string } = {}; // room ID (or room ID/thread root ID) to event ID
     // This promise will be called and needs to resolve before the widget will actually become sticky.
@@ -205,6 +210,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         this.kind = options.userWidget ? WidgetKind.Account : WidgetKind.Room; // probably
         this.virtual = isAppWidget(options.app) && options.app.eventId === undefined;
         this.stickyPromise = options.stickyPromise;
+        this.havenApp = runningWidgetApp(options.app); // haven patch
     }
 
     private _widgetApi: ClientWidgetApi | null = null;
@@ -304,7 +310,13 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         if (this.widgetApi !== null) return;
 
         this.iframe = iframe;
-        const driver = new ElementWidgetDriver(this.widget, this.kind, this.virtual, this.roomId);
+        const driver = new ElementWidgetDriver(
+            this.widget,
+            this.kind,
+            this.virtual,
+            this.roomId,
+            !!this.havenApp && !this.roomId, // haven patch
+        );
 
         this.widgetApi = new ClientWidgetApi(this.widget, iframe, driver);
         this.widgetApi.once("ready", () => {
@@ -314,10 +326,14 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
             this.onThemeChange(this.themeWatcher.getEffectiveTheme());
         });
         this.widgetApi.on(`action:${WidgetApiFromWidgetAction.OpenModalWidget}`, this.onOpenModal);
+        if (this.havenApp) hookWidgetApp(this.client, this.widgetApi, this.havenApp); // haven patch
 
         // When widgets are listening to events, we need to make sure they're only
         // receiving events for the right room
-        if (this.roomId === undefined) {
+        if (this.havenApp && this.roomId === undefined) {
+            // haven patch: one of the user's apps without a room doesn't get the room on screen either
+            this.widgetApi.setViewedRoomId(null);
+        } else if (this.roomId === undefined) {
             // Account widgets listen to the currently active room
             this.widgetApi.setViewedRoomId(SDKContextClass.instance.roomViewStore.getRoomId() ?? null);
             SDKContextClass.instance.roomViewStore.on(UPDATE_EVENT, this.onRoomViewStoreUpdate);

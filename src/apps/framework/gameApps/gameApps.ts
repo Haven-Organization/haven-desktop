@@ -2,140 +2,243 @@
  * Haven apps framework - games added to the user's apps
  *
  * A webxdc or Flash game shared as a file in a room can be added to the user's apps, from the
- * "Add to Apps" button on its card. Like a widget app (widgetApps/), it's a link: to the message
- * the game was shared in, which the game's moves and saves already belong to. It's stored in the
- * user's account data, with its name and a small copy of its icon, so the space bar can show it
- * without downloading the game.
+ * "Add to Apps" button on its card. The app is the game itself, not the message it was found in: a
+ * game is known by a hash of its file (save_key), and the file is fetched from its mxc:// URI. Its
+ * save is in the user's account, and its moves are wherever the user keeps them (appSettings.ts),
+ * so it doesn't need the room. A game from an encrypted room is the exception: the key to its file
+ * is in its message, so that's where it's fetched from, unless the user uploaded a decrypted copy.
  *
- * The game's page (GameAppView.tsx) plays it full size. When the message is gone, or the user left
- * its room, the page says so, and offers "Remove from Apps".
+ * The list is in account data, with each game's name and a small copy of its icon, so the space bar
+ * can show it without downloading the game. Games the host bundles (bundledApps.ts) aren't in it.
+ *
+ * Before this, an app was a link to the game's message (OLD_GAME_APPS_EVENT_TYPE). Until the list is
+ * first changed it's made from those links, which keep their ids (so their pins stay) and their
+ * moves where they are, with the message.
  */
 
-import { ClientEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
-import { useEffect, useState } from "react";
+import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
+import { WEBXDC_ACCOUNT_SAVE, type WebxdcSaveLocation } from "../../../../element-web/apps/web/src/utils/webxdc";
+import { type WebxdcMovesLocation } from "../../../../element-web/apps/web/src/utils/webxdcMovesLocation";
 import { setAppPinned } from "../pinnedApps";
+import { changeAccountData, readAccountData, useAccountData } from "../accountData";
+import { clearAppSettings, getAppSettings } from "../appSettings";
+import { getBundledGames } from "../bundledApps";
 import { forgetGameApps } from "./gameFileCache";
 
-export const GAME_APPS_EVENT_TYPE = "software.haven.game_apps";
+export const GAME_APPS_EVENT_TYPE = "software.haven.apps.games";
+export const OLD_GAME_APPS_EVENT_TYPE = "software.haven.game_apps";
 
-const WAIT_TIME_MS = 20000;
+/** Where a game's file is fetched from. */
+export type GameSource =
+    /** A file anyone can fetch. */
+    | { kind: "mxc"; url: string }
+    /** The message the game was shared in: the only place with the key of an encrypted file. */
+    | { kind: "event"; roomId: string; eventId: string }
+    /** A file served with Haven, or from elsewhere on the web: only for games the host bundles. */
+    | { kind: "web"; url: string };
 
 export interface GameAppEntry {
-    room_id: string;
-    event_id: string;
-    /** The game's id (webxdcGameId), which its sandbox is made from. */
-    game_id: string;
+    /** The app's id: what it's pinned under. */
+    id: string;
     name: string;
-    /** A small copy of the game's own icon, as a data: URL. */
+    source: GameSource;
+    /** A hash of the game's file, which says what game it is. Not known yet for a game from an old link. */
+    saveKey?: string;
+    /** A small copy of the game's own icon, as a data: URL (or the host's, for a bundled game). */
     icon?: string;
     /** A Flash game (.swf) rather than a webxdc one. */
     flash?: boolean;
-    /** The room's name when added, shown if the user is no longer in the room. */
-    room_name?: string;
+    /** The file's name and type, for the message when the user shares the game in a room. */
+    fileName?: string;
+    mimetype?: string;
+    size?: number;
+    /** The message the game was added from: offered as a place to keep its moves. */
+    origin?: { roomId: string; eventId: string; roomName?: string };
+    /** Bundled by the host, not added by the user. */
+    bundled?: boolean;
+    /** Whether the game keeps moves at all, as far as its files say. Not known until it's been opened. */
+    usesMoves?: boolean;
+    /** Where its moves are when the user hasn't chosen. */
+    defaultMoves: WebxdcMovesLocation;
 }
 
-interface GameAppsContent {
-    games?: unknown;
+const str = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
+const isIcon = (value: unknown): value is string => typeof value === "string" && value.startsWith("data:image/");
+
+function sourceFrom(value: unknown): GameSource | undefined {
+    if (!value || typeof value !== "object") return undefined;
+    const { mxc, room_id: roomId, event_id: eventId } = value as Record<string, unknown>;
+    if (typeof mxc === "string" && mxc.startsWith("mxc://")) return { kind: "mxc", url: mxc };
+    if (typeof roomId === "string" && typeof eventId === "string") return { kind: "event", roomId, eventId };
+    return undefined;
 }
 
-// Same narrowly-typed escape hatch as pinnedApps.ts: Haven's account data type isn't part of the
-// SDK's closed map of known types.
-type UntypedAccountDataClient = {
-    getAccountData(type: string): MatrixEvent | undefined;
-    setAccountData(type: string, content: GameAppsContent): Promise<unknown>;
-};
-const asUntyped = (client: MatrixClient): UntypedAccountDataClient => client as unknown as UntypedAccountDataClient;
-
-function isEntry(value: unknown): value is GameAppEntry {
-    if (typeof value !== "object" || value === null) return false;
+function entryFrom(value: unknown): GameAppEntry | undefined {
+    if (!value || typeof value !== "object") return undefined;
     const e = value as Record<string, unknown>;
-    return (
-        typeof e.room_id === "string" &&
-        typeof e.event_id === "string" &&
-        typeof e.game_id === "string" &&
-        typeof e.name === "string" &&
-        (e.icon === undefined || (typeof e.icon === "string" && e.icon.startsWith("data:image/")))
-    );
+    const id = str(e.id);
+    const name = str(e.name);
+    const source = sourceFrom(e.source);
+    if (!id || !name || !source) return undefined;
+    const origin = e.origin as Record<string, unknown> | undefined;
+    const roomId = str(origin?.room_id);
+    const eventId = str(origin?.event_id);
+    return {
+        id,
+        name,
+        source,
+        saveKey: str(e.save_key),
+        icon: isIcon(e.icon) ? e.icon : undefined,
+        flash: e.flash === true || undefined,
+        fileName: str(e.filename),
+        mimetype: str(e.mimetype),
+        usesMoves: typeof e.uses_moves === "boolean" ? e.uses_moves : undefined,
+        size: typeof e.size === "number" ? e.size : undefined,
+        origin: roomId && eventId ? { roomId, eventId, roomName: str(origin?.room_name) } : undefined,
+        // A game from an old link was played in its message's room, and still is.
+        defaultMoves:
+            e.moves_with_origin === true && roomId && eventId ? { kind: "room", roomId, eventId } : { kind: "account" },
+    };
 }
 
-function entriesFrom(ev: MatrixEvent | undefined): GameAppEntry[] {
-    const games = ev?.getContent<GameAppsContent>()?.games;
-    return Array.isArray(games) ? games.filter(isEntry) : [];
+/** The entry as it's stored. */
+function stored(entry: GameAppEntry): Record<string, unknown> {
+    const { source, origin } = entry;
+    return {
+        id: entry.id,
+        name: entry.name,
+        source: source.kind === "event" ? { room_id: source.roomId, event_id: source.eventId } : { mxc: source.url },
+        save_key: entry.saveKey,
+        icon: entry.icon,
+        flash: entry.flash,
+        filename: entry.fileName,
+        mimetype: entry.mimetype,
+        size: entry.size,
+        uses_moves: entry.usesMoves,
+        origin: origin && { room_id: origin.roomId, event_id: origin.eventId, room_name: origin.roomName },
+        moves_with_origin: entry.defaultMoves.kind === "room" || undefined,
+    };
 }
 
-const sameGame = (e: GameAppEntry, roomId: string, eventId: string): boolean =>
-    e.room_id === roomId && e.event_id === eventId;
+/** An old link, as it's stored now. */
+function migrated(value: unknown): Record<string, unknown> | undefined {
+    if (!value || typeof value !== "object") return undefined;
+    const e = value as Record<string, unknown>;
+    if (typeof e.room_id !== "string" || typeof e.event_id !== "string") return undefined;
+    const { room_id, event_id } = e;
+    return {
+        id: `game:${room_id}/${event_id}`,
+        name: e.name,
+        source: { room_id, event_id },
+        icon: e.icon,
+        flash: e.flash,
+        origin: { room_id, event_id, room_name: e.room_name },
+        moves_with_origin: true,
+    };
+}
 
-/** The id a game app is pinned under, and its space bar button's data-app-id. */
-export function gameAppId(roomId: string, eventId: string): string {
-    return `game:${roomId}/${eventId}`;
+/** The stored list: as it is, or made from the old links when there's none yet. */
+function storedGames(client: MatrixClient, content: Record<string, unknown> | undefined): unknown[] {
+    if (Array.isArray(content?.games)) return content.games;
+    const old = readAccountData(client, OLD_GAME_APPS_EVENT_TYPE)?.games;
+    return Array.isArray(old) ? old.map(migrated).filter(Boolean) : [];
+}
+
+/** The id a game is added under. */
+export function newGameAppId(saveKey: string): string {
+    return `game:${saveKey}`;
 }
 
 /** The dispatcher action that opens a game app (and its MatrixChat page_type while open). */
-export function gameAppHomeAction(roomId: string, eventId: string): string {
-    return `haven_view_game_app:${roomId}/${eventId}`;
+export function gameAppHomeAction(appId: string): string {
+    return `haven_view_game_app:${appId}`;
 }
 
+/** The games the user added, in the order they added them. */
 export function getGameAppEntries(client: MatrixClient): GameAppEntry[] {
-    return entriesFrom(asUntyped(client).getAccountData(GAME_APPS_EVENT_TYPE));
+    return storedGames(client, readAccountData(client, GAME_APPS_EVENT_TYPE))
+        .map(entryFrom)
+        .filter((entry): entry is GameAppEntry => !!entry);
 }
 
-/** The game app behind an app id from gameAppId(), if it is one. */
-export function findGameAppEntryByAppId(client: MatrixClient, appId: string): GameAppEntry | undefined {
-    return getGameAppEntries(client).find((e) => gameAppId(e.room_id, e.event_id) === appId);
+/** The game app with this id, added or bundled, if it is one. */
+export function findGameApp(client: MatrixClient, appId: string): GameAppEntry | undefined {
+    return getGameAppEntries(client).find((e) => e.id === appId) ?? getBundledGames().find((e) => e.id === appId);
 }
 
-export function findGameAppEntry(client: MatrixClient, roomId: string, eventId: string): GameAppEntry | undefined {
-    return getGameAppEntries(client).find((e) => sameGame(e, roomId, eventId));
+/** The game apps, added or bundled, that are the game with this save key. */
+export function findGameApps(client: MatrixClient, saveKey: string): GameAppEntry[] {
+    return [...getBundledGames(), ...getGameAppEntries(client)].filter((e) => gameSaveKey(client, e) === saveKey);
 }
 
-async function writeEntries(
-    client: MatrixClient,
+/** What a game's save and moves are kept under, when it's known. */
+export function gameSaveKey(client: MatrixClient, entry: GameAppEntry): string | undefined {
+    return entry.saveKey ?? getAppSettings(client, entry.id).saveKey;
+}
+
+/** Where a game keeps its moves. */
+export function gameMoves(client: MatrixClient, entry: GameAppEntry): WebxdcMovesLocation {
+    // Flash games have no moves.
+    if (entry.flash) return { kind: "none" };
+    const { moves, usesMoves } = getAppSettings(client, entry.id);
+    if (moves) return moves;
+    return (entry.usesMoves ?? usesMoves) === false ? { kind: "none" } : entry.defaultMoves;
+}
+
+/** Where a game's save is kept. */
+export function gameSaves(client: MatrixClient, entry: GameAppEntry): WebxdcSaveLocation {
+    return getAppSettings(client, entry.id).saves ?? WEBXDC_ACCOUNT_SAVE;
+}
+
+/** The user's app for a game in a message, if there is one. */
+export function findGameAppFor(
     entries: GameAppEntry[],
-    done: (entries: GameAppEntry[]) => boolean,
-): Promise<void> {
-    await asUntyped(client).setAccountData(GAME_APPS_EVENT_TYPE, { games: entries });
-    // Wait for the echo, as pinnedApps.ts does, so a read right after this sees the change.
-    await new Promise<void>((resolve, reject) => {
-        if (done(getGameAppEntries(client))) {
-            resolve();
-            return;
-        }
-        const onAccountData = (ev: MatrixEvent): void => {
-            if (ev.getType() !== GAME_APPS_EVENT_TYPE || !done(entriesFrom(ev))) return;
-            client.removeListener(ClientEvent.AccountData, onAccountData);
-            clearTimeout(timerId);
-            resolve();
-        };
-        const timerId = window.setTimeout(() => {
-            client.removeListener(ClientEvent.AccountData, onAccountData);
-            reject(new Error("Timed out waiting for the game apps update"));
-        }, WAIT_TIME_MS);
-        client.on(ClientEvent.AccountData, onAccountData);
+    game: { roomId: string; eventId: string; mxc?: string; saveKey?: string },
+): GameAppEntry | undefined {
+    return entries.find(
+        (e) =>
+            (!!game.saveKey && e.saveKey === game.saveKey) ||
+            (e.source.kind === "mxc" && e.source.url === game.mxc) ||
+            (e.source.kind === "event" && e.source.roomId === game.roomId && e.source.eventId === game.eventId) ||
+            (e.origin?.roomId === game.roomId && e.origin.eventId === game.eventId),
+    );
+}
+
+const hasId = (value: unknown, id: string): boolean => (value as { id?: unknown } | null)?.id === id;
+
+function changeGames(client: MatrixClient, change: (games: unknown[]) => unknown[]): Promise<void> {
+    return changeAccountData(client, GAME_APPS_EVENT_TYPE, (content) => {
+        const games = storedGames(client, content);
+        const next = change(games);
+        return next === games ? undefined : { ...content, games: next };
     });
 }
 
 /** Adds the game to the user's apps and pins it to the space bar. */
 export async function addGameApp(client: MatrixClient, entry: GameAppEntry): Promise<void> {
-    const others = getGameAppEntries(client).filter((e) => !sameGame(e, entry.room_id, entry.event_id));
-    await writeEntries(client, [...others, entry], (now) =>
-        now.some((e) => sameGame(e, entry.room_id, entry.event_id)),
-    );
-    await setAppPinned(client, gameAppId(entry.room_id, entry.event_id), true);
+    await changeGames(client, (games) => [...games.filter((g) => !hasId(g, entry.id)), stored(entry)]);
+    await setAppPinned(client, entry.id, true);
 }
 
-/** Updates what's stored for a game app, such as its icon once the game has been read. */
-export async function updateGameAppEntry(client: MatrixClient, entry: GameAppEntry): Promise<void> {
-    const entries = getGameAppEntries(client);
-    if (!entries.some((e) => sameGame(e, entry.room_id, entry.event_id))) return;
-    const updated = entries.map((e) => (sameGame(e, entry.room_id, entry.event_id) ? entry : e));
-    await writeEntries(client, updated, (now) =>
-        now.some((e) => sameGame(e, entry.room_id, entry.event_id) && e.icon === entry.icon && e.name === entry.name),
-    );
+/** Updates what's stored for a game, such as its icon once the game has been read. */
+export function updateGameApp(
+    client: MatrixClient,
+    appId: string,
+    change: Partial<Omit<GameAppEntry, "id" | "bundled" | "defaultMoves">>,
+): Promise<void> {
+    return changeGames(client, (games) => {
+        const at = games.findIndex((g) => hasId(g, appId));
+        const entry = at >= 0 ? entryFrom(games[at]) : undefined;
+        if (!entry) return games;
+        const next = [...games];
+        // Keeps any fields a newer version of Haven added.
+        next[at] = { ...(games[at] as object), ...stored({ ...entry, ...change }) };
+        return next;
+    });
 }
 
 /** The game app whose page is open, if any (set by GameAppView). */
@@ -146,38 +249,26 @@ export function noteGameAppOpen(appId: string | null): void {
 }
 
 /** Removes the game from the user's apps, and its space bar pin. */
-export async function removeGameApp(client: MatrixClient, roomId: string, eventId: string): Promise<void> {
+export async function removeGameApp(client: MatrixClient, appId: string): Promise<void> {
     // Leave its page first: once it's gone from the list, nothing renders that page.
-    if (gameAppId(roomId, eventId) === openGameAppId) {
-        defaultDispatcher.dispatch({ action: Action.ViewHomePage }, true);
-    }
-    const entries = getGameAppEntries(client);
-    if (entries.some((e) => sameGame(e, roomId, eventId))) {
-        await writeEntries(
-            client,
-            entries.filter((e) => !sameGame(e, roomId, eventId)),
-            (now) => !now.some((e) => sameGame(e, roomId, eventId)),
-        );
-    }
-    await setAppPinned(client, gameAppId(roomId, eventId), false);
+    if (appId === openGameAppId) defaultDispatcher.dispatch({ action: Action.ViewHomePage }, true);
+    await changeGames(client, (games) =>
+        games.some((g) => hasId(g, appId)) ? games.filter((g) => !hasId(g, appId)) : games,
+    );
+    await setAppPinned(client, appId, false);
+    await clearAppSettings(client, [appId]);
     // Its file goes from the device cache too, unless another of the user's games uses it.
-    await forgetGameApps([gameAppId(roomId, eventId)]).catch((e) => logger.warn("Couldn't uncache a game", e));
+    await forgetGameApps([appId]).catch((e) => logger.warn("Couldn't uncache a game", e));
 }
 
-/** Live list of the user's game apps, kept in sync with account data across devices. */
+/** Whether the user's list of games has been synced at all. */
+export function gameAppsSynced(client: MatrixClient): boolean {
+    return [GAME_APPS_EVENT_TYPE, OLD_GAME_APPS_EVENT_TYPE].some((type) => !!readAccountData(client, type));
+}
+
+const TYPES = [GAME_APPS_EVENT_TYPE, OLD_GAME_APPS_EVENT_TYPE];
+
+/** Live list of the games the user added, kept in sync with account data across devices. */
 export function useGameAppEntries(client: MatrixClient): GameAppEntry[] {
-    const [entries, setEntries] = useState<GameAppEntry[]>(() => getGameAppEntries(client));
-
-    useEffect(() => {
-        setEntries(getGameAppEntries(client));
-        const onAccountData = (ev: MatrixEvent): void => {
-            if (ev.getType() === GAME_APPS_EVENT_TYPE) setEntries(getGameAppEntries(client));
-        };
-        client.on(ClientEvent.AccountData, onAccountData);
-        return () => {
-            client.removeListener(ClientEvent.AccountData, onAccountData);
-        };
-    }, [client]);
-
-    return entries;
+    return useAccountData(client, TYPES, getGameAppEntries);
 }

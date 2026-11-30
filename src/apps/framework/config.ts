@@ -9,8 +9,10 @@ import SettingsStore from "../../../element-web/apps/web/src/settings/SettingsSt
 interface HavenAppsConfig {
     /** Master switch: false disables every app regardless of any per-app entry below. */
     enabled?: boolean;
+    /** Widgets and games the host gives everyone (see bundledApps.ts). */
+    bundled?: unknown[];
     /** Per-app override, keyed by the app's own stable id (HavenApp.id, e.g. "social"). */
-    [appId: string]: { enabled?: boolean } | boolean | undefined;
+    [appId: string]: { enabled?: boolean } | boolean | unknown[] | undefined;
 }
 
 export type BlockquoteStyle = "stock" | "greentext";
@@ -49,10 +51,16 @@ export function isAppEnabled(appId: string): boolean {
     if (apps.enabled === false) return false;
 
     const perApp = apps[appId];
-    if (typeof perApp === "object" && perApp !== null) {
+    if (typeof perApp === "object" && perApp !== null && !Array.isArray(perApp)) {
         return perApp.enabled !== false;
     }
     return true;
+}
+
+/** The "haven.apps.bundled" config list, as written. */
+export function getBundledAppsConfig(): unknown[] {
+    const bundled = getHavenConfig().apps?.bundled;
+    return Array.isArray(bundled) ? bundled : [];
 }
 
 /** Per the "haven.webxdc_sandbox_url" config value, or undefined when it isn't set. */

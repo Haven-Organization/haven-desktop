@@ -18,7 +18,11 @@ import ErrorDialog from "../../../../element-web/apps/web/src/components/views/d
 import { useMatrixClientContext } from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import { isAppWidget } from "../../../../element-web/apps/web/src/stores/WidgetStore";
 import { widgetAppsEnabled } from "../registry";
-import { addWidgetApp, isWidgetPresent, removeWidgetApp, useWidgetAppEntries } from "./widgetApps";
+import { getBundledWidgets } from "../bundledApps";
+import { confirmRemoveFromApps } from "../removeFromApps";
+import { addWidgetApp, findWidgetAppFor, isWidgetPresent, useWidgetAppEntries } from "./widgetApps";
+import { widgetAppName } from "./widgetAppName";
+import { runningWidgetApp } from "./runningWidget";
 
 interface Props {
     app: IWidget;
@@ -34,20 +38,23 @@ export function AddToAppsButton({ app, room, className, iconClassName }: Props):
 
     // Only a widget the room itself has: not an account widget, nor a virtual one like a call.
     if (!widgetAppsEnabled() || !room || !isAppWidget(app) || app.eventId === undefined) return null;
-    if (!isWidgetPresent(room, app.id)) return null;
+    if (runningWidgetApp(app) || !isWidgetPresent(room, app.id)) return null;
+    const widget = { roomId: room.roomId, widgetId: app.id, url: app.url };
+    // The host gives it to everyone already.
+    if (findWidgetAppFor(getBundledWidgets(), widget)) return null;
 
-    const added = entries.some((e) => e.room_id === room.roomId && e.widget_id === app.id);
+    const added = findWidgetAppFor(entries, widget);
     const label = added ? "Remove from Apps" : "Add to Apps";
 
     const onClick = async (): Promise<void> => {
         setBusy(true);
         try {
-            if (added) await removeWidgetApp(client, room.roomId, app.id);
+            if (added) await confirmRemoveFromApps(client, added.id, widgetAppName(added));
             else await addWidgetApp(client, room, app.id);
         } catch (e) {
             logger.error("Couldn't change the widget's place in Apps", e);
             Modal.createDialog(ErrorDialog, {
-                title: added ? "Couldn't remove the widget from Apps" : "Couldn't add the widget to Apps",
+                title: "Couldn't add the widget to Apps",
                 description: "Check your connection and try again.",
             });
         } finally {
@@ -59,7 +66,7 @@ export function AddToAppsButton({ app, room, className, iconClassName }: Props):
         <AccessibleButton
             className={`${className} haven_AddToAppsButton${added ? " haven_AddToAppsButton--added" : ""}`}
             title={label}
-            aria-pressed={added}
+            aria-pressed={!!added}
             disabled={busy}
             onClick={onClick}
         >

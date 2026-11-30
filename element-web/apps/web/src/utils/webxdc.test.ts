@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { type MatrixClient, MatrixError } from "matrix-js-sdk/src/matrix";
 import JSZip from "jszip";
 
 import SdkConfig from "../SdkConfig";
@@ -16,9 +16,11 @@ import {
     readWebxdcArchive,
     readWebxdcCover,
     WebxdcArchiveError,
+    usesWebxdcMoves,
     webxdcGameId,
     webxdcMimeType,
     webxdcSandbox,
+    webxdcSaveSlot,
 } from "./webxdc";
 
 async function zipOf(files: Record<string, string>): Promise<Blob> {
@@ -247,14 +249,53 @@ describe("saves", () => {
         expect(client.uploadContent).not.toHaveBeenCalled();
     });
 
-    it("uploads a big save and keeps a link to it", async () => {
+    it("keeps a big save in account data too, as long as the server takes it", async () => {
         const client = saveClient();
-        await storeWebxdcSave(client, "abc", { world: "x".repeat(40_000) });
-        expect(client.uploadContent).toHaveBeenCalled();
+        await storeWebxdcSave(client, "abc", { world: "x".repeat(400_000) }, "World");
+        expect(client.uploadContent).not.toHaveBeenCalled();
         expect(client.setAccountData).toHaveBeenCalledWith(
             "software.haven.webxdc.save.abc",
-            expect.objectContaining({ url: "mxc://example.org/save" }),
+            expect.objectContaining({ data: { world: "x".repeat(400_000) }, name: "World" }),
         );
+    });
+
+    it.each([new MatrixError({ errcode: "M_TOO_LARGE" }, 400), new MatrixError({}, 413)])(
+        "uploads a save the server won't take in account data, and not again while it's the same",
+        async (tooLarge) => {
+            const client = saveClient();
+            vi.mocked(client.setAccountData).mockRejectedValueOnce(tooLarge);
+            await storeWebxdcSave(client, "abc", { world: "big" });
+            expect(client.uploadContent).toHaveBeenCalledTimes(1);
+            const kept = vi.mocked(client.setAccountData).mock.calls[1][1];
+            expect(kept).toMatchObject({ url: "mxc://example.org/save" });
+
+            vi.mocked(client.getAccountData).mockReturnValue({ getContent: () => kept } as any);
+            vi.mocked(client.setAccountData).mockRejectedValueOnce(tooLarge);
+            await storeWebxdcSave(client, "abc", { world: "big" });
+            expect(client.uploadContent).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it("keeps a room's save in the user's account data for the room, apart from the account's", async () => {
+        const client = Object.assign(saveClient({ data: { level: "1" }, updated: 1 }), {
+            getRoom: vi.fn().mockReturnValue(null),
+            setRoomAccountData: vi.fn().mockResolvedValue({}),
+        });
+        const there = { kind: "room", roomId: "!room:example.org" } as const;
+        expect(await loadWebxdcSave(client, "abc", there)).toBeNull();
+        await storeWebxdcSave(client, "abc", { level: "9" }, "Game", there);
+        expect(client.setAccountData).not.toHaveBeenCalled();
+        // Read back at once, though it hasn't come back over sync.
+        expect((await loadWebxdcSave(client, "abc", there))?.data).toEqual({ level: "9" });
+        expect((await loadWebxdcSave(client, "abc"))?.data).toEqual({ level: "1" });
+        expect(webxdcSaveSlot("abc", there).startsWith("abc:")).toBe(false);
+    });
+
+    it("says when a save couldn't be kept for another reason, without uploading it", async () => {
+        const client = saveClient();
+        vi.mocked(client.setAccountData).mockRejectedValueOnce(new MatrixError({ errcode: "M_UNKNOWN" }, 500));
+        await expect(storeWebxdcSave(client, "abc", { world: "big" })).rejects.toThrow();
+        expect(client.uploadContent).not.toHaveBeenCalled();
     });
 
     it("refuses a save bigger than localStorage holds", async () => {
@@ -276,6 +317,17 @@ describe("saves", () => {
             updated: 6,
         });
         vi.mocked(globalThis.fetch).mockRestore();
+    });
+
+    it("says whether a game keeps moves, from its code", async () => {
+        const uses = async (files: Record<string, string>): Promise<boolean> =>
+            usesWebxdcMoves(await readWebxdcArchive(await zipOf({ "index.html": "", ...files })));
+        expect(await uses({ "js/game.js": "window.webxdc.sendUpdate({payload:1}, '')" })).toBe(true);
+        expect(await uses({ "index.html": "<script>webxdc['sendUpdate'](u)</script>" })).toBe(true);
+        expect(await uses({ "game.wasm": "\u0000\u0001sendUpdate\u00ff" })).toBe(true);
+        expect(await uses({ "ruffle.js": "localStorage.setItem('a', 'b')" })).toBe(false);
+        expect(await uses({ "webxdc.js": "window.webxdc = { sendUpdate() {} }" })).toBe(false);
+        expect(await uses({ "README.txt": "We call sendUpdate" })).toBe(false);
     });
 
     it("gives every game a save key from its file", async () => {

@@ -10,6 +10,7 @@
 
 # Haven - Ruffle, the Flash player, put there by scripts/fetch-ruffle.mjs when HAVEN_RUFFLE is set
 /element-web/apps/web/res/ruffle/
+/element-web/apps/web/res/games/
 
 # Haven - flatpak build output/staging (the manifest + supporting assets in /flatpak are real,
 # tracked source; everything flatpak-builder or `flatpak build-bundle` generates there isn't)

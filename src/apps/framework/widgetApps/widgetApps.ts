@@ -1,136 +1,169 @@
 /*
- * Haven apps framework - room widgets added to the user's apps
+ * Haven apps framework - widgets added to the user's apps
  *
  * A user can add any widget in a room they're in to their apps, so it opens full-width from the
- * apps picker or the space bar like a built-in app. The app is a link to the widget, not a copy:
- * it's stored as {room_id, widget_id} and always loads the room's current widget, in that room
- * (widgets read their room from the URL and act in it, so a copy cut off from its room wouldn't
- * work, and would miss the changes bridges make to their widgets).
+ * apps picker or the space bar like a built-in app. The app is the widget itself, not the room's
+ * copy of it: its URL without what's particular to a room (widgetTemplate.ts), filled in when it's
+ * loaded with the room the user chose for it (appSettings.ts), or none. Widgets the host bundles
+ * (bundledApps.ts) work the same way.
  *
- * The list lives in account data, so it syncs across devices. Each entry also keeps the widget's
- * last state content: when someone else removes the widget from the room, a user allowed to add
- * widgets there can put it back as it was (see recreateWidget), under the same widget id, so the
- * link works again unchanged.
+ * A room is one that has the widget, or one where the user may add it, which puts a copy there for
+ * everyone in it. The copy the app was added from is followed for changes (widgetUpdates.ts).
  *
- * Built-in apps are pinned to the space bar through pinnedApps.ts; a widget app's pin uses the
- * same list, under widgetAppId().
+ * Before this, an app was a link to a room's widget (OLD_WIDGET_APPS_EVENT_TYPE). Until the list is
+ * first changed it's made from those links, which keep their ids (so their pins stay) and rooms.
  */
 
-import { ClientEvent, type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
-import { useEffect, useState } from "react";
+import { type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { setAppPinned } from "../pinnedApps";
-import { allowWidgetEvent, isWidgetEventAllowed, widgetAppConsentCarriesOver } from "./widgetConsent";
+import { changeAccountData, readAccountData, useAccountData } from "../accountData";
+import { clearAppSettings, getAppSettings } from "../appSettings";
+import { getBundledWidgets } from "../bundledApps";
+import { usesRoomId, widgetTemplate } from "./widgetTemplate";
 
-export const WIDGET_APPS_EVENT_TYPE = "software.haven.widget_apps";
+export const WIDGET_APPS_EVENT_TYPE = "software.haven.apps.widgets";
+export const OLD_WIDGET_APPS_EVENT_TYPE = "software.haven.widget_apps";
 
 /** The widget state event type Element reads, and so the one that decides whether a widget is there. */
 export const LEGACY_WIDGET_TYPE = "im.vector.modular.widgets";
-/** The newer type some bridges also write. Element doesn't read it, but "Add it back" restores it. */
+/** The newer type some bridges also write. Element doesn't read it. */
 export const WIDGET_TYPE = "m.widget";
 export const WIDGET_STATE_TYPES = [LEGACY_WIDGET_TYPE, WIDGET_TYPE];
 
-const WAIT_TIME_MS = 20000;
-
 export interface WidgetAppEntry {
-    room_id: string;
-    widget_id: string;
-    /** The room's name when last seen, shown if the user is no longer in the room. */
-    room_name?: string;
-    /** The state event types the widget was set under, which "Add it back" writes again. */
-    state_types: string[];
-    /** The widget's state content when last seen: what "Add it back" restores. */
+    /** The app's id: what it's pinned under. */
+    id: string;
+    /** The widget, as a room's state would have it, with its URL as a template (widgetTemplate.ts). */
     content: Record<string, unknown>;
-    /** Who last set the widget. */
-    sender: string;
+    /** Who set the copy it was added from, when last followed. */
+    sender?: string;
+    /** The copy it was added from, which is followed for changes. */
+    linked?: { roomId: string; widgetId: string; roomName?: string };
+    /** The state event types the copy was set under, which adding the widget to a room writes too. */
+    stateTypes?: string[];
+    /** The room it runs in when the user hasn't chosen. */
+    defaultRoomId?: string;
+    /** Bundled by the host, not added by the user. */
+    bundled?: boolean;
 }
 
-interface WidgetAppsContent {
-    widgets?: unknown;
+const str = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
+
+function contentFrom(value: unknown): Record<string, unknown> | undefined {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const content = value as Record<string, unknown>;
+    if (typeof content.url !== "string") return undefined;
+    return { ...content, url: widgetTemplate(content.url) };
 }
 
-// Same narrowly-typed escape hatch as pinnedApps.ts: Haven's account data type isn't part of the
-// SDK's closed map of known types.
-type UntypedAccountDataClient = {
-    getAccountData(type: string): MatrixEvent | undefined;
-    setAccountData(type: string, content: WidgetAppsContent): Promise<unknown>;
-};
-const asUntyped = (client: MatrixClient): UntypedAccountDataClient => client as unknown as UntypedAccountDataClient;
-
-function isEntry(value: unknown): value is WidgetAppEntry {
-    if (typeof value !== "object" || value === null) return false;
+function entryFrom(value: unknown): WidgetAppEntry | undefined {
+    if (!value || typeof value !== "object") return undefined;
     const e = value as Record<string, unknown>;
-    return (
-        typeof e.room_id === "string" &&
-        typeof e.widget_id === "string" &&
-        Array.isArray(e.state_types) &&
-        e.state_types.every((t) => typeof t === "string") &&
-        typeof e.content === "object" &&
-        e.content !== null &&
-        typeof e.sender === "string"
-    );
+    const id = str(e.id);
+    const content = contentFrom(e.content);
+    if (!id || !content) return undefined;
+    const linked = e.linked as Record<string, unknown> | undefined;
+    const roomId = str(linked?.room_id);
+    const widgetId = str(linked?.widget_id);
+    return {
+        id,
+        content,
+        sender: str(e.sender),
+        linked: roomId && widgetId ? { roomId, widgetId, roomName: str(linked?.room_name) } : undefined,
+        stateTypes: Array.isArray(e.state_types)
+            ? e.state_types.filter((t): t is string => WIDGET_STATE_TYPES.includes(t))
+            : undefined,
+        defaultRoomId: str(e.default_room_id),
+    };
 }
 
-function entriesFrom(ev: MatrixEvent | undefined): WidgetAppEntry[] {
-    const widgets = ev?.getContent<WidgetAppsContent>()?.widgets;
-    return Array.isArray(widgets) ? widgets.filter(isEntry) : [];
+function stored(entry: WidgetAppEntry): Record<string, unknown> {
+    const { linked } = entry;
+    return {
+        id: entry.id,
+        content: entry.content,
+        sender: entry.sender,
+        linked: linked && { room_id: linked.roomId, widget_id: linked.widgetId, room_name: linked.roomName },
+        state_types: entry.stateTypes,
+        default_room_id: entry.defaultRoomId,
+    };
 }
 
-const sameWidget = (e: WidgetAppEntry, roomId: string, widgetId: string): boolean =>
-    e.room_id === roomId && e.widget_id === widgetId;
+/** An old link, as it's stored now. */
+function migrated(value: unknown): Record<string, unknown> | undefined {
+    if (!value || typeof value !== "object") return undefined;
+    const e = value as Record<string, unknown>;
+    if (typeof e.room_id !== "string" || typeof e.widget_id !== "string") return undefined;
+    const { room_id, widget_id } = e;
+    return {
+        id: `widget:${room_id}/${widget_id}`,
+        content: e.content,
+        sender: e.sender,
+        linked: { room_id, widget_id, room_name: e.room_name },
+        state_types: e.state_types,
+        default_room_id: room_id,
+    };
+}
 
-/** The id a widget app is pinned under, and its space bar button's data-app-id. */
-export function widgetAppId(roomId: string, widgetId: string): string {
-    return `widget:${roomId}/${widgetId}`;
+/** A stored widget with its URL as a template, so that's how it's stored the next time the list is. */
+function withTemplate(value: unknown): unknown {
+    const content = contentFrom((value as { content?: unknown } | null)?.content);
+    return content ? { ...(value as object), content } : value;
+}
+
+/** The stored list: as it is, or made from the old links when there's none yet. */
+function storedWidgets(client: MatrixClient, content: Record<string, unknown> | undefined): unknown[] {
+    if (Array.isArray(content?.widgets)) return content.widgets.map(withTemplate);
+    const old = readAccountData(client, OLD_WIDGET_APPS_EVENT_TYPE)?.widgets;
+    return Array.isArray(old) ? old.map(migrated).filter(Boolean).map(withTemplate) : [];
+}
+
+/** The id a widget is added under: the same for every copy of it. */
+export async function newWidgetAppId(url: string): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(widgetTemplate(url)));
+    const hex = Array.from(new Uint8Array(digest).slice(0, 12), (b) => b.toString(16).padStart(2, "0")).join("");
+    return `widget:${hex}`;
 }
 
 /** The dispatcher action that opens a widget app (and its MatrixChat page_type while open). */
-export function widgetAppHomeAction(roomId: string, widgetId: string): string {
-    return `haven_view_widget_app:${roomId}/${widgetId}`;
+export function widgetAppHomeAction(appId: string): string {
+    return `haven_view_widget_app:${appId}`;
 }
 
+/** The widgets the user added, in the order they added them. */
 export function getWidgetAppEntries(client: MatrixClient): WidgetAppEntry[] {
-    return entriesFrom(asUntyped(client).getAccountData(WIDGET_APPS_EVENT_TYPE));
+    return storedWidgets(client, readAccountData(client, WIDGET_APPS_EVENT_TYPE))
+        .map(entryFrom)
+        .filter((entry): entry is WidgetAppEntry => !!entry);
 }
 
-/** The widget app behind an app id from widgetAppId(), if it is one. */
-export function findWidgetAppEntryByAppId(client: MatrixClient, appId: string): WidgetAppEntry | undefined {
-    return getWidgetAppEntries(client).find((e) => widgetAppId(e.room_id, e.widget_id) === appId);
+/** The widget app with this id, added or bundled, if it is one. */
+export function findWidgetApp(client: MatrixClient, appId: string): WidgetAppEntry | undefined {
+    return getWidgetAppEntries(client).find((e) => e.id === appId) ?? getBundledWidgets().find((e) => e.id === appId);
 }
 
-export function findWidgetAppEntry(client: MatrixClient, roomId: string, widgetId: string): WidgetAppEntry | undefined {
-    return getWidgetAppEntries(client).find((e) => sameWidget(e, roomId, widgetId));
-}
-
-async function writeEntries(
-    client: MatrixClient,
+/** The app for a room's widget, if there is one. */
+export function findWidgetAppFor(
     entries: WidgetAppEntry[],
-    done: (entries: WidgetAppEntry[]) => boolean,
-): Promise<void> {
-    await asUntyped(client).setAccountData(WIDGET_APPS_EVENT_TYPE, { widgets: entries });
-    // Wait for the echo, as pinnedApps.ts does, so a read right after this sees the change.
-    await new Promise<void>((resolve, reject) => {
-        if (done(getWidgetAppEntries(client))) {
-            resolve();
-            return;
-        }
-        const onAccountData = (ev: MatrixEvent): void => {
-            if (ev.getType() !== WIDGET_APPS_EVENT_TYPE || !done(entriesFrom(ev))) return;
-            client.removeListener(ClientEvent.AccountData, onAccountData);
-            clearTimeout(timerId);
-            resolve();
-        };
-        const timerId = window.setTimeout(() => {
-            client.removeListener(ClientEvent.AccountData, onAccountData);
-            reject(new Error("Timed out waiting for the widget apps update"));
-        }, WAIT_TIME_MS);
-        client.on(ClientEvent.AccountData, onAccountData);
-    });
+    widget: { roomId: string; widgetId: string; url: string },
+): WidgetAppEntry | undefined {
+    const template = widgetTemplate(widget.url);
+    return entries.find(
+        (e) =>
+            e.content.url === template || (e.linked?.roomId === widget.roomId && e.linked.widgetId === widget.widgetId),
+    );
 }
 
-/** The widget's current state event in the room (the type Element reads), if it has one at all. */
+/** The room a widget app runs in, or null when it runs without one. */
+export function widgetAppRoomId(client: MatrixClient, entry: WidgetAppEntry): string | null {
+    const { roomId } = getAppSettings(client, entry.id);
+    return roomId !== undefined ? roomId : (entry.defaultRoomId ?? null);
+}
+
+/** A widget's current state event in the room (the type Element reads), if it has one at all. */
 export function getWidgetStateEvent(room: Room, widgetId: string): MatrixEvent | null {
     return room.currentState.getStateEvents(LEGACY_WIDGET_TYPE, widgetId) ?? null;
 }
@@ -140,77 +173,69 @@ export function isWidgetPresent(room: Room, widgetId: string): boolean {
     return !!getWidgetStateEvent(room, widgetId)?.getContent()?.url;
 }
 
-/** An entry for the widget as the room has it now, or null when the room doesn't have it. */
-export function entryForCurrentWidget(room: Room, widgetId: string): WidgetAppEntry | null {
-    const ev = getWidgetStateEvent(room, widgetId);
-    if (!ev?.getContent()?.url) return null;
-    const stateTypes = WIDGET_STATE_TYPES.filter(
-        (type) => !!room.currentState.getStateEvents(type, widgetId)?.getContent()?.url,
-    );
-    return {
-        room_id: room.roomId,
-        widget_id: widgetId,
-        room_name: room.name,
-        state_types: stateTypes,
-        content: ev.getContent(),
-        sender: ev.getSender() ?? "",
-    };
+/** The room's copy of the widget, if it has one. */
+export function findWidgetInRoom(room: Room, entry: WidgetAppEntry): MatrixEvent | undefined {
+    const events = room.currentState.getStateEvents(LEGACY_WIDGET_TYPE);
+    return events.find((ev) => {
+        const url = ev.getContent()?.url;
+        if (typeof url !== "string" || !url) return false;
+        return (
+            widgetTemplate(url) === entry.content.url ||
+            (entry.linked?.roomId === room.roomId && entry.linked.widgetId === ev.getStateKey())
+        );
+    });
 }
 
-/** Whether an entry already matches what the room has, so there's nothing to update. */
-export function entryMatches(a: WidgetAppEntry, b: WidgetAppEntry): boolean {
-    return (
-        a.room_name === b.room_name &&
-        a.sender === b.sender &&
-        JSON.stringify(a.state_types) === JSON.stringify(b.state_types) &&
-        JSON.stringify(a.content) === JSON.stringify(b.content)
-    );
+/** The widget's content in a room's state, as an entry keeps it. */
+export function contentOfStateEvent(ev: MatrixEvent): Record<string, unknown> | undefined {
+    return contentFrom(ev.getContent());
+}
+
+const hasId = (value: unknown, id: string): boolean => (value as { id?: unknown } | null)?.id === id;
+
+function changeWidgets(client: MatrixClient, change: (widgets: unknown[]) => unknown[]): Promise<void> {
+    return changeAccountData(client, WIDGET_APPS_EVENT_TYPE, (content) => {
+        const widgets = storedWidgets(client, content);
+        const next = change(widgets);
+        return next === widgets ? undefined : { ...content, widgets: next };
+    });
 }
 
 /** Adds the room's widget to the user's apps, and pins it to the space bar. */
 export async function addWidgetApp(client: MatrixClient, room: Room, widgetId: string): Promise<void> {
-    const entry = entryForCurrentWidget(room, widgetId);
-    if (!entry) throw new Error(`Room ${room.roomId} has no widget ${widgetId}`);
-    // Adding it is saying yes to loading it, so the apps page doesn't ask again.
-    const eventId = getWidgetStateEvent(room, widgetId)?.getId();
-    if (eventId) await allowWidgetEvent(room.roomId, eventId);
-    const others = getWidgetAppEntries(client).filter((e) => !sameWidget(e, room.roomId, widgetId));
-    await writeEntries(client, [...others, entry], (entries) =>
-        entries.some((e) => sameWidget(e, room.roomId, widgetId)),
-    );
-    await setAppPinned(client, widgetAppId(room.roomId, widgetId), true);
+    const ev = getWidgetStateEvent(room, widgetId);
+    const content = ev ? contentOfStateEvent(ev) : undefined;
+    if (!ev || !content?.url) throw new Error(`Room ${room.roomId} has no widget ${widgetId}`);
+    const entry: WidgetAppEntry = {
+        id: await newWidgetAppId(content.url as string),
+        content,
+        sender: ev.getSender() ?? undefined,
+        linked: { roomId: room.roomId, widgetId, roomName: room.name },
+        stateTypes: WIDGET_STATE_TYPES.filter(
+            (type) => !!room.currentState.getStateEvents(type, widgetId)?.getContent()?.url,
+        ),
+        // One that says which room it's in starts in the room it came from.
+        defaultRoomId: usesRoomId(content) ? room.roomId : undefined,
+    };
+    await changeWidgets(client, (widgets) => [...widgets.filter((w) => !hasId(w, entry.id)), stored(entry)]);
+    await setAppPinned(client, entry.id, true);
 }
 
-/** Replaces the stored entry for a widget with a newer one (e.g. after the widget changed). */
-export async function updateWidgetAppEntry(client: MatrixClient, entry: WidgetAppEntry): Promise<void> {
-    const entries = getWidgetAppEntries(client);
-    if (!entries.some((e) => sameWidget(e, entry.room_id, entry.widget_id))) return;
-    await writeEntries(
-        client,
-        entries.map((e) => (sameWidget(e, entry.room_id, entry.widget_id) ? entry : e)),
-        (now) => now.some((e) => sameWidget(e, entry.room_id, entry.widget_id) && entryMatches(e, entry)),
-    );
-}
-
-/**
- * Brings a stored entry in step with the widget as the room has it now (new icon, name, URL...),
- * so the apps list shows its current look and "Add it back" restores its latest version.
- *
- * A bridge rewriting its widget makes a new state event, which Element would ask about loading
- * again. When the same account set it from the same site, the user's earlier yes still applies
- * (widgetConsent.ts). Otherwise the entry keeps its last approved version until the user allows
- * the new one, so a different account's rewrite never inherits the user's yes through it.
- */
-export async function refreshWidgetAppEntry(client: MatrixClient, room: Room, entry: WidgetAppEntry): Promise<void> {
-    const current = entryForCurrentWidget(room, entry.widget_id);
-    if (!current || entryMatches(entry, current)) return;
-    const eventId = getWidgetStateEvent(room, entry.widget_id)?.getId();
-    if (!eventId) return;
-    if (current.sender !== client.getUserId() && !isWidgetEventAllowed(entry.room_id, eventId)) {
-        if (!widgetAppConsentCarriesOver(entry, current)) return;
-        await allowWidgetEvent(entry.room_id, eventId);
-    }
-    await updateWidgetAppEntry(client, current);
+/** Updates what's stored for a widget. */
+export function updateWidgetApp(
+    client: MatrixClient,
+    appId: string,
+    change: Partial<Omit<WidgetAppEntry, "id" | "bundled">>,
+): Promise<void> {
+    return changeWidgets(client, (widgets) => {
+        const at = widgets.findIndex((w) => hasId(w, appId));
+        const entry = at >= 0 ? entryFrom(widgets[at]) : undefined;
+        if (!entry) return widgets;
+        const next = [...widgets];
+        // Keeps any fields a newer version of Haven added.
+        next[at] = { ...(widgets[at] as object), ...stored({ ...entry, ...change }) };
+        return next;
+    });
 }
 
 /** The widget app whose page is open, if any (set by WidgetAppView). */
@@ -220,84 +245,68 @@ export function noteWidgetAppOpen(appId: string | null): void {
     openWidgetAppId = appId;
 }
 
-/** Removes widgets from the user's apps (and their space bar pins), in one write. */
-export async function removeWidgetApps(
-    client: MatrixClient,
-    widgets: { roomId: string; widgetId: string }[],
-): Promise<void> {
-    // Leave a removed app's page first: once it's gone from the list, nothing renders that page.
-    if (widgets.some((w) => widgetAppId(w.roomId, w.widgetId) === openWidgetAppId)) {
-        defaultDispatcher.dispatch({ action: Action.ViewHomePage }, true);
-    }
-    const isRemoved = (e: WidgetAppEntry): boolean => widgets.some((w) => sameWidget(e, w.roomId, w.widgetId));
-    const entries = getWidgetAppEntries(client);
-    if (entries.some(isRemoved)) {
-        await writeEntries(
-            client,
-            entries.filter((e) => !isRemoved(e)),
-            (now) => !now.some(isRemoved),
-        );
-    }
-    for (const w of widgets) {
-        await setAppPinned(client, widgetAppId(w.roomId, w.widgetId), false);
-    }
+/** Removes the widget from the user's apps, and its space bar pin. */
+export async function removeWidgetApp(client: MatrixClient, appId: string): Promise<void> {
+    // Leave its page first: once it's gone from the list, nothing renders that page.
+    if (appId === openWidgetAppId) defaultDispatcher.dispatch({ action: Action.ViewHomePage }, true);
+    await changeWidgets(client, (widgets) =>
+        widgets.some((w) => hasId(w, appId)) ? widgets.filter((w) => !hasId(w, appId)) : widgets,
+    );
+    await setAppPinned(client, appId, false);
+    await clearAppSettings(client, [appId]);
 }
 
-export function removeWidgetApp(client: MatrixClient, roomId: string, widgetId: string): Promise<void> {
-    return removeWidgetApps(client, [{ roomId, widgetId }]);
+/** The state types adding the widget to a room writes: the ones its copy had, always including Element's. */
+function typesToAdd(entry: WidgetAppEntry): string[] {
+    return [...new Set([LEGACY_WIDGET_TYPE, ...(entry.stateTypes ?? WIDGET_STATE_TYPES)])];
 }
 
-/** The state types "Add it back" writes: the ones the widget had, always including Element's. */
-function typesToRecreate(entry: WidgetAppEntry): string[] {
-    return entry.state_types.includes(LEGACY_WIDGET_TYPE)
-        ? entry.state_types
-        : [LEGACY_WIDGET_TYPE, ...entry.state_types];
-}
-
-/** Whether the user may put the widget back in the room: they need to be able to send each type. */
-export function canRecreateWidget(client: MatrixClient, room: Room, entry: WidgetAppEntry): boolean {
+/** Whether the user may add the widget to the room: they need to be able to send each type. */
+export function canAddWidgetToRoom(client: MatrixClient, room: Room, entry: WidgetAppEntry): boolean {
     const me = client.getUserId();
     if (!me) return false;
-    return typesToRecreate(entry).every((type) => room.currentState.maySendStateEvent(type, me));
+    return typesToAdd(entry).every((type) => room.currentState.maySendStateEvent(type, me));
 }
 
-/**
- * Puts a removed widget back in its room as it was last seen, under the same widget id and the
- * same state types, so the user's link to it works again.
- */
-export async function recreateWidget(client: MatrixClient, entry: WidgetAppEntry): Promise<void> {
-    for (const type of typesToRecreate(entry)) {
+/** Puts a copy of the widget in a room: under the id its copy there had, if it was that room's. */
+export async function addWidgetToRoom(client: MatrixClient, room: Room, entry: WidgetAppEntry): Promise<void> {
+    const widgetId =
+        entry.linked?.roomId === room.roomId
+            ? entry.linked.widgetId
+            : `haven_${Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+    for (const type of typesToAdd(entry)) {
         // The SDK's sendStateEvent is typed against its own map of known state events.
         await (
             client as unknown as {
                 sendStateEvent(roomId: string, type: string, content: object, stateKey: string): Promise<unknown>;
             }
-        ).sendStateEvent(entry.room_id, type, entry.content, entry.widget_id);
+        ).sendStateEvent(room.roomId, type, contentForRoom(entry, widgetId), widgetId);
     }
 }
 
-/** Live list of the user's widget apps, kept in sync with account data across devices. */
+/** The widget as a room's copy of it: with its id in the URL, for clients that don't put it there. */
+export function contentForRoom(entry: WidgetAppEntry, widgetId: string): Record<string, unknown> {
+    const url = entry.content.url as string;
+    const hashAt = url.indexOf("#");
+    const base = hashAt >= 0 ? url.slice(0, hashAt) : url;
+    const hash = hashAt >= 0 ? url.slice(hashAt) : "";
+    return {
+        ...entry.content,
+        url: `${base}${base.includes("?") ? "&" : "?"}widgetId=${encodeURIComponent(widgetId)}${hash}`,
+    };
+}
+
+const TYPES = [WIDGET_APPS_EVENT_TYPE, OLD_WIDGET_APPS_EVENT_TYPE];
+
+/** Live list of the widgets the user added, kept in sync with account data across devices. */
 export function useWidgetAppEntries(client: MatrixClient): WidgetAppEntry[] {
-    const [entries, setEntries] = useState<WidgetAppEntry[]>(() => getWidgetAppEntries(client));
-
-    useEffect(() => {
-        setEntries(getWidgetAppEntries(client));
-        const onAccountData = (ev: MatrixEvent): void => {
-            if (ev.getType() === WIDGET_APPS_EVENT_TYPE) setEntries(getWidgetAppEntries(client));
-        };
-        client.on(ClientEvent.AccountData, onAccountData);
-        return () => {
-            client.removeListener(ClientEvent.AccountData, onAccountData);
-        };
-    }, [client]);
-
-    return entries;
+    return useAccountData(client, TYPES, getWidgetAppEntries);
 }
 
 /** Past this many characters, menus say "Go to room" rather than stretching to fit the room's name. */
 const MAX_ROOM_NAME_IN_MENU = 32;
 
-/** The label of a menu item that opens a widget app's room. */
+/** The label of a menu item that opens an app's room. */
 export function goToRoomLabel(roomName: string): string {
     return [...roomName].length > MAX_ROOM_NAME_IN_MENU ? "Go to room" : `Go to ${roomName}`;
 }

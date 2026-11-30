@@ -936,3 +936,151 @@
     vertical-align: -0.25em;
     object-fit: contain;
 }
+
+// Where an app's data goes: the dropdown on its page and its settings page (components/LocationMenu.tsx)
+.haven_LocationMenu {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--cpd-space-1x);
+    max-width: min(320px, 40vw);
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 var(--cpd-space-2x) 0 var(--cpd-space-3x);
+    border: 1px solid var(--cpd-color-border-interactive-secondary);
+    border-radius: 9999px;
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-primary);
+    cursor: pointer;
+    user-select: none;
+
+    &:hover,
+    &[aria-expanded="true"] {
+        background: var(--cpd-color-bg-subtle-secondary);
+    }
+
+    svg {
+        flex-shrink: 0;
+        color: var(--cpd-color-icon-secondary);
+    }
+}
+
+.haven_LocationMenu_title {
+    color: var(--cpd-color-text-secondary);
+}
+
+.haven_LocationMenu_current {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// Sized and spaced like the avatars they're listed with, over the menu's own rules for icons.
+.haven_LocationMenu_menu.mx_IconizedContextMenu .mx_IconizedContextMenu_item svg.haven_LocationMenu_icon {
+    width: 20px;
+    height: 20px;
+
+    & + .mx_IconizedContextMenu_label {
+        padding-left: 0;
+    }
+}
+
+.haven_LocationMenu_menu .mx_IconizedContextMenu_item {
+    gap: var(--cpd-space-2x);
+}
+
+.haven_LocationMenu_menu .mx_IconizedContextMenu_item > .mx_BaseAvatar {
+    flex-shrink: 0;
+}
+
+.haven_LocationMenu_menu .mx_IconizedContextMenu_label {
+    max-width: 280px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// A dialog with several ways to go on (components/ChoiceDialog.tsx)
+.haven_ChoiceDialog {
+    max-width: 480px;
+}
+
+.haven_ChoiceDialog_choices {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-3x);
+    margin-top: var(--cpd-space-5x);
+}
+
+.haven_ChoiceDialog_choice {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-1x);
+}
+
+.haven_ChoiceDialog_caption {
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-secondary);
+}
+
+// Picking a room for an app (components/RoomPickerDialog.tsx)
+.haven_RoomPickerDialog_description,
+.haven_RoomPickerDialog_none {
+    color: var(--cpd-color-text-secondary);
+    font: var(--cpd-font-body-md-regular);
+}
+
+.haven_RoomPickerDialog_rooms {
+    height: 45vh;
+    margin-top: var(--cpd-space-3x);
+    overflow-y: auto;
+}
+
+.haven_RoomPickerDialog_room {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-3x);
+    padding: var(--cpd-space-2x);
+    border-radius: 8px;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--cpd-color-bg-subtle-secondary);
+    }
+}
+
+.haven_RoomPickerDialog_name,
+.haven_RoomPickerDialog_details {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.haven_RoomPickerDialog_name {
+    flex-shrink: 0;
+    max-width: 70%;
+}
+
+.haven_RoomPickerDialog_details {
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-secondary);
+}
+
+// A change to a widget app's widget, to take or not (widgetApps/WidgetAppView.tsx)
+.haven_WidgetAppView_update {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cpd-space-3x);
+    padding: var(--cpd-space-2x) var(--cpd-space-4x);
+    background: var(--cpd-color-bg-subtle-secondary);
+    font: var(--cpd-font-body-md-regular);
+    color: var(--cpd-color-text-primary);
+
+    span {
+        flex: 1;
+        min-width: 200px;
+        overflow-wrap: anywhere;
+    }
+}

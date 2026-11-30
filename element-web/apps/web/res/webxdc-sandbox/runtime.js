@@ -78,6 +78,16 @@
             var localUpdated = real ? Number(real.getItem(stamp)) || 0 : 0;
             if (!real || (meta.save && meta.saveUpdated >= localUpdated)) {
                 data = meta.save || {};
+                // What this browser kept that the save doesn't have is from before it, such as before
+                // the game was reset: left here, it would come back.
+                if (real) {
+                    var old = [];
+                    for (i = 0; i < real.length; i++) {
+                        k = real.key(i);
+                        if (k && k.indexOf(prefix) === 0 && !(k.slice(prefix.length) in data)) old.push(k);
+                    }
+                    old.forEach(function (key) { try { real.removeItem(key); } catch (e) {} });
+                }
             } else {
                 for (i = 0; i < real.length; i++) {
                     k = real.key(i);

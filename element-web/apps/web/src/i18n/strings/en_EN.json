@@ -4052,6 +4052,8 @@
             }
         },
         "webxdc": {
+            "account_failed": "Your moves aren't being saved in your account.",
+            "account_full": "Your account has no space left for this game's moves. Reset the game, or keep its moves in a room.",
             "close": "Close",
             "close_tooltip": "Save your progress and close the game",
             "download_failed": "The game couldn't be downloaded. Try again in a moment.",

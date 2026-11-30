@@ -17,36 +17,34 @@ import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/d
 import { WidgetPopoutStore } from "../widgetPopout/WidgetPopoutStore";
 import { showPopoutRefusedDialog } from "../widgetPopout/WidgetPoppedOut";
 import { getWidgetAppStatus } from "./widgetAppStatus";
-import { isWidgetEventAllowed } from "./widgetConsent";
+import { widgetToRun } from "./runningWidget";
 import { widgetAppHomeAction, type WidgetAppEntry } from "./widgetApps";
 
 const DEFAULT_WIDTH = 900;
 const DEFAULT_HEIGHT = 700;
 
 /**
- * Pops the widget out. Must be called from a click, or popup blockers refuse the window. When
- * it can't pop out here - the widget is gone, or still needs the user's permission to load - the
- * app's page opens instead, which says why or asks.
+ * Pops the widget out. Must be called from a click, or popup blockers refuse the window. When it
+ * can't run as it is, the app's page opens instead, which says why.
  */
 export function popOutWidgetApp(client: MatrixClient, entry: WidgetAppEntry): void {
-    const openPage = (): void =>
-        defaultDispatcher.dispatch({ action: widgetAppHomeAction(entry.room_id, entry.widget_id) });
+    const openPage = (): void => defaultDispatcher.dispatch({ action: widgetAppHomeAction(entry.id) });
 
-    const status = getWidgetAppStatus(client, entry.room_id, entry.widget_id);
+    const status = getWidgetAppStatus(client, entry);
     if (status.kind !== "available") return openPage();
-    const { room, app } = status;
+    const { room } = status;
     const userId = client.getSafeUserId();
-    const allowed = app.creatorUserId === userId || (!!app.eventId && isWidgetEventAllowed(room.roomId, app.eventId));
-    if (!allowed || WidgetType.JITSI.matches(app.type)) return openPage();
+    const app = widgetToRun(entry, room?.roomId ?? null, userId);
+    if (WidgetType.JITSI.matches(app.type)) return openPage();
 
     const widget = new ElementWidget(app);
     const options = {
         app,
-        room,
+        room: room ?? undefined,
         userId,
-        creatorUserId: app.creatorUserId,
+        creatorUserId: userId,
         waitForIframeLoad: app.waitForIframeLoad ?? true,
-        userWidget: false,
+        userWidget: !room,
     };
     const opened = WidgetPopoutStore.instance.popOut({
         uid: WidgetUtils.getWidgetUid(app),

@@ -40,20 +40,25 @@ import {
     readWebxdcCover,
     type WebxdcArchive,
     type WebxdcCover,
+    usesWebxdcMoves,
     webxdcGameId,
     type WebxdcRangeFetcher,
     type WebxdcSandbox,
+    type WebxdcSaveLocation,
     webxdcSandbox,
 } from "../../../utils/webxdc";
 import { WebxdcSession, type WebxdcSessionProblem } from "../../../utils/WebxdcSession";
 import { FlashPlayerError, isFlashFile, readFlashArchive } from "../../../utils/flash";
-// Haven: the device cache of game apps' files
-import { getCachedGameFile } from "../../../../../../../src/apps/framework/gameApps/gameFileCache";
+import { type KeptUpdate } from "../../../utils/WebxdcUpdates";
+import { type WebxdcMovesLocation } from "../../../utils/webxdcMovesLocation";
 import { WEBXDC_IFRAME_ALLOW, webxdcFrameSandbox, WebxdcPopoutStore } from "../../../utils/WebxdcPopoutStore";
 import { WebxdcCartridge } from "./WebxdcCartridge";
 import { PopInIcon, SaveGameIcon } from "./WebxdcIcons";
 // Haven: games can be added to the user's apps (src/apps/framework/gameApps)
-import { AddGameToAppsButton } from "../../../../../../../src/apps/framework/gameApps/AddGameToAppsButton";
+import {
+    AddGameToAppsButton,
+    type GameDescription,
+} from "../../../../../../../src/apps/framework/gameApps/AddGameToAppsButton";
 import { shrinkGameIcon } from "../../../../../../../src/apps/framework/gameApps/gameIcon";
 
 /** Games this small are read whole for their name and icon before Play; bigger ones in part. */
@@ -163,24 +168,41 @@ function fallbackName(event: MatrixEvent): string {
 export interface WebxdcGameControl {
     /** Pops the game out, handing over what it hasn't saved. Must be called from a click. */
     popOut(): void;
+    /** Has the game, if it's playing here, hand over what it hasn't saved. */
+    flush(): Promise<unknown>;
+}
+
+/** A game played from the user's apps, rather than from a message (gameApps/GameAppView.tsx). */
+export interface WebxdcGameApp {
+    /** The game's id in the user's apps. */
+    id: string;
+    name: string;
+    moves: WebxdcMovesLocation;
+    saves: WebxdcSaveLocation;
+    /** Fetches the game's file. */
+    load: () => Promise<Blob>;
+    /** The game made a move that's kept nowhere, the first of this run (WebxdcSessionOptions). */
+    onUnkeptMove?: (moves: () => KeptUpdate[]) => void;
+    /** The game has been read. */
+    onArchive?: (archive: WebxdcArchive) => void;
 }
 
 interface Props {
+    /** The message the game is in. For one in the user's apps, a stand-in that only names its file. */
     mxEvent: MatrixEvent;
     /** The timeline's helper for the event's file, when there is one to share. */
     mediaEventHelper?: MediaEventHelper;
     className?: string;
     /**
      * The game is the whole of its page in the user's apps: it fills the page and starts straight
-     * away, and the page's header has the pop-out button and the way back to the room.
+     * away, and the page's header has the pop-out button and the rest.
      */
-    appMode?: boolean;
+    app?: WebxdcGameApp;
     controlRef?: Ref<WebxdcGameControl>;
-    /** Haven: the game app this is shown as, whose file is kept in the device cache (gameFileCache.ts). */
-    appId?: string;
 }
 
-export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, controlRef, appId }: Props): JSX.Element {
+export function WebxdcGame({ mxEvent, mediaEventHelper, className, controlRef, app }: Props): JSX.Element {
+    const appMode = !!app;
     const [mediaVisible] = useMediaVisible(mxEvent);
     const ownHelper = useMemo(
         () => (mediaEventHelper ? undefined : new MediaEventHelper(mxEvent)),
@@ -194,15 +216,19 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
         kind: "none",
     });
     const [playing, setPlaying] = useState(false);
-    const [gameId, setGameId] = useState<string>();
+    const [eventGameId, setGameId] = useState<string>();
 
     useEffect(() => {
+        if (appMode) return;
         let canceled = false;
         void webxdcGameId(mxEvent.getRoomId()!, mxEvent.getId()!).then((id) => !canceled && setGameId(id));
         return () => {
             canceled = true;
         };
-    }, [mxEvent]);
+    }, [appMode, mxEvent]);
+    // In the user's apps, a game is the same one wherever its file came from.
+    const appGameId = archiveState.kind === "ready" ? archiveState.archive.saveKey : undefined;
+    const gameId = appMode ? appGameId : eventGameId;
     const sandbox = useMemo(() => (gameId ? webxdcSandbox(gameId) : undefined), [gameId]);
     /** Why a popped-out game stopped, shown on the card it came from. */
     const [popOutProblem, setPopOutProblem] = useState<WebxdcSessionProblem>();
@@ -210,10 +236,23 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
     // A game popped out into its own window keeps running there, even with this card gone.
     const client = useMatrixClientContext();
     const popouts = WebxdcPopoutStore.instance;
-    const eventId = mxEvent.getId()!;
+    const key = app?.id ?? mxEvent.getId()!;
     const poppedOut = useSyncExternalStore(
         useCallback((listener: () => void) => popouts.subscribe(listener), [popouts]),
-        () => popouts.isPoppedOut(eventId),
+        () => popouts.isPoppedOut(key),
+    );
+    const roomId = mxEvent.getRoomId();
+    const appMoves = app?.moves;
+    const moves = useMemo<WebxdcMovesLocation>(
+        () => appMoves ?? { kind: "room", roomId: roomId!, eventId: key },
+        [appMoves, roomId, key],
+    );
+    // The latest, without loading the game again for them.
+    const appRef = useRef(app);
+    appRef.current = app;
+    const loadBlob = useCallback(
+        (source: MediaEventHelper): Promise<Blob> => appRef.current?.load() ?? source.sourceBlob.value,
+        [],
     );
 
     const loadingRef = useRef<Promise<WebxdcArchive | undefined>>(undefined);
@@ -225,9 +264,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
             // A failed download stays failed in the helper, so a retry downloads afresh.
             const source = downloadFailed.current ? new MediaEventHelper(mxEvent) : helper;
             try {
-                blob = appId
-                    ? await getCachedGameFile(mxEvent, appId, () => source.sourceBlob.value)
-                    : await source.sourceBlob.value;
+                blob = await loadBlob(source);
             } catch (e) {
                 downloadFailed.current = true;
                 logger.warn("webxdc: could not download the game", e);
@@ -241,6 +278,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
                     : await readWebxdcArchive(blob);
                 const iconUrl = archive.icon ? URL.createObjectURL(archive.icon) : undefined;
                 setArchiveState({ kind: "ready", archive, iconUrl });
+                appRef.current?.onArchive?.(archive);
                 return archive;
             } catch (e) {
                 if (e instanceof FlashPlayerError) {
@@ -255,7 +293,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
             }
         })();
         return loadingRef.current;
-    }, [flash, helper, mxEvent]);
+    }, [flash, helper, loadBlob, mxEvent]);
 
     const archiveIconUrl = archiveState.kind === "ready" ? archiveState.iconUrl : undefined;
     useEffect(() => () => (archiveIconUrl ? URL.revokeObjectURL(archiveIconUrl) : undefined), [archiveIconUrl]);
@@ -264,12 +302,14 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
     // movie has neither, so it's only fetched to play.
     const size = mxEvent.getContent().info?.size;
     useEffect(() => {
-        if (!flash && mediaVisible && typeof size === "number" && size <= COVER_READ_MAX_SIZE) void loadArchive();
-    }, [flash, mediaVisible, size, loadArchive]);
+        if (!appMode && !flash && mediaVisible && typeof size === "number" && size <= COVER_READ_MAX_SIZE)
+            void loadArchive();
+    }, [appMode, flash, mediaVisible, size, loadArchive]);
 
     // Bigger ones are read in part: just enough for their name and icon (see readWebxdcCover).
     // Not for an encrypted file, which can only be read whole.
-    const mxc: string | undefined = mxEvent.getContent().file || flash ? undefined : mxEvent.getContent().url;
+    const mxc: string | undefined =
+        appMode || mxEvent.getContent().file || flash ? undefined : mxEvent.getContent().url;
     const [cover, setCover] = useState<WebxdcCover | null>(() => (mxc && coverCache.get(mxc)) || null);
     const [coverAttempt, setCoverAttempt] = useState(0);
     useEffect(() => {
@@ -304,6 +344,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
 
     const iconUrl = archiveIconUrl ?? coverIconUrl;
     const name =
+        app?.name ||
         (archiveState.kind === "ready" && archiveState.archive.manifest.name) ||
         cover?.manifest.name ||
         fallbackName(mxEvent);
@@ -319,13 +360,13 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
     const [downloadUrl, setDownloadUrl] = useState<string>();
     useEffect(() => () => (downloadUrl ? URL.revokeObjectURL(downloadUrl) : undefined), [downloadUrl]);
     const onDownload = useCallback(async () => {
-        const url = URL.createObjectURL(await helper.sourceBlob.value);
+        const url = URL.createObjectURL(await loadBlob(helper));
         setDownloadUrl(url);
         const link = document.createElement("a");
         link.href = url;
         link.download = fileNameOf(mxEvent) || (flash ? "game.swf" : "game.xdc");
         link.click();
-    }, [flash, helper, mxEvent]);
+    }, [flash, helper, loadBlob, mxEvent]);
 
     /** The game playing here is handing over its save to the window it's popping out to. */
     const [handingOver, setHandingOver] = useState(false);
@@ -333,15 +374,17 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
     // Must run straight from the click, or popup blockers refuse the window. `handover` is the game
     // that's playing here handing over its save; it stays until it has.
     const onPopOut = (handover?: Promise<unknown>): void => {
-        if (!sandbox) return;
+        if (!sandbox && !appMode) return;
         setPopOutProblem(undefined);
         const opened = popouts.popOut({
             client,
-            roomId: mxEvent.getRoomId()!,
-            eventId,
+            key,
+            moves,
+            saves: app?.saves,
+            onUnkeptMove: app?.onUnkeptMove,
             // Straight from the cartridge, the game is downloaded while the window opens.
             archive: archiveState.kind === "ready" ? archiveState.archive : loadArchive(),
-            sandbox,
+            sandbox: sandbox ?? ((archive) => webxdcSandbox(archive.saveKey)),
             name,
             onFailed: () => {
                 showPopOutRefused();
@@ -364,38 +407,38 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
     const [bringingBack, setBringingBack] = useState(false);
     const onPopIn = async (): Promise<void> => {
         setBringingBack(true);
-        await popouts.bringBack(eventId);
+        await popouts.bringBack(key);
         setBringingBack(false);
         setPlaying(true);
     };
-    const savePoppedOut = useSaveButton(useCallback(() => popouts.saveNow(eventId), [popouts, eventId]));
+    const savePoppedOut = useSaveButton(useCallback(() => popouts.saveNow(key), [popouts, key]));
 
     // The player's handover of what it hasn't saved, for popping out from outside the player.
     const flushRef = useRef<(() => Promise<unknown>) | null>(null);
     useImperativeHandle(controlRef, () => ({
         popOut: () => {
-            if (poppedOut) popouts.focus(eventId);
+            if (poppedOut) popouts.focus(key);
             else onPopOut(playing ? (flushRef.current?.() ?? Promise.resolve()) : undefined);
         },
+        flush: async () => flushRef.current?.(),
     }));
 
     // On its page in the user's apps, the game starts as the page opens.
     const autoStarted = useRef(false);
     useEffect(() => {
-        if (!appMode || autoStarted.current || !sandbox || poppedOut) return;
+        if (!appMode || autoStarted.current || poppedOut) return;
         autoStarted.current = true;
         void onPlay();
-    }, [appMode, sandbox, poppedOut, onPlay]);
+    }, [appMode, poppedOut, onPlay]);
 
-    /** The game's name and a small copy of its icon, for adding it to the user's apps. */
-    const describeForApps = useCallback(async (): Promise<{ name: string; icon?: string }> => {
-        let archive = archiveState.kind === "ready" ? archiveState.archive : undefined;
-        // Nothing read yet (a big or encrypted game): read it for its icon.
-        if (!archive && !iconUrl && !flash) archive = await loadArchive();
+    /** The game's name, save key, a small copy of its icon, and its file, for adding it to the user's apps. */
+    const describeForApps = useCallback(async (): Promise<GameDescription | undefined> => {
+        const archive = archiveState.kind === "ready" ? archiveState.archive : await loadArchive();
+        if (!archive) return undefined;
         let icon: string | undefined;
         if (iconUrl) {
             icon = await shrinkGameIcon(iconUrl);
-        } else if (archive?.icon) {
+        } else if (archive.icon) {
             const url = URL.createObjectURL(archive.icon);
             try {
                 icon = await shrinkGameIcon(url);
@@ -403,13 +446,21 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
                 URL.revokeObjectURL(url);
             }
         }
-        return { name: archive?.manifest.name || name, icon };
-    }, [archiveState, iconUrl, flash, loadArchive, name]);
+        return {
+            name: archive.manifest.name || name,
+            icon,
+            saveKey: archive.saveKey,
+            usesMoves: !flash && usesWebxdcMoves(archive),
+            loadFile: () => loadBlob(helper),
+        };
+    }, [archiveState, iconUrl, flash, loadArchive, loadBlob, helper, name]);
 
     if (playing && (!poppedOut || handingOver) && archiveState.kind === "ready" && sandbox) {
         return (
             <WebxdcPlayer
-                mxEvent={mxEvent}
+                moves={moves}
+                saves={app?.saves}
+                onUnkeptMove={app?.onUnkeptMove}
                 archive={archiveState.archive}
                 sandbox={sandbox}
                 name={name}
@@ -421,7 +472,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
         );
     }
 
-    const canPlay = !!sandbox && !(archiveState.kind === "failed" && archiveState.reason === "invalid");
+    const canPlay = (!!sandbox || appMode) && !(archiveState.kind === "failed" && archiveState.reason === "invalid");
     const content = mxEvent.getContent();
     const cartridge = <WebxdcCartridge colorSeed={content.file?.url ?? content.url} iconUrl={iconUrl} title={name} />;
 
@@ -442,7 +493,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
                 <button
                     type="button"
                     className="mx_WebxdcGame_cartridge"
-                    onClick={poppedOut ? () => popouts.focus(eventId) : onPlay}
+                    onClick={poppedOut ? () => popouts.focus(key) : onPlay}
                     disabled={archiveState.kind === "loading"}
                     aria-label={_t("timeline|webxdc|play_game", { name })}
                 >
@@ -516,7 +567,7 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, appMode, cont
                     {!appMode && gameId && (
                         <AddGameToAppsButton
                             mxEvent={mxEvent}
-                            gameId={gameId}
+                            saveKey={appGameId}
                             flash={flash}
                             describe={describeForApps}
                         />
@@ -546,7 +597,9 @@ function showPopOutRefused(): void {
 }
 
 interface PlayerProps {
-    mxEvent: MatrixEvent;
+    moves: WebxdcMovesLocation;
+    saves?: WebxdcSaveLocation;
+    onUnkeptMove?: (moves: () => KeptUpdate[]) => void;
     archive: WebxdcArchive;
     sandbox: WebxdcSandbox;
     name: string;
@@ -558,8 +611,16 @@ interface PlayerProps {
     className?: string;
 }
 
+/** Why a move wasn't kept. */
+function sendFailedText(moves: WebxdcMovesLocation, full: boolean): string {
+    if (full) return _t("timeline|webxdc|account_full");
+    return moves.kind === "room" ? _t("timeline|webxdc|send_failed") : _t("timeline|webxdc|account_failed");
+}
+
 function WebxdcPlayer({
-    mxEvent,
+    moves,
+    saves,
+    onUnkeptMove,
     archive,
     sandbox,
     name,
@@ -569,14 +630,12 @@ function WebxdcPlayer({
     className,
 }: PlayerProps): JSX.Element {
     const client = useMatrixClientContext();
-    const roomId = mxEvent.getRoomId()!;
-    const eventId = mxEvent.getId()!;
 
     const frameRef = useRef<HTMLIFrameElement>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const sessionRef = useRef<WebxdcSession>(undefined);
     const [problem, setProblem] = useState<WebxdcSessionProblem>();
-    const [sendFailed, setSendFailed] = useState(false);
+    const [sendFailed, setSendFailed] = useState<{ full: boolean }>();
 
     // A layout effect, so Haven is listening before the frame can load and say it's ready. The
     // frame's address comes from the session, so it's set here too.
@@ -585,13 +644,15 @@ function WebxdcPlayer({
         if (!frame) return;
         const session = new WebxdcSession({
             client,
-            roomId,
-            eventId,
+            moves,
+            saves,
+            onUnkeptMove,
+            name,
             archive,
             sandbox,
             post: (message, targetOrigin) => frame.contentWindow?.postMessage(message, targetOrigin),
             onProblem: setProblem,
-            onSendFailed: () => setSendFailed(true),
+            onSendFailed: (full) => setSendFailed({ full }),
         });
         sessionRef.current = session;
         if (flushRef) flushRef.current = () => session.flush();
@@ -606,7 +667,7 @@ function WebxdcPlayer({
             sessionRef.current = undefined;
             if (flushRef) flushRef.current = null;
         };
-    }, [archive, client, eventId, roomId, sandbox, flushRef]);
+    }, [archive, client, moves, saves, onUnkeptMove, name, sandbox, flushRef]);
 
     const onFrameLoad = useCallback(() => sessionRef.current?.frameLoaded(), []);
     const save = useSaveButton(useCallback(() => sessionRef.current?.saveNow() ?? Promise.resolve(false), []));
@@ -646,7 +707,7 @@ function WebxdcPlayer({
                 <span className="mx_WebxdcGame_barName" title={name}>
                     🎮 {name}
                 </span>
-                {sendFailed && <span className="mx_WebxdcGame_warning">{_t("timeline|webxdc|send_failed")}</span>}
+                {sendFailed && <span className="mx_WebxdcGame_warning">{sendFailedText(moves, sendFailed.full)}</span>}
                 {!problem && (
                     <Tooltip description={_t("timeline|webxdc|save_tooltip")}>
                         <button type="button" onClick={save.onClick} disabled={save.busy || closing}>

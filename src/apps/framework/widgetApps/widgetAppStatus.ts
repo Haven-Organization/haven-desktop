@@ -1,36 +1,35 @@
 /*
- * Haven apps framework - whether a widget app's widget can be shown, and why not when it can't.
- * See WidgetAppView.tsx, which shows it, and popOutWidgetApp.ts.
+ * Haven apps framework - whether a widget app can be shown, and why not when it can't. See
+ * WidgetAppView.tsx, which shows it, and popOutWidgetApp.ts.
  */
 
 import { KnownMembership, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
 
-import WidgetStore, { type IApp } from "../../../../element-web/apps/web/src/stores/WidgetStore";
-import WidgetUtils from "../../../../element-web/apps/web/src/utils/WidgetUtils";
-import { getWidgetStateEvent } from "./widgetApps";
+import { findWidgetInRoom, getWidgetStateEvent, widgetAppRoomId, type WidgetAppEntry } from "./widgetApps";
+import { needsRoom } from "./widgetTemplate";
 
 export type WidgetAppStatus =
-    | { kind: "available"; room: Room; app: IApp }
-    /** The widget's state is empty: removedBy is whoever emptied it, when the room says. */
+    /** It runs in this room, or (null) without one. */
+    | { kind: "available"; room: Room | null }
+    /** It's of a kind that only works in a room, and none is chosen. */
+    | { kind: "needsRoom" }
+    /** Its room doesn't have it any more: removedBy is whoever removed it, when the room says. */
     | { kind: "removed"; room: Room; removedBy: string | null }
     | { kind: "upgraded"; room: Room; newRoomId: string }
     | { kind: "left"; room: Room | null };
 
 /** Where the widget stands now, for the page to show. */
-export function getWidgetAppStatus(client: MatrixClient, roomId: string, widgetId: string): WidgetAppStatus {
+export function getWidgetAppStatus(client: MatrixClient, entry: WidgetAppEntry): WidgetAppStatus {
+    const roomId = widgetAppRoomId(client, entry);
+    if (!roomId) return needsRoom(entry.content) ? { kind: "needsRoom" } : { kind: "available", room: null };
+
     const room = client.getRoom(roomId);
     if (!room || room.getMyMembership() !== KnownMembership.Join) return { kind: "left", room };
-
-    const ev = getWidgetStateEvent(room, widgetId);
-    if (ev?.getContent()?.url) {
-        const app =
-            WidgetStore.instance.getApps(roomId).find((a) => a.id === widgetId) ??
-            WidgetUtils.makeAppConfig(widgetId, ev.getContent(), ev.getSender()!, roomId, ev.getId());
-        return { kind: "available", room, app };
-    }
+    if (findWidgetInRoom(room, entry)) return { kind: "available", room };
 
     const newRoomId = room.currentState.getStateEvents("m.room.tombstone", "")?.getContent()?.replacement_room;
     if (typeof newRoomId === "string" && newRoomId) return { kind: "upgraded", room, newRoomId };
 
-    return { kind: "removed", room, removedBy: ev?.getSender() ?? null };
+    const removal = entry.linked?.roomId === roomId ? getWidgetStateEvent(room, entry.linked.widgetId) : null;
+    return { kind: "removed", room, removedBy: removal?.getSender() ?? null };
 }

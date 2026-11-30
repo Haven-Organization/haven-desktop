@@ -99,6 +99,8 @@ export class ElementWidgetDriver extends WidgetDriver {
         private forWidgetKind: WidgetKind,
         virtual: boolean,
         private inRoomId?: string,
+        // haven patch: one of the user's apps, without a room: it doesn't get the room on screen either
+        private havenNoRoom = false,
     ) {
         super();
 
@@ -301,12 +303,17 @@ export class ElementWidgetDriver extends WidgetDriver {
         return allAllowed;
     }
 
+    // haven patch: the room on screen, for widgets that act in it
+    private havenViewedRoomId(): string | undefined {
+        return this.havenNoRoom ? undefined : (SDKContextClass.instance.roomViewStore.getRoomId() ?? undefined);
+    }
+
     private getSendEventTarget(roomId: string | null = null): { client: MatrixClient; roomId: string } {
         const client = MatrixClientPeg.safeGet();
         // Haven: a room widget acts in its own room. Stock went straight to the room on screen,
         // so a widget open somewhere else (e.g. as one of Haven's apps) sent into whatever room
         // the user last viewed. Account widgets (no room of their own) still use the viewed room.
-        roomId = roomId || this.inRoomId || SDKContextClass.instance.roomViewStore.getRoomId() || null;
+        roomId = roomId || this.inRoomId || this.havenViewedRoomId() || null;
         if (!roomId) throw new Error("No room specified and no room in RoomViewStore focus.");
         return { client, roomId };
     }
@@ -810,7 +817,7 @@ export class ElementWidgetDriver extends WidgetDriver {
         const client = MatrixClientPeg.safeGet();
         const dir = direction as Direction;
         // Haven: its own room first, as in getSendEventTarget.
-        roomId = roomId ?? this.inRoomId ?? SDKContextClass.instance.roomViewStore.getRoomId() ?? undefined;
+        roomId = roomId ?? this.inRoomId ?? this.havenViewedRoomId();
 
         if (typeof roomId !== "string") {
             throw new Error("Error while reading the current room");

@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { type MatrixClient, MatrixError, MatrixEvent } from "matrix-js-sdk/src/matrix";
 
-import { fetchGameEvent, isMissingEventError } from "./gameEvent";
+import { fetchGameEvent, isMissingEventError } from "./gameSource";
 
 function clientFetching(result: () => Promise<object>): MatrixClient {
     return {

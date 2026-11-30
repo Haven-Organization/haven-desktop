@@ -1,101 +1,81 @@
 /*
- * Haven apps framework - a room widget opened as an app
+ * Haven apps framework - a widget opened as an app
  *
- * The page a widget app opens: the room's widget, full-width, run in its own room (so it reads and
- * sends in that room, whichever room the user last looked at). See widgetApps.ts for why it's a
- * link to the room's widget rather than a copy.
+ * The page a widget app opens: the widget, full-width, in the room the user chose for it (so it
+ * reads and sends there, whichever room they last looked at) or without one, with a dropdown for
+ * that in the header. See widgetApps.ts for what a widget app is.
  *
- * When the widget isn't available any more, the page says why instead:
- *  - someone else removed it from the room: who did, with "Add it back" for a user allowed to add
- *    widgets there, which restores it as it was last seen, under the same id;
+ * When it can't run in its room, the page says why instead, with what can be done about it:
+ *  - the room doesn't have the widget any more: adding it back, for a user allowed to;
  *  - the user left the room (or was removed from it);
  *  - the room was upgraded, and widgets don't move to the new room.
- * Each offers "Remove from Apps". A widget the user removed themselves is dropped from their apps
- * without asking (useWidgetAppsWatcher.ts), which closes this page.
+ * Each also offers another room, or none.
  */
 
-import React, { type JSX, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import {
-    ClientEvent,
-    KnownMembership,
-    type MatrixClient,
-    type Room,
-    RoomEvent,
-    RoomStateEvent,
-} from "matrix-js-sdk/src/matrix";
+import React, {
+    type JSX,
+    useCallback,
+    useEffect,
+    useMemo,
+    useReducer,
+    useRef,
+    useState,
+    useSyncExternalStore,
+} from "react";
+import { ClientEvent, KnownMembership, type MatrixClient, RoomEvent, RoomStateEvent } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 import { PopOutIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import AppTile from "../../../../element-web/apps/web/src/components/views/elements/AppTile";
 import AccessibleButton from "../../../../element-web/apps/web/src/components/views/elements/AccessibleButton";
 import WidgetAvatar from "../../../../element-web/apps/web/src/components/views/avatars/WidgetAvatar";
-import Modal from "../../../../element-web/apps/web/src/Modal";
-import QuestionDialog from "../../../../element-web/apps/web/src/components/views/dialogs/QuestionDialog";
-import ErrorDialog from "../../../../element-web/apps/web/src/components/views/dialogs/ErrorDialog";
 import { useMatrixClientContext } from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
-import WidgetStore from "../../../../element-web/apps/web/src/stores/WidgetStore";
-import { UPDATE_EVENT } from "../../../../element-web/apps/web/src/stores/AsyncStore";
 import WidgetUtils from "../../../../element-web/apps/web/src/utils/WidgetUtils";
 import { WidgetPopoutStore } from "../widgetPopout/WidgetPopoutStore";
 import { showPopoutRefusedDialog } from "../widgetPopout/WidgetPoppedOut";
-import {
-    canRecreateWidget,
-    noteWidgetAppOpen,
-    recreateWidget,
-    refreshWidgetAppEntry,
-    useWidgetAppEntries,
-    widgetAppId,
-    type WidgetAppEntry,
-} from "./widgetApps";
-import { widgetAppName } from "./widgetAppRegistry";
+import { useAppSettings } from "../appSettings";
 import { confirmRemoveFromApps } from "../removeFromApps";
 import { AppPageOptionsMenu } from "../components/AppPageOptionsMenu";
-
+import {
+    canAddWidgetToRoom,
+    findWidgetApp,
+    noteWidgetAppOpen,
+    useWidgetAppEntries,
+    type WidgetAppEntry,
+} from "./widgetApps";
+import { chooseRoomForWidget, confirmAddWidgetToRoom, setWidgetRoom } from "./manageWidget";
+import { acceptWidgetUpdate, ignoreWidgetUpdate, widgetUpdateToAsk, type WidgetUpdate } from "./widgetUpdates";
 import { getWidgetAppStatus, type WidgetAppStatus } from "./widgetAppStatus";
+import { widgetAppName } from "./widgetAppName";
+import { widgetToRun } from "./runningWidget";
+import { WidgetRoomMenu } from "./WidgetRoomMenu";
+import { needsRoom, originOf } from "./widgetTemplate";
 
-export { getWidgetAppStatus, type WidgetAppStatus };
-
-/** getWidgetAppStatus, kept up to date as the room, its widgets and the user's membership change. */
-function useWidgetAppStatus(client: MatrixClient, roomId: string, widgetId: string): WidgetAppStatus {
-    const compute = useCallback(() => getWidgetAppStatus(client, roomId, widgetId), [client, roomId, widgetId]);
-    const [status, setStatus] = useState(compute);
-
+/** Renders again as rooms' widgets and the user's membership change. */
+function useRoomChanges(client: MatrixClient): void {
+    const [, changed] = useReducer((n: number) => n + 1, 0);
     useEffect(() => {
-        const update = (): void => setStatus(compute());
-        update();
-        const onWidgets = (changedRoomId?: string): void => {
-            if (!changedRoomId || changedRoomId === roomId) update();
+        const onState = (ev: { getType(): string }): void => {
+            if (
+                ev.getType().endsWith("widget") ||
+                ev.getType().endsWith("widgets") ||
+                ev.getType() === "m.room.tombstone"
+            ) {
+                changed();
+            }
         };
-        const onState = (ev: { getRoomId(): string | undefined }): void => {
-            if (ev.getRoomId() === roomId) update();
-        };
-        const onMembership = (room: Room): void => {
-            if (room.roomId === roomId) update();
-        };
-        WidgetStore.instance.on(UPDATE_EVENT, onWidgets);
         client.on(RoomStateEvent.Events, onState);
-        client.on(RoomEvent.MyMembership, onMembership);
-        client.on(ClientEvent.Room, onMembership);
+        client.on(RoomEvent.MyMembership, changed);
+        client.on(ClientEvent.Room, changed);
         return () => {
-            WidgetStore.instance.off(UPDATE_EVENT, onWidgets);
             client.removeListener(RoomStateEvent.Events, onState);
-            client.removeListener(RoomEvent.MyMembership, onMembership);
-            client.removeListener(ClientEvent.Room, onMembership);
+            client.removeListener(RoomEvent.MyMembership, changed);
+            client.removeListener(ClientEvent.Room, changed);
         };
-    }, [client, roomId, compute]);
-
-    return status;
-}
-
-/** Keeps the stored entry in step with the widget while the room has it (refreshWidgetAppEntry). */
-function useRefreshEntry(client: MatrixClient, status: WidgetAppStatus, entry: WidgetAppEntry | undefined): void {
-    useEffect(() => {
-        if (status.kind !== "available" || !entry) return;
-        refreshWidgetAppEntry(client, status.room, entry).catch((e) => logger.warn("Couldn't update a widget app", e));
-    }, [client, status, entry]);
+    }, [client]);
 }
 
 function viewRoom(roomId: string): void {
@@ -106,87 +86,47 @@ function viewRoom(roomId: string): void {
     });
 }
 
-function nameOf(room: Room | null, userId: string): string {
-    return room?.getMember(userId)?.name ?? userId;
-}
-
 interface UnavailableProps {
     client: MatrixClient;
     status: Exclude<WidgetAppStatus, { kind: "available" }>;
     entry: WidgetAppEntry;
     widgetName: string;
-    roomName: string;
-    onRemove: () => void;
 }
 
-function Unavailable({ client, status, entry, widgetName, roomName, onRemove }: UnavailableProps): JSX.Element {
-    const [busy, setBusy] = useState(false);
-    const me = client.getUserId();
-
-    const onAddBack = (): void => {
-        if (status.kind !== "removed") return;
-        const removedBy = status.removedBy ? nameOf(status.room, status.removedBy) : "Someone";
-        const { finished } = Modal.createDialog(QuestionDialog, {
-            title: "Add the widget back?",
-            description: (
-                <p>
-                    {removedBy} removed {widgetName} from {roomName}. Adding it back puts it in the room again, for
-                    everyone there, as it was before it was removed.
-                </p>
-            ),
-            button: "Add it back",
-        });
-        void finished.then(async ([confirmed]: [boolean?] | []) => {
-            if (!confirmed) return;
-            setBusy(true);
-            try {
-                await recreateWidget(client, entry);
-            } catch (e) {
-                logger.error("Couldn't add a widget back", e);
-                Modal.createDialog(ErrorDialog, {
-                    title: "Couldn't add the widget back",
-                    description: "You may no longer be allowed to add widgets to this room.",
-                });
-            } finally {
-                setBusy(false);
-            }
-        });
-    };
-
+function Unavailable({ client, status, entry, widgetName }: UnavailableProps): JSX.Element {
+    const roomName = ("room" in status && status.room?.name) || entry.linked?.roomName || "its room";
     let title: string;
     let text: string;
-    let action: JSX.Element | null = null;
+    let action: { label: string; onClick: () => void } | undefined;
     switch (status.kind) {
-        case "removed":
-            if (status.removedBy && status.removedBy === me) {
-                title = "You removed this widget";
-                text = `You removed ${widgetName} from ${roomName}.`;
-            } else {
-                title = "This widget was removed";
-                text = status.removedBy
-                    ? `${nameOf(status.room, status.removedBy)} removed ${widgetName} from ${roomName}.`
-                    : `${widgetName} is no longer in ${roomName}.`;
-                if (canRecreateWidget(client, status.room, entry)) {
-                    action = (
-                        <AccessibleButton kind="primary" onClick={onAddBack} disabled={busy}>
-                            Add it back
-                        </AccessibleButton>
-                    );
-                }
+        case "needsRoom":
+            title = "This widget needs a room";
+            text = `${widgetName} only works in a room. Choose one for it.`;
+            break;
+        case "removed": {
+            const { room, removedBy } = status;
+            title = "This widget was removed";
+            text =
+                removedBy === client.getUserId()
+                    ? `You removed ${widgetName} from ${roomName}.`
+                    : removedBy
+                      ? `${room.getMember(removedBy)?.name ?? removedBy} removed ${widgetName} from ${roomName}.`
+                      : `${roomName} doesn't have ${widgetName} any more.`;
+            if (canAddWidgetToRoom(client, room, entry)) {
+                action = { label: "Add it back", onClick: () => void confirmAddWidgetToRoom(client, room, entry) };
             }
             break;
-        case "upgraded":
+        }
+        case "upgraded": {
+            const { newRoomId } = status;
             title = "This room was upgraded";
             text = `${roomName} moved to a new room, and its widgets don't move with it.`;
-            action = (
-                <AccessibleButton kind="primary" onClick={() => viewRoom(status.newRoomId)}>
-                    Go to the new room
-                </AccessibleButton>
-            );
+            action = { label: "Go to the new room", onClick: () => viewRoom(newRoomId) };
             break;
+        }
         case "left":
             title = "You're not in this room";
-            text = `${widgetName} is in ${roomName}, and you're no longer a member there.`;
+            text = `${widgetName} runs in ${roomName}, and you're no longer a member there.`;
             break;
     }
 
@@ -195,11 +135,63 @@ function Unavailable({ client, status, entry, widgetName, roomName, onRemove }: 
             <h2>{title}</h2>
             <p>{text}</p>
             <div className="haven_WidgetAppView_unavailableButtons">
-                {action}
-                <AccessibleButton kind={action ? "secondary" : "primary"} onClick={onRemove} disabled={busy}>
-                    Remove from Apps
+                {action && (
+                    <AccessibleButton kind="primary" onClick={action.onClick}>
+                        {action.label}
+                    </AccessibleButton>
+                )}
+                <AccessibleButton
+                    kind={action ? "primary_outline" : "primary"}
+                    onClick={() => void chooseRoomForWidget(client, entry)}
+                >
+                    Choose a room
                 </AccessibleButton>
+                {status.kind !== "needsRoom" && !needsRoom(entry.content) && (
+                    <AccessibleButton kind="primary_outline" onClick={() => void setWidgetRoom(client, entry.id, null)}>
+                        Use without a room
+                    </AccessibleButton>
+                )}
             </div>
+        </div>
+    );
+}
+
+/** Asks about a change to the widget that the user's adding it doesn't cover (widgetUpdates.ts). */
+function UpdateNotice({
+    client,
+    entry,
+    update,
+}: {
+    client: MatrixClient;
+    entry: WidgetAppEntry;
+    update: WidgetUpdate;
+}): JSX.Element {
+    const [busy, setBusy] = useState(false);
+    const run = (change: Promise<void>): void => {
+        setBusy(true);
+        change.catch((e) => logger.warn("Couldn't update a widget app", e)).finally(() => setBusy(false));
+    };
+    const site = originOf(update.content.url);
+    return (
+        <div className="haven_WidgetAppView_update" role="status">
+            <span>
+                {update.sender} changed this widget in {update.roomName}.
+                {site && site !== originOf(entry.content.url) && ` It would be loaded from ${site}.`}
+            </span>
+            <AccessibleButton
+                kind="primary_outline"
+                disabled={busy}
+                onClick={() => run(acceptWidgetUpdate(client, entry, update))}
+            >
+                Use the new version
+            </AccessibleButton>
+            <AccessibleButton
+                kind="secondary"
+                disabled={busy}
+                onClick={() => run(ignoreWidgetUpdate(client, entry, update))}
+            >
+                Ignore
+            </AccessibleButton>
         </div>
     );
 }
@@ -230,76 +222,85 @@ function PopOutButton({ uid, tile }: { uid: string; tile: React.RefObject<AppTil
 }
 
 interface Props {
-    roomId: string;
-    widgetId: string;
+    appId: string;
 }
 
-export function WidgetAppView({ roomId, widgetId }: Props): JSX.Element | null {
+export function WidgetAppView({ appId }: Props): JSX.Element | null {
     const client = useMatrixClientContext();
-    const entry = useWidgetAppEntries(client).find((e) => e.room_id === roomId && e.widget_id === widgetId);
-    const status = useWidgetAppStatus(client, roomId, widgetId);
+    useWidgetAppEntries(client); // Re-render when the user's widgets change,
+    useAppSettings(client, appId); // the room they run in does,
+    useRoomChanges(client); // or what's in their rooms does.
+    const entry = findWidgetApp(client, appId);
     const tile = useRef<AppTile>(null);
-    useRefreshEntry(client, status, entry);
 
     useEffect(() => {
-        const id = widgetAppId(roomId, widgetId);
-        noteWidgetAppOpen(id);
+        noteWidgetAppOpen(appId);
         return () => noteWidgetAppOpen(null);
-    }, [roomId, widgetId]);
+    }, [appId]);
 
     // Removed from Apps on another device: nothing left to show. (Removing it on this one leaves
-    // the page before the list changes; see removeWidgetApps.)
+    // the page before the list changes; see removeWidgetApp.)
+    const gone = !entry;
     useEffect(() => {
-        if (!entry) defaultDispatcher.dispatch({ action: Action.ViewHomePage });
-    }, [entry]);
+        if (gone) defaultDispatcher.dispatch({ action: Action.ViewHomePage });
+    }, [gone]);
 
-    if (!entry) return null;
+    const status = entry && getWidgetAppStatus(client, entry);
+    const room = status?.kind === "available" ? status.room : null;
+    const roomId = room?.roomId ?? null;
+    // The same widget for as long as nothing about it changes: a new one would load it again.
+    const contentKey = JSON.stringify(entry?.content);
+    const userId = client.getSafeUserId();
+    const app = useMemo(
+        () => (entry ? widgetToRun(entry, roomId, userId) : undefined),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [appId, contentKey, roomId, userId],
+    );
+    const onRemove = useCallback(() => {
+        if (entry) void confirmRemoveFromApps(client, entry.id, widgetAppName(entry));
+    }, [client, entry]);
 
-    const widgetName = status.kind === "available" ? WidgetUtils.getWidgetName(status.app) : widgetAppName(entry);
-    const onRemove = (): void => {
-        void confirmRemoveFromApps(client, widgetAppId(roomId, widgetId), widgetName);
-    };
-    const roomName = status.room?.name ?? entry.room_name ?? "its room";
+    if (!entry || !app || !status) return null;
+
+    const widgetName = widgetAppName(entry);
+    const update = widgetUpdateToAsk(client, entry);
+    const goTo = room ?? (entry.linked ? client.getRoom(entry.linked.roomId) : null);
+    const uid = WidgetUtils.getWidgetUid(app);
 
     return (
         <div className="haven_WidgetAppView">
             <div className="haven_WidgetAppView_header">
-                {status.kind === "available" && <WidgetAvatar app={status.app} size="24px" />}
+                <WidgetAvatar app={app} size="24px" />
                 <h1 className="haven_WidgetAppView_title">{widgetName}</h1>
                 <div className="haven_WidgetAppView_headerButtons">
-                    {status.kind === "available" && (
-                        <PopOutButton uid={WidgetUtils.getWidgetUid(status.app)} tile={tile} />
-                    )}
+                    <WidgetRoomMenu client={client} entry={entry} />
+                    {status.kind === "available" && <PopOutButton key={uid} uid={uid} tile={tile} />}
                     <AppPageOptionsMenu
-                        roomId={roomId}
-                        roomName={status.room?.getMyMembership() === KnownMembership.Join ? roomName : null}
-                        onRemove={onRemove}
+                        roomId={goTo?.roomId}
+                        roomName={goTo?.getMyMembership() === KnownMembership.Join ? goTo.name : null}
+                        onRemove={entry.bundled ? undefined : onRemove}
                     />
                 </div>
             </div>
+            {update && <UpdateNotice client={client} entry={entry} update={update} />}
             <div className="haven_WidgetAppView_body">
                 {status.kind === "available" ? (
                     <AppTile
+                        key={`${uid} ${app.url}`}
                         ref={tile}
-                        app={status.app}
+                        app={app}
                         fullWidth
                         showMenubar={false}
-                        room={status.room}
-                        userId={client.getSafeUserId()}
-                        creatorUserId={status.app.creatorUserId}
-                        widgetPageTitle={WidgetUtils.getWidgetDataTitle(status.app)}
-                        waitForIframeLoad={status.app.waitForIframeLoad}
+                        room={room ?? undefined}
+                        userWidget={!room}
+                        userId={userId}
+                        creatorUserId={userId}
+                        widgetPageTitle={WidgetUtils.getWidgetDataTitle(app)}
+                        waitForIframeLoad={app.waitForIframeLoad ?? true}
                         havenOnPopoutRefused={showPopoutRefusedDialog}
                     />
                 ) : (
-                    <Unavailable
-                        client={client}
-                        status={status}
-                        entry={entry}
-                        widgetName={widgetName}
-                        roomName={roomName}
-                        onRemove={onRemove}
-                    />
+                    <Unavailable client={client} status={status} entry={entry} widgetName={widgetName} />
                 )}
             </div>
         </div>

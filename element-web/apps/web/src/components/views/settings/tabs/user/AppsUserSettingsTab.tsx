@@ -1,18 +1,19 @@
 /*
  * Haven apps framework — user settings "Apps" tab.
  *
- * A switch for apps as a whole, then every app the user has (built-in apps, and the widgets and
- * games they added from rooms; see apps/framework/registry.ts's getAllApps), each with a switch to
- * hide or show it (apps/framework/appPreferences.ts). Built-in apps with something to configure
+ * A switch for apps as a whole, then every app the user has (built-in apps, and widgets and games,
+ * bundled by the host or added by the user; see apps/framework/registry.ts's getAllApps), each with a
+ * switch to hide or show it (apps/framework/appPreferences.ts). Apps with something to configure
  * (HavenApp.SettingsComponent) have a "Settings" button, which swaps this tab's own content to that
  * app's settings page, the same "list -> click through -> back" shape EmojiStickersUserSettingsTab.tsx
- * uses for an individual pack (see PackEditor.tsx). Added apps have a "Remove" button, the same as
- * "Remove from Apps" in their right-click menu (apps/framework/removeFromApps.ts).
+ * uses for an individual pack (see PackEditor.tsx). An added app is removed from its settings page.
+ *
+ * Below are what games keep in the user's account, and the device cache of their files.
  *
  * Turning apps off greys out every row's controls, leaving only the switch to turn them back on.
  */
 
-import React, { type JSX, useCallback, useEffect, useState } from "react";
+import React, { type JSX, Suspense, useCallback, useEffect, useState } from "react";
 import classNames from "classnames";
 import { Form, SettingsToggleInput } from "@vector-im/compound-web";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
@@ -32,15 +33,14 @@ import {
     setAppsDisabled,
     useAppPreferences,
 } from "../../../../../../../../../src/apps/framework/appPreferences";
-import { confirmRemoveFromApps } from "../../../../../../../../../src/apps/framework/removeFromApps";
 import {
-    findWidgetAppEntryByAppId,
+    findWidgetApp,
     useWidgetAppEntries,
 } from "../../../../../../../../../src/apps/framework/widgetApps/widgetApps";
 import {
-    findGameAppEntryByAppId,
-    GAME_APPS_EVENT_TYPE,
-    gameAppId,
+    findGameApp,
+    findGameApps,
+    gameAppsSynced,
     useGameAppEntries,
 } from "../../../../../../../../../src/apps/framework/gameApps/gameApps";
 import {
@@ -49,22 +49,31 @@ import {
     MAX_TOTAL_BYTES,
     pruneGameFileCache,
 } from "../../../../../../../../../src/apps/framework/gameApps/gameFileCache";
+import { getBundledGames } from "../../../../../../../../../src/apps/framework/bundledApps";
+import { withGamePaused } from "../../../../../../../../../src/apps/framework/gameApps/gameRuns";
+import { clearStoredGames, type StoredGame } from "../../../../../../../../../src/apps/framework/gameApps/gameStorage";
+import { useStoredGames } from "../../../../../../../../../src/apps/framework/gameApps/useStoredGames";
+import { askChoice } from "../../../../../../../../../src/apps/framework/components/ChoiceDialog";
+import { GameControllerIcon } from "../../../../../../../../../src/apps/framework/gameApps/GameControllerIcon";
+import { webxdcSaveSlot } from "../../../../../utils/webxdc";
 import { fileSize } from "../../../../../utils/FileUtils";
 
 /** What kind of app a row is, and where an added one came from. */
-function appOrigin(client: MatrixClient, app: HavenApp): { kind: "builtin" | "added"; label: string } {
-    const widget = findWidgetAppEntryByAppId(client, app.id);
+function appOrigin(client: MatrixClient, app: HavenApp): string {
+    const widget = findWidgetApp(client, app.id);
     if (widget) {
-        const room = client.getRoom(widget.room_id)?.name ?? widget.room_name;
-        return { kind: "added", label: room ? `Widget from ${room}` : "Widget" };
+        const { linked } = widget;
+        const room = linked && (client.getRoom(linked.roomId)?.name ?? linked.roomName);
+        return room ? `Widget from ${room}` : "Widget";
     }
-    const game = findGameAppEntryByAppId(client, app.id);
+    const game = findGameApp(client, app.id);
     if (game) {
         const kind = game.flash ? "Flash game" : "Game";
-        const room = client.getRoom(game.room_id)?.name ?? game.room_name;
-        return { kind: "added", label: room ? `${kind} from ${room}` : kind };
+        const { origin } = game;
+        const room = origin && (client.getRoom(origin.roomId)?.name ?? origin.roomName);
+        return room ? `${kind} from ${room}` : kind;
     }
-    return { kind: "builtin", label: "Built in" };
+    return "Built in";
 }
 
 function logFailure(what: string): (e: unknown) => void {
@@ -96,7 +105,9 @@ export default function AppsUserSettingsTab(): JSX.Element {
                             {`← ${_t("action|back")}`}
                         </AccessibleButton>
                     </div>
-                    <AppSettings />
+                    <Suspense fallback={null}>
+                        <AppSettings />
+                    </Suspense>
                 </SettingsSection>
             </SettingsTab>
         );
@@ -146,9 +157,79 @@ export default function AppsUserSettingsTab(): JSX.Element {
                         ))}
                     </div>
                 </SettingsSubsection>
+                {gameAppsEnabled() && <StoredGamesSubsection client={client} />}
                 {gameAppsEnabled() && <GameCacheSubsection client={client} />}
             </SettingsSection>
         </SettingsTab>
+    );
+}
+
+/** What games keep in the user's account (gameStorage.ts), and clearing it. */
+function StoredGamesSubsection({ client }: { client: MatrixClient }): JSX.Element | null {
+    const games = useStoredGames(client);
+    if (!games.length) return null;
+    const total = games.reduce((sum, game) => sum + game.saveBytes + game.movesBytes, 0);
+    return (
+        <SettingsSubsection
+            heading="Game data"
+            description={`Saves and moves that games keep in your account, the ones for rooms included: ${fileSize(total)}.`}
+        >
+            <div className="mx_AppsUserSettingsTab_appList">
+                {games.map((game) => (
+                    <StoredGameRow key={webxdcSaveSlot(game.saveKey, game.location)} client={client} game={game} />
+                ))}
+            </div>
+        </SettingsSubsection>
+    );
+}
+
+function StoredGameRow({ client, game }: { client: MatrixClient; game: StoredGame }): JSX.Element {
+    const [busy, setBusy] = useState(false);
+    const name = game.name ?? "Unknown game";
+    const kept: string[] = [];
+    if (game.saveBytes) kept.push(game.saveInFile ? "Save in a file" : `Save: ${fileSize(game.saveBytes)}`);
+    if (game.location.kind === "room") {
+        kept.unshift(`In ${client.getRoom(game.location.roomId)?.name ?? "a room you left"}`);
+    }
+    if (game.movesBytes) kept.push(`${game.moveCount} moves: ${fileSize(game.movesBytes)}`);
+
+    const onClear = async (): Promise<void> => {
+        const choice = await askChoice(`Clear the data of ${name}?`, <p>This can&apos;t be undone.</p>, [
+            { id: "all", label: "Delete everything it keeps", kind: "danger" },
+            ...(game.saveBytes && game.movesBytes
+                ? ([{ id: "moves", label: "Delete its moves only", kind: "danger_outline" }] as const)
+                : []),
+        ]);
+        if (!choice) return;
+        setBusy(true);
+        const clear = (): Promise<void> => clearStoredGames(client, [game], { save: choice === "all", moves: true });
+        // Any of the user's apps playing it would write it back.
+        const run = findGameApps(client, game.saveKey).reduce(
+            (next, app) => () => withGamePaused(app.id, game.saveKey, next),
+            clear,
+        );
+        await run()
+            .catch(logFailure("clear a game's data"))
+            .finally(() => setBusy(false));
+    };
+
+    return (
+        <div className="mx_AppsUserSettingsTab_appRow">
+            <div className="mx_AppsUserSettingsTab_appRowLabel">
+                {game.icon ? (
+                    <img className="mx_AppsUserSettingsTab_avatar" src={game.icon} alt="" />
+                ) : (
+                    <GameControllerIcon className="mx_AppsUserSettingsTab_avatar" />
+                )}
+                <div className="mx_AppsUserSettingsTab_appText">
+                    <span className="mx_AppsUserSettingsTab_appName">{name}</span>
+                    <span className="mx_AppsUserSettingsTab_appOrigin">{kept.join(", ")}</span>
+                </div>
+            </div>
+            <AccessibleButton kind="danger_outline" onClick={() => void onClear()} disabled={busy}>
+                Clear
+            </AccessibleButton>
+        </div>
     );
 }
 
@@ -167,10 +248,10 @@ function GameCacheSubsection({ client }: { client: MatrixClient }): JSX.Element 
 
     // Drops files of games removed on other devices first. Only once the list of games has been
     // synced at all, so an unsynced (empty) list doesn't empty the cache.
-    const synced = !!client.getAccountData(GAME_APPS_EVENT_TYPE as never);
+    const synced = gameAppsSynced(client);
     useEffect(() => {
         const prune = synced
-            ? pruneGameFileCache(games.map((g) => gameAppId(g.room_id, g.event_id)))
+            ? pruneGameFileCache([...games, ...getBundledGames()].map((g) => g.id))
             : Promise.resolve();
         prune.catch(logFailure("tidy the game file cache")).finally(refresh);
     }, [synced, games, refresh]);
@@ -238,21 +319,12 @@ function AppRow({ client, app, shown, disabled, onOpenSettings }: AppRowProps): 
                 )}
                 <div className="mx_AppsUserSettingsTab_appText">
                     <span className="mx_AppsUserSettingsTab_appName">{app.name}</span>
-                    <span className="mx_AppsUserSettingsTab_appOrigin">{origin.label}</span>
+                    <span className="mx_AppsUserSettingsTab_appOrigin">{origin}</span>
                 </div>
             </div>
             {app.SettingsComponent && (
                 <AccessibleButton kind="primary_outline" onClick={onOpenSettings} disabled={disabled}>
                     {_t("common|settings")}
-                </AccessibleButton>
-            )}
-            {origin.kind === "added" && (
-                <AccessibleButton
-                    kind="danger_outline"
-                    onClick={() => void confirmRemoveFromApps(client, app.id, app.name)}
-                    disabled={disabled}
-                >
-                    Remove
                 </AccessibleButton>
             )}
             <ToggleSwitch checked={shown} onChange={onToggle} disabled={disabled || busy} title={`Show ${app.name}`} />

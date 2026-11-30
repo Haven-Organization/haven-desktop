@@ -43,6 +43,7 @@ describe("WebxdcSession", () => {
             sendEvent: vi.fn().mockResolvedValue({ event_id: "$move" }),
             getSafeUserId: vi.fn().mockReturnValue("@alice:example.org"),
             getRoom: vi.fn().mockReturnValue(null),
+            getUser: vi.fn().mockReturnValue(null),
             getAccountData: vi.fn().mockReturnValue(undefined),
             setAccountData: vi.fn(),
         });
@@ -51,12 +52,14 @@ describe("WebxdcSession", () => {
         session = start(configured);
     });
 
-    function start(sandbox: WebxdcSandbox): WebxdcSession {
+    function start(
+        sandbox: WebxdcSandbox,
+        moves: WebxdcSessionOptions["moves"] = { kind: "room", roomId: "!room:example.org", eventId: "$game" },
+    ): WebxdcSession {
         session?.stop();
         return new WebxdcSession({
             client,
-            roomId: "!room:example.org",
-            eventId: "$game",
+            moves,
             archive,
             sandbox,
             post: post as WebxdcSessionOptions["post"],
@@ -109,6 +112,57 @@ describe("WebxdcSession", () => {
                 expect.objectContaining({ data: { level: "4" } }),
             ),
         );
+    });
+
+    it("has no other players to offer without a room", () => {
+        session = start(configured, { kind: "account" });
+        session.handleMessage({ type: "xdc.rtJoin", token: session.token });
+        expect(post).toHaveBeenCalledWith(
+            expect.objectContaining({ type: "xdc.realtimeUnavailable" }),
+            "https://games.example.org",
+        );
+    });
+
+    it("gives a game its own moves back when they're kept nowhere", async () => {
+        session = start(configured, { kind: "none" });
+        session.handleMessage({ type: "xdc.listen", token: session.token, serial: 0 });
+        await vi.waitFor(() =>
+            expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "xdc.listening" }), expect.anything()),
+        );
+        session.handleMessage({ type: "xdc.sendUpdate", token: session.token, update: { payload: 7 }, descr: "" });
+        await vi.waitFor(() =>
+            expect(post).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    type: "xdc.updates",
+                    updates: [expect.objectContaining({ payload: 7, serial: 1 })],
+                }),
+                expect.anything(),
+            ),
+        );
+        expect(client.sendEvent).not.toHaveBeenCalled();
+        expect(client.setAccountData).not.toHaveBeenCalled();
+    });
+
+    it("says once when the game makes a move that's kept nowhere, with the moves so far", async () => {
+        const onUnkeptMove = vi.fn();
+        session.stop();
+        session = new WebxdcSession({
+            client,
+            moves: { kind: "none" },
+            archive,
+            sandbox: configured,
+            post: post as WebxdcSessionOptions["post"],
+            onProblem: vi.fn(),
+            onSendFailed: vi.fn(),
+            onUnkeptMove,
+        });
+        for (const payload of [1, 2]) {
+            session.handleMessage({ type: "xdc.sendUpdate", token: session.token, update: { payload }, descr: "" });
+        }
+        await vi.waitFor(() => expect(onUnkeptMove).toHaveBeenCalled());
+        await Promise.resolve();
+        expect(onUnkeptMove).toHaveBeenCalledTimes(1);
+        expect(onUnkeptMove.mock.calls[0][0]()).toEqual([{ payload_json: "1" }, { payload_json: "2" }]);
     });
 
     it("ignores messages for another run of the game", () => {
@@ -258,8 +312,7 @@ describe("WebxdcSession", () => {
 
             const next = new WebxdcSession({
                 client,
-                roomId: "!room:example.org",
-                eventId: "$game",
+                moves: { kind: "room", roomId: "!room:example.org", eventId: "$game" },
                 archive,
                 sandbox: configured,
                 post: post as WebxdcSessionOptions["post"],

@@ -1,8 +1,11 @@
 /*
- * Haven: a webxdc game's moves ("updates"), kept in the room as events that reference the game's
- * file event. See webxdc.ts.
+ * Haven: a webxdc game's moves ("updates"). See webxdc.ts.
  *
- * Moves go out one event at a time. Moves a game makes while one is on its way go together in the
+ * Where they're kept is up to whoever starts the game (WebxdcMovesLocation): WebxdcUpdates keeps
+ * them in a room, as events that reference the game's file event; AccountWebxdcUpdates in the
+ * player's account data (WebxdcAccountUpdates.ts); LocalWebxdcUpdates nowhere, for this run only.
+ *
+ * In a room, moves go out one event at a time. Moves a game makes while one is on its way go together in the
  * next event ("updates", a list, where a lone move is "update"), so a game sending many moves
  * quickly doesn't run into the server's limit on how fast messages can be sent. When it does
  * anyway, the event is sent again once the server says it can be.
@@ -37,7 +40,7 @@ export interface WebxdcUpdate {
     max_serial: number;
 }
 
-type StoredUpdate = Omit<WebxdcUpdate, "max_serial">;
+export type StoredUpdate = Omit<WebxdcUpdate, "max_serial">;
 
 /** Fields of an update a game sends that are kept (the spec's, less those Haven doesn't act on). */
 const TEXT_FIELDS = ["info", "summary", "document", "href"] as const;
@@ -49,9 +52,12 @@ const MAX_RATE_LIMIT_RETRIES = 20;
 /** How long to wait before trying again, when the server doesn't say. */
 const DEFAULT_RETRY_MS = 5000;
 
+/** A move as it's kept: the payload as JSON text (or as itself), and its TEXT_FIELDS. */
+export type KeptUpdate = Record<string, unknown>;
+
 /** A move waiting to go out. */
 interface Outgoing {
-    update: Record<string, unknown>;
+    update: KeptUpdate;
     size: number;
     description: string;
     sent: () => void;
@@ -60,10 +66,114 @@ interface Outgoing {
 
 export class WebxdcUpdateTooLargeError extends Error {}
 
-export class WebxdcUpdates {
+/** A move as it's kept, from what a game sent. Undefined for what isn't a move at all. */
+export function keepUpdate(update: unknown): KeptUpdate | undefined {
+    if (!update || typeof update !== "object" || !("payload" in update)) return undefined;
+    const source = update as Record<string, unknown>;
+    const kept: KeptUpdate = { payload_json: JSON.stringify(source.payload ?? null) };
+    for (const field of TEXT_FIELDS) {
+        if (typeof source[field] === "string") kept[field] = source[field];
+    }
+    return kept;
+}
+
+/** The size of a kept move, in bytes. */
+export function keptUpdateSize(kept: KeptUpdate): number {
+    return new TextEncoder().encode(JSON.stringify(kept)).length;
+}
+
+/** A game's moves, wherever they're kept. */
+export abstract class WebxdcMoves {
     private readonly updates: StoredUpdate[] = [];
-    private readonly seen = new Set<string>();
     private readonly listeners = new Set<(updates: WebxdcUpdate[]) => void>();
+
+    /** Read the moves so far, and follow new ones until stop(). */
+    public abstract start(): Promise<void>;
+
+    /** Keep a move the game made. Resolves once it's kept. */
+    public abstract send(update: unknown, description: string): Promise<void>;
+
+    public stop(): void {
+        this.listeners.clear();
+    }
+
+    public get maxSerial(): number {
+        return this.updates.length;
+    }
+
+    /** Updates after `serial`, as a game receives them. */
+    public since(serial: number): WebxdcUpdate[] {
+        const maxSerial = this.maxSerial;
+        return this.updates.slice(Math.max(0, serial)).map((update) => ({ ...update, max_serial: maxSerial }));
+    }
+
+    /** Be told of new updates, after start() has read the history. */
+    public onUpdates(listener: (updates: WebxdcUpdate[]) => void): () => void {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+    }
+
+    /** Add kept moves to the log. Returns those added, to deliver(). */
+    protected append(kept: unknown[]): StoredUpdate[] {
+        const added: StoredUpdate[] = [];
+        for (const update of kept) {
+            if (!update || typeof update !== "object") continue;
+            const fields = update as Record<string, unknown>;
+            let payload: unknown;
+            if (typeof fields.payload_json === "string") {
+                try {
+                    payload = JSON.parse(fields.payload_json);
+                } catch {
+                    continue;
+                }
+            } else if ("payload" in fields) {
+                payload = fields.payload;
+            } else {
+                continue;
+            }
+            const stored: StoredUpdate = {
+                payload,
+                serial: this.updates.length + 1,
+            };
+            for (const field of TEXT_FIELDS) {
+                if (typeof fields[field] === "string") stored[field] = fields[field];
+            }
+            this.updates.push(stored);
+            added.push(stored);
+        }
+        return added;
+    }
+
+    protected deliver(updates: StoredUpdate[]): void {
+        if (!updates.length) return;
+        const maxSerial = this.maxSerial;
+        const delivered = updates.map((update) => ({
+            ...update,
+            max_serial: maxSerial,
+        }));
+        for (const listener of this.listeners) listener(delivered);
+    }
+}
+
+/** Moves kept nowhere: the game has them until it's closed. */
+export class LocalWebxdcUpdates extends WebxdcMoves {
+    /** The moves so far, should the player decide to keep them after all. */
+    public readonly kept: KeptUpdate[] = [];
+
+    public async start(): Promise<void> {}
+
+    public async send(update: unknown): Promise<void> {
+        const kept = keepUpdate(update);
+        if (!kept) return;
+        if (keptUpdateSize(kept) > WEBXDC_MAX_UPDATE_SIZE) throw new WebxdcUpdateTooLargeError();
+        this.kept.push(kept);
+        this.deliver(this.append([kept]));
+    }
+}
+
+/** Moves kept in a room. */
+export class WebxdcUpdates extends WebxdcMoves {
+    private readonly seen = new Set<string>();
     private loaded = false;
     private stopped = false;
     private buffered: MatrixEvent[] = [];
@@ -74,7 +184,9 @@ export class WebxdcUpdates {
         private readonly client: MatrixClient,
         private readonly roomId: string,
         private readonly gameEventId: string,
-    ) {}
+    ) {
+        super();
+    }
 
     /** Read the moves so far, and follow new ones until stop(). */
     public async start(): Promise<void> {
@@ -112,23 +224,7 @@ export class WebxdcUpdates {
         this.stopped = true;
         this.client.off(RoomEvent.Timeline, this.onTimeline);
         this.client.off(RoomEvent.LocalEchoUpdated, this.onLocalEchoUpdated);
-        this.listeners.clear();
-    }
-
-    public get maxSerial(): number {
-        return this.updates.length;
-    }
-
-    /** Updates after `serial`, as a game receives them. */
-    public since(serial: number): WebxdcUpdate[] {
-        const maxSerial = this.maxSerial;
-        return this.updates.slice(Math.max(0, serial)).map((update) => ({ ...update, max_serial: maxSerial }));
-    }
-
-    /** Be told of new updates, after start() has read the history. */
-    public onUpdates(listener: (updates: WebxdcUpdate[]) => void): () => void {
-        this.listeners.add(listener);
-        return () => this.listeners.delete(listener);
+        super.stop();
     }
 
     /**
@@ -136,13 +232,14 @@ export class WebxdcUpdates {
      * it's sent; moves are sent in the order they're made, even after this stops.
      */
     public send(update: unknown, description: string): Promise<void> {
-        if (!update || typeof update !== "object" || !("payload" in update)) return Promise.resolve();
-        const source = update as Record<string, unknown>;
-        const kept: Record<string, unknown> = { payload_json: JSON.stringify(source.payload ?? null) };
-        for (const field of TEXT_FIELDS) {
-            if (typeof source[field] === "string") kept[field] = source[field];
-        }
-        const size = new TextEncoder().encode(JSON.stringify(kept)).length;
+        const kept = keepUpdate(update);
+        if (!kept) return Promise.resolve();
+        return this.sendKept(kept, description);
+    }
+
+    /** Send a move already as it's kept, such as one copied from elsewhere. */
+    public sendKept(kept: KeptUpdate, description = ""): Promise<void> {
+        const size = keptUpdateSize(kept);
         if (size > WEBXDC_MAX_UPDATE_SIZE) return Promise.reject(new WebxdcUpdateTooLargeError());
         return new Promise((sent, failed) => {
             this.outgoing.push({ update: kept, size, description, sent, failed });
@@ -239,42 +336,6 @@ export class WebxdcUpdates {
         const content = event.getContent();
         const updates: unknown[] = Array.isArray(content.updates) ? content.updates : [content.update];
         this.seen.add(id);
-        const kept: StoredUpdate[] = [];
-        for (const update of updates) {
-            if (!update || typeof update !== "object") continue;
-            const fields = update as Record<string, unknown>;
-            let payload: unknown;
-            if (typeof fields.payload_json === "string") {
-                try {
-                    payload = JSON.parse(fields.payload_json);
-                } catch {
-                    continue;
-                }
-            } else if ("payload" in fields) {
-                payload = fields.payload;
-            } else {
-                continue;
-            }
-            const stored: StoredUpdate = {
-                payload,
-                serial: this.updates.length + 1,
-            };
-            for (const field of TEXT_FIELDS) {
-                if (typeof fields[field] === "string") stored[field] = fields[field];
-            }
-            this.updates.push(stored);
-            kept.push(stored);
-        }
-        return kept;
-    }
-
-    private deliver(updates: StoredUpdate[]): void {
-        if (!updates.length) return;
-        const maxSerial = this.maxSerial;
-        const delivered = updates.map((update) => ({
-            ...update,
-            max_serial: maxSerial,
-        }));
-        for (const listener of this.listeners) listener(delivered);
+        return this.append(updates);
     }
 }

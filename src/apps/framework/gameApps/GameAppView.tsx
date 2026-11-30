@@ -1,15 +1,16 @@
 /*
  * Haven apps framework - a game opened as an app
  *
- * The page a game app opens: the game shared in a room's message, filling the page and playing as
- * it opens. See gameApps.ts for why it's a link to that message.
+ * The page a game app opens: the game, filling the page and playing as it opens, with where its
+ * moves are kept in the header. See gameApps.ts for what a game app is.
  *
- * When the game can't be played any more, the page says why instead: the message was deleted (or
- * can't be found), or the user left the room. Each offers "Remove from Apps".
+ * When a game's file can't be had (its encrypted file's message was deleted, or the user left the
+ * room), the page says why instead.
  */
 
-import React, { type JSX, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ClientEvent, type MatrixClient, type MatrixEvent, RoomEvent, SyncState } from "matrix-js-sdk/src/matrix";
+import React, { type JSX, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type MatrixClient, RoomEvent } from "matrix-js-sdk/src/matrix";
+import { logger } from "matrix-js-sdk/src/logger";
 import { PopOutIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import AccessibleButton from "../../../../element-web/apps/web/src/components/views/elements/AccessibleButton";
@@ -18,120 +19,109 @@ import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/d
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { WebxdcPopoutStore } from "../../../../element-web/apps/web/src/utils/WebxdcPopoutStore";
 import {
+    usesWebxdcMoves,
+    type WebxdcArchive,
+    type WebxdcSaveLocation,
+} from "../../../../element-web/apps/web/src/utils/webxdc";
+import { type WebxdcMovesLocation } from "../../../../element-web/apps/web/src/utils/webxdcMovesLocation";
+import {
     WebxdcGame,
+    type WebxdcGameApp,
     type WebxdcGameControl,
 } from "../../../../element-web/apps/web/src/components/views/messages/WebxdcGame";
 import { AppPageOptionsMenu } from "../components/AppPageOptionsMenu";
-import { gameAppId, noteGameAppOpen, useGameAppEntries, type GameAppEntry } from "./gameApps";
+import { getAppSettings, setAppSettings, useAppSettings } from "../appSettings";
 import { confirmRemoveFromApps } from "../removeFromApps";
-import { fetchGameEvent, isGameEvent, isInRoom } from "./gameEvent";
+import {
+    findGameApp,
+    gameMoves,
+    gameSaves,
+    noteGameAppOpen,
+    updateGameApp,
+    useGameAppEntries,
+    type GameAppEntry,
+} from "./gameApps";
+import { GameMovesMenu } from "./GameMovesMenu";
+import { GameSavesMenu } from "./GameSavesMenu";
+import { isGamePaused, noteGameOnPage, subscribeToGameRuns } from "./gameRuns";
+import {
+    fetchGameEvent,
+    GameUnavailableError,
+    type GameProblem,
+    isInRoom,
+    loadGameFile,
+    standInEvent,
+} from "./gameSource";
 import { GameControllerIcon } from "./GameControllerIcon";
+import { gameDataInUse, offerToKeepMoves, resetGame, switchGameSaves } from "./manageGame";
 import { popOutGameApp } from "./popOutGameApp";
 
-type GameStatus =
-    | { kind: "loading" }
-    | { kind: "ready"; event: MatrixEvent }
-    /** The message was deleted, or is no longer a game. */
-    | { kind: "deleted" }
-    /** The server didn't give us the message. */
-    | { kind: "missing" }
-    | { kind: "left" };
+/** How long to wait before downloading again after a failure, such as no connection yet at startup. */
+const RETRY_DELAYS_MS = [2000, 4000, 8000];
 
-/** How long to wait before fetching the message again after a failure, doubling each time up to the last. */
-const RETRY_DELAYS_MS = [2000, 4000, 8000, 16000, 30000];
-
-/** The game's message, kept up to date as it's deleted and the user leaves or rejoins the room. */
-function useGameStatus(client: MatrixClient, roomId: string, eventId: string): GameStatus {
-    const [status, setStatus] = useState<GameStatus>({ kind: "loading" });
-    const [attempt, setAttempt] = useState(0);
-    const failures = useRef(0);
-
-    useEffect(() => {
-        let canceled = false;
-        let retry: number | undefined;
-        if (!isInRoom(client, roomId)) {
-            setStatus({ kind: "left" });
-        } else {
-            fetchGameEvent(client, roomId, eventId).then(
-                (event) => {
-                    if (canceled) return;
-                    failures.current = 0;
-                    if (!event) setStatus({ kind: "missing" });
-                    else setStatus(isGameEvent(event) ? { kind: "ready", event } : { kind: "deleted" });
-                },
-                () => {
-                    // Not an answer about the message (often no connection yet, as when Haven has just
-                    // started): keep loading and ask again, rather than saying the game is gone.
-                    if (canceled) return;
-                    const delay = RETRY_DELAYS_MS[Math.min(failures.current, RETRY_DELAYS_MS.length - 1)];
-                    failures.current++;
-                    retry = window.setTimeout(() => setAttempt((n) => n + 1), delay);
-                },
-            );
+/** A game's file, tried again a few times when the download fails. */
+async function loadWithRetries(client: MatrixClient, entry: GameAppEntry, isGone: () => boolean): Promise<Blob> {
+    for (const delay of RETRY_DELAYS_MS) {
+        try {
+            return await loadGameFile(client, entry);
+        } catch (e) {
+            if (!(e instanceof GameUnavailableError) || e.problem !== "download" || isGone()) throw e;
         }
-        return () => {
-            canceled = true;
-            window.clearTimeout(retry);
-        };
-    }, [client, roomId, eventId, attempt]);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+    return loadGameFile(client, entry);
+}
 
-    // Ask again as soon as the connection to the server is back, rather than waiting out the delay.
-    useEffect(() => {
-        const onSync = (state: SyncState, previous: SyncState | null): void => {
-            const reconnected =
-                (state === SyncState.Syncing || state === SyncState.Prepared) &&
-                (previous === SyncState.Error || previous === SyncState.Reconnecting || previous === null);
-            if (reconnected && failures.current > 0) setAttempt((n) => n + 1);
-        };
-        client.on(ClientEvent.Sync, onSync);
-        return () => {
-            client.removeListener(ClientEvent.Sync, onSync);
-        };
-    }, [client]);
-
-    useEffect(() => {
-        const recheck = (): void => setAttempt((n) => n + 1);
-        const onRedaction = (redaction: MatrixEvent): void => {
-            if (redaction.getRoomId() === roomId && redaction.getAssociatedId() === eventId) recheck();
-        };
-        const onMembership = (room: { roomId: string }): void => {
-            if (room.roomId === roomId) recheck();
-        };
-        client.on(RoomEvent.Redaction, onRedaction);
-        client.on(RoomEvent.MyMembership, onMembership);
-        return () => {
-            client.removeListener(RoomEvent.Redaction, onRedaction);
-            client.removeListener(RoomEvent.MyMembership, onMembership);
-        };
-    }, [client, roomId, eventId]);
-
-    return status;
+/** Keeps what's learned about a game by opening it: what it's known by, and where else its file is. */
+async function learnFromArchive(client: MatrixClient, entry: GameAppEntry, archive: WebxdcArchive): Promise<void> {
+    const usesMoves = !entry.flash && usesWebxdcMoves(archive);
+    if (entry.bundled) {
+        const known = getAppSettings(client, entry.id);
+        if (known.saveKey !== archive.saveKey || known.usesMoves !== usesMoves) {
+            await setAppSettings(client, entry.id, { saveKey: archive.saveKey, usesMoves });
+        }
+        return;
+    }
+    if (entry.saveKey === archive.saveKey && entry.usesMoves === usesMoves) return;
+    const change: Parameters<typeof updateGameApp>[2] = { saveKey: archive.saveKey, usesMoves };
+    // A game from an old link to its message: from now on, only an encrypted one needs the message.
+    if (entry.source.kind === "event") {
+        const { roomId, eventId } = entry.source;
+        const content = (await fetchGameEvent(client, roomId, eventId).catch(() => null))?.getContent();
+        if (content) {
+            change.fileName = content.filename ?? content.body;
+            change.mimetype = content.info?.mimetype;
+            change.size = content.info?.size;
+            if (!content.file && typeof content.url === "string") change.source = { kind: "mxc", url: content.url };
+        }
+    }
+    await updateGameApp(client, entry.id, change);
 }
 
 function Unavailable({
-    status,
+    problem,
     entry,
     onRemove,
 }: {
-    status: GameStatus;
+    problem: GameProblem;
     entry: GameAppEntry;
     onRemove: () => void;
 }): JSX.Element {
-    const roomName = entry.room_name ?? "its room";
+    const roomName = entry.origin?.roomName ?? "its room";
     let title: string;
     let text: string;
-    switch (status.kind) {
+    switch (problem) {
         case "left":
-            title = "You're not in this room";
-            text = `${entry.name} was shared in ${roomName}, and you're no longer a member there.`;
+            title = "You're not in this game's room";
+            text = `The file of ${entry.name} is with the message it was shared in, in ${roomName}, and you're no longer a member there.`;
             break;
         case "deleted":
             title = "This game was deleted";
-            text = `The message ${entry.name} was shared in has been deleted.`;
+            text = `The message with the file of ${entry.name} has been deleted.`;
             break;
         default:
             title = "Couldn't find this game";
-            text = `The message ${entry.name} was shared in couldn't be found.`;
+            text = `The message with the file of ${entry.name} couldn't be found.`;
     }
     return (
         <div className="haven_WidgetAppView_unavailable">
@@ -146,47 +136,119 @@ function Unavailable({
     );
 }
 
-interface Props {
-    roomId: string;
-    eventId: string;
+/** The moves' place, the same object for as long as it's the same place. */
+function useGameMoves(client: MatrixClient, entry: GameAppEntry | undefined): WebxdcMovesLocation {
+    const moves: WebxdcMovesLocation = entry ? gameMoves(client, entry) : { kind: "none" };
+    const key = JSON.stringify(moves);
+    return useMemo(() => JSON.parse(key) as WebxdcMovesLocation, [key]);
 }
 
-export function GameAppView({ roomId, eventId }: Props): JSX.Element | null {
+/** The save's place, the same object for as long as it's the same place. */
+function useGameSaves(client: MatrixClient, entry: GameAppEntry | undefined): WebxdcSaveLocation {
+    const key = JSON.stringify(entry ? gameSaves(client, entry) : { kind: "account" });
+    return useMemo(() => JSON.parse(key) as WebxdcSaveLocation, [key]);
+}
+
+interface Props {
+    appId: string;
+}
+
+export function GameAppView({ appId }: Props): JSX.Element | null {
     const client = useMatrixClientContext();
-    const entry = useGameAppEntries(client).find((e) => e.room_id === roomId && e.event_id === eventId);
-    const status = useGameStatus(client, roomId, eventId);
+    useGameAppEntries(client); // Re-render when the user's games change.
+    useAppSettings(client, appId);
+    const entry = findGameApp(client, appId);
+    const entryRef = useRef(entry);
+    entryRef.current = entry;
+    const moves = useGameMoves(client, entry);
+    const saves = useGameSaves(client, entry);
     const game = useRef<WebxdcGameControl>(null);
+    const [, setMemberships] = useState(0);
+    const [problem, setProblem] = useState<GameProblem>();
 
     const popouts = WebxdcPopoutStore.instance;
     const poppedOut = useSyncExternalStore(
         useCallback((listener: () => void) => popouts.subscribe(listener), [popouts]),
-        () => popouts.isPoppedOut(eventId),
+        () => popouts.isPoppedOut(appId),
     );
+    const paused = useSyncExternalStore(subscribeToGameRuns, () => isGamePaused(appId));
 
     useEffect(() => {
-        noteGameAppOpen(gameAppId(roomId, eventId));
-        return () => noteGameAppOpen(null);
-    }, [roomId, eventId]);
+        noteGameAppOpen(appId);
+        const left = noteGameOnPage(appId, async () => game.current?.flush());
+        return () => {
+            noteGameAppOpen(null);
+            left();
+        };
+    }, [appId]);
+
+    // Back in the room its file is in: try again.
+    useEffect(() => {
+        const onMembership = (): void => {
+            setProblem(undefined);
+            setMemberships((n) => n + 1);
+        };
+        client.on(RoomEvent.MyMembership, onMembership);
+        return () => {
+            client.removeListener(RoomEvent.MyMembership, onMembership);
+        };
+    }, [client]);
 
     // Removed from Apps on another device: nothing left to show.
+    const gone = !entry;
     useEffect(() => {
-        if (!entry) defaultDispatcher.dispatch({ action: Action.ViewHomePage });
-    }, [entry]);
+        if (gone) defaultDispatcher.dispatch({ action: Action.ViewHomePage });
+    }, [gone]);
+
+    const name = entry?.name ?? "";
+    const app = useMemo<WebxdcGameApp>(() => {
+        return {
+            id: appId,
+            name,
+            moves,
+            saves,
+            load: async () => {
+                try {
+                    return await loadWithRetries(client, entryRef.current!, () => !entryRef.current);
+                } catch (e) {
+                    if (e instanceof GameUnavailableError && e.problem !== "download") setProblem(e.problem);
+                    throw e;
+                }
+            },
+            onUnkeptMove: (made) => {
+                if (entryRef.current) void offerToKeepMoves(client, entryRef.current, made);
+            },
+            onArchive: (archive) => {
+                if (!entryRef.current) return;
+                learnFromArchive(client, entryRef.current, archive).catch((e) =>
+                    logger.warn("Couldn't update a game app", e),
+                );
+            },
+        };
+    }, [client, appId, name, moves, saves]);
+    // One stand-in for as long as the page is open: a new one would load the game again.
+    const event = useMemo(
+        () => (entryRef.current ? standInEvent(client, entryRef.current) : undefined),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [client, appId, gone],
+    );
 
     const onRemove = useCallback(() => {
-        void confirmRemoveFromApps(client, gameAppId(roomId, eventId), entry?.name ?? "this game");
-    }, [client, roomId, eventId, entry?.name]);
+        void confirmRemoveFromApps(client, appId, name || "this game");
+    }, [client, appId, name]);
 
-    if (!entry) return null;
+    if (!entry || !event) return null;
 
-    const room = client.getRoom(roomId);
-    const inRoom = isInRoom(client, roomId);
     const onPopOut = (): void => {
-        if (poppedOut) popouts.focus(eventId);
-        else if (status.kind === "ready" && game.current) game.current.popOut();
+        if (poppedOut) popouts.focus(appId);
+        else if (!problem && !saveRoomLeft && game.current) game.current.popOut();
         else popOutGameApp(client, entry);
     };
     const popOutLabel = poppedOut ? "Show window" : "Pop out";
+    const room = moves.kind === "room" ? moves : entry.origin;
+    const roomName = room && isInRoom(client, room.roomId) ? (client.getRoom(room.roomId)?.name ?? null) : null;
+    // Its save can't be read or kept without the room it's in.
+    const saveRoomLeft = saves.kind === "room" && !isInRoom(client, saves.roomId);
 
     return (
         <div className="haven_WidgetAppView haven_GameAppView">
@@ -200,7 +262,9 @@ export function GameAppView({ roomId, eventId }: Props): JSX.Element | null {
                     {entry.name}
                 </h1>
                 <div className="haven_WidgetAppView_headerButtons">
-                    {(status.kind === "ready" || status.kind === "loading") && (
+                    <GameSavesMenu client={client} entry={entry} />
+                    {!entry.flash && <GameMovesMenu client={client} entry={entry} />}
+                    {!problem && !saveRoomLeft && (
                         <AccessibleButton
                             className="haven_WidgetAppView_headerButton"
                             title={popOutLabel}
@@ -211,18 +275,32 @@ export function GameAppView({ roomId, eventId }: Props): JSX.Element | null {
                         </AccessibleButton>
                     )}
                     <AppPageOptionsMenu
-                        roomId={roomId}
-                        roomName={inRoom ? (room?.name ?? entry.room_name ?? null) : null}
-                        eventId={eventId}
-                        onRemove={onRemove}
+                        roomId={room?.roomId}
+                        roomName={roomName}
+                        eventId={room?.eventId}
+                        onReset={gameDataInUse(client, entry).length ? () => void resetGame(client, entry) : undefined}
+                        onRemove={entry.bundled ? undefined : onRemove}
                     />
                 </div>
             </div>
             <div className="haven_WidgetAppView_body haven_GameAppView_body">
-                {status.kind === "ready" ? (
-                    <WebxdcGame mxEvent={status.event} appMode controlRef={game} appId={gameAppId(roomId, eventId)} />
-                ) : status.kind === "loading" ? null : (
-                    <Unavailable status={status} entry={entry} onRemove={onRemove} />
+                {saveRoomLeft ? (
+                    <div className="haven_WidgetAppView_unavailable">
+                        <h2>You&apos;re not in the room with this game&apos;s save</h2>
+                        <p>Your save of {entry.name} is in a room you&apos;re no longer a member of.</p>
+                        <div className="haven_WidgetAppView_unavailableButtons">
+                            <AccessibleButton
+                                kind="primary"
+                                onClick={() => void switchGameSaves(client, entry, { kind: "account" })}
+                            >
+                                Use the save in my account
+                            </AccessibleButton>
+                        </div>
+                    </div>
+                ) : problem ? (
+                    <Unavailable problem={problem} entry={entry} onRemove={onRemove} />
+                ) : paused ? null : (
+                    <WebxdcGame key={JSON.stringify([moves, saves])} mxEvent={event} app={app} controlRef={game} />
                 )}
             </div>
         </div>

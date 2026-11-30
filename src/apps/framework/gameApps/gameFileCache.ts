@@ -3,10 +3,11 @@
  * doesn't download it again (the browser's own cache only keeps media for as long as the server
  * says, a day on Synapse, and can't help with encrypted rooms at all).
  *
- * - Only games in the user's apps are cached, keyed by mxc:// URI (an mxc never changes content).
- * - What's kept is the file exactly as downloaded: in an encrypted room that's the encrypted file,
- *   decrypted again (and checked against the hash in its message) each time it's opened, so
- *   nothing decrypted is stored.
+ * - Only games in the user's apps are cached, keyed by mxc:// URI (an mxc never changes content), or
+ *   by message for an encrypted one.
+ * - A file anyone can fetch is kept as downloaded. An encrypted one is kept decrypted, on this
+ *   device only, so it still plays once its message (which has its key) is gone; the user is told
+ *   when they add it (AddGameToAppsButton.tsx).
  * - A file over MAX_FILE_BYTES isn't cached. Past MAX_TOTAL_BYTES, the games played longest ago
  *   are dropped first. A game's file goes when the last app using it is removed.
  * - The browser may still clear it when it's short of space; the game is then downloaded again.
@@ -215,5 +216,22 @@ export async function getCachedGameFile(
     const blob = await toBlob(bytes, content);
     // Only once it has opened, so a file that doesn't decrypt isn't kept.
     writeCached(mxc, bytes, appId).catch((e) => logger.warn("Couldn't cache a game file", e));
+    return blob;
+}
+
+/**
+ * A game's file that only `load` can get, kept as it gives it (such as decrypted), under `key`. From
+ * the cache when it's there.
+ */
+export async function cachedGameFile(key: string, appId: string, load: () => Promise<Blob>): Promise<Blob> {
+    try {
+        const cached = await readCached(key, appId);
+        if (cached) return new Blob([cached]);
+    } catch (e) {
+        logger.warn("Couldn't read the game file cache", e);
+        return load();
+    }
+    const blob = await load();
+    writeCached(key, await blob.arrayBuffer(), appId).catch((e) => logger.warn("Couldn't cache a game file", e));
     return blob;
 }
