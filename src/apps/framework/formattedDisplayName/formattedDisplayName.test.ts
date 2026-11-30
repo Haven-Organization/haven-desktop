@@ -6,7 +6,13 @@ vi.mock("../../../../element-web/apps/web/src/customisations/Media", () => ({ me
 vi.mock("../../../../element-web/apps/web/src/settings/SettingsStore", () => ({ default: { getValue: vi.fn() } }));
 vi.mock("../../../../element-web/apps/web/src/MatrixClientPeg", () => ({ MatrixClientPeg: { get: vi.fn() } }));
 
-import { formattedNameHtml, getRawFormattedDisplayName } from "./formattedDisplayName";
+import { type RoomMember } from "matrix-js-sdk/src/matrix";
+
+import {
+    formattedNameHtml,
+    getMemberFormattedDisplayNameHtml,
+    getRawFormattedDisplayName,
+} from "./formattedDisplayName";
 
 const toHttp = (mxc: string): string => mxc.replace("mxc://", "https://media.example/");
 const html = (formatted_body: string): unknown => ({ format: "org.matrix.custom.html", formatted_body });
@@ -152,5 +158,12 @@ describe("getRawFormattedDisplayName", () => {
             getRawFormattedDisplayName({ "org.matrix.msc4589.formatted_displayname": 1, "m.formatted_displayname": 2 }),
         ).toBe(1);
         expect(getRawFormattedDisplayName({ "m.formatted_displayname": 2 })).toBe(2);
+    });
+});
+
+describe("getMemberFormattedDisplayNameHtml", () => {
+    it("takes a made-up member with no events, as message previews use", () => {
+        const member = { name: "Alice", rawDisplayName: "Alice", userId: "@alice:example.org" } as RoomMember;
+        expect(getMemberFormattedDisplayNameHtml(member)).toBeUndefined();
     });
 });

@@ -13,15 +13,7 @@
  * - Post feed with like, reply, and thread-view navigation
  */
 
-import React, {
-    type JSX,
-    useCallback,
-    useEffect,
-    useLayoutEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
+import React, { type JSX, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MatrixEvent, type Room, KnownMembership, JoinRule, RelationType, EventType } from "matrix-js-sdk/src/matrix";
 import { M_POLL_START } from "matrix-js-sdk/src/@types/polls";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
@@ -59,11 +51,9 @@ import { ProfileImageEditButton } from "../components/ProfileImageEditButton";
 import { ExternalHandleBadge } from "../components/ExternalHandleBadge";
 import { SocialScrollToTopButton } from "../components/SocialScrollToTopButton";
 import { useLiveUserProfile } from "../utils/liveUserProfile";
+import { FormattedName, useProfileFormattedNameHtml } from "../../framework/formattedDisplayName/FormattedName";
 import { useRoomFormattedNameHtml } from "../../framework/formattedDisplayName/formattedRoomName";
-import {
-    SlashCommandAutocomplete,
-    type SlashCommandAutocompleteHandle,
-} from "../components/SlashCommandAutocomplete";
+import { SlashCommandAutocomplete, type SlashCommandAutocompleteHandle } from "../components/SlashCommandAutocomplete";
 import { ComposerAutocomplete, type ComposerAutocompleteHandle } from "../components/ComposerAutocomplete";
 import { EmojiRenderingTextarea } from "../components/EmojiRenderingTextarea";
 import { SocialPostView } from "./SocialPostView";
@@ -215,7 +205,6 @@ function buildPostData(events: MatrixEvent[], myUserId: string, room: Room): Pos
             return (timelineIndex.get(b.event.getId()!) ?? 0) - (timelineIndex.get(a.event.getId()!) ?? 0);
         });
 }
-
 
 // ---------------------------------------------------------------------------
 // Main component
@@ -408,14 +397,11 @@ export function SocialRoomView({
     const updateSelectionFrom = useCallback((el: HTMLTextAreaElement) => {
         setSelection({ start: el.selectionStart, end: el.selectionEnd });
     }, []);
-    const handleConfirmCompletion = useCallback(
-        (completion: ICompletion) => {
-            const { start, end } = completion.range;
-            pendingCursorPos.current = start + completion.completion.length;
-            setPostBody((body) => body.slice(0, start) + completion.completion + body.slice(end));
-        },
-        [],
-    );
+    const handleConfirmCompletion = useCallback((completion: ICompletion) => {
+        const { start, end } = completion.range;
+        pendingCursorPos.current = start + completion.completion.length;
+        setPostBody((body) => body.slice(0, start) + completion.completion + body.slice(end));
+    }, []);
 
     const [allEvents, setAllEvents] = useState<MatrixEvent[]>(() => gatherRoomEvents(room));
 
@@ -607,8 +593,12 @@ export function SocialRoomView({
     // haven apps-framework patch: MSC4503 external handle for a profile room's own user - see
     // ExternalHandleBadge.tsx. Never set for a group room (profileUserId is undefined there).
     const profileLiveUserProfile = useLiveUserProfile(client, profileUserId);
-    // Haven: MSC4591 - the room's formatted name in place of its plain one.
-    const roomNameHtml = useRoomFormattedNameHtml(room, room.name);
+    // Haven: MSC4591 - the room's formatted name in place of its plain one. A profile room without
+    // one that's named after its owner gets the owner's (MSC4589), as their posts have.
+    const roomFormattedNameHtml = useRoomFormattedNameHtml(room, room.name);
+    const ownerNameHtml = useProfileFormattedNameHtml(profileLiveUserProfile, room.name);
+    const roomNameHtml =
+        roomFormattedNameHtml ?? (room.getMyMembership() === KnownMembership.Invite ? undefined : ownerNameHtml);
     // Live-updating (not a one-off snapshot) — same hooks stock RoomHeader uses for its own
     // member face pile, so this behaves identically as people join/leave while it's on screen.
     const members = useRoomMembers(room, 2500);
@@ -650,8 +640,8 @@ export function SocialRoomView({
                         {onlyMember && (
                             <strong className="warning">
                                 {" "}
-                                You are the only person here. If you leave, no one will be able to join in the
-                                future, including you.
+                                You are the only person here. If you leave, no one will be able to join in the future,
+                                including you.
                             </strong>
                         )}
                     </span>
@@ -738,7 +728,15 @@ export function SocialRoomView({
             }
             const result = await processSlashCommand(client, room.roomId, body);
             if (!result.handled) {
-                await sendComment(client, room.roomId, result.body, eventId, undefined, result.formattedBody, result.isEmote);
+                await sendComment(
+                    client,
+                    room.roomId,
+                    result.body,
+                    eventId,
+                    undefined,
+                    result.formattedBody,
+                    result.isEmote,
+                );
             }
             // handled (ran as a command, or declined/errored) - nothing left to send as a reply.
         },
@@ -792,10 +790,9 @@ export function SocialRoomView({
     useEffect(() => {
         const target = canPost ? composerRef.current : headerRef.current;
         if (!target || !scrollContainerRef?.current) return;
-        const observer = new IntersectionObserver(
-            ([entry]) => setComposerVisible(entry.isIntersecting),
-            { root: scrollContainerRef.current },
-        );
+        const observer = new IntersectionObserver(([entry]) => setComposerVisible(entry.isIntersecting), {
+            root: scrollContainerRef.current,
+        });
         observer.observe(target);
         return () => observer.disconnect();
     }, [canPost, scrollContainerRef, threadEvent]);
@@ -814,7 +811,11 @@ export function SocialRoomView({
     // to preserve - this composer only ever posts into `room`).
     const openScrolledAwayPostModal = useCallback(
         (file: File) => {
-            Modal.createDialog(PostDialog, { client, initialRoomId: room.roomId, initialFile: file }, "social_PostDialog_wrapper");
+            Modal.createDialog(
+                PostDialog,
+                { client, initialRoomId: room.roomId, initialFile: file },
+                "social_PostDialog_wrapper",
+            );
         },
         [client, room],
     );
@@ -906,43 +907,43 @@ export function SocialRoomView({
 
             {/* Header: avatar, name, bio, follow/edit buttons */}
             <div className="social_RoomView_header" ref={headerRef}>
-                    {/* Pinned to the header's own top-right corner (position:absolute) rather than
+                {/* Pinned to the header's own top-right corner (position:absolute) rather than
                         flowing alongside the name/bio - previously stacked in the same right-hand
                         column as .social_RoomView_info, which a long unbroken bio string could push
                         off the page entirely along with it. Order left-to-right: Edit (if
                         canEdit) - Join/Follow/Unfollow/etc (if not own profile) - the follower/
                         member pile, all in one aligned row. */}
-                    <div className="social_RoomView_topActions">
-                        {canEdit && (
-                            <AccessibleButton
-                                // "secondary" is a plain text/underline link, not a real button
-                                // shape - see the Follow/Unfollow button below for the same fix.
-                                // primary_outline is a bordered (not filled) button, appropriately
-                                // less prominent than Follow/Unfollow's solid fill for a lower-
-                                // stakes management action.
-                                kind="primary_outline"
-                                element="button"
-                                onClick={openRoomSettings}
-                            >
-                                {isProfileRoom(room) ? "Edit Profile" : "Edit Group"}
-                            </AccessibleButton>
-                        )}
-                        {/* Hide Follow/Unfollow on own profile */}
-                        {!isOwnProfile && (
-                            <AccessibleButton
-                                // "secondary" is actually a plain text/underline link style, not
-                                // a solid button with different coloring - "danger" shares
-                                // "primary"'s exact solid shape (border + filled background),
-                                // just swapping the accent color for the critical/red one, which
-                                // is what "same style, different coloring" actually means here.
-                                // Leaving and cancelling a pending knock are both "danger" (both
-                                // undo the current relationship), everything else is "primary".
-                                kind={isPrivateDeadEnd ? "primary_outline" : isJoined || isKnocking ? "danger" : "primary"}
-                                element="button"
-                                disabled={busy || isPrivateDeadEnd}
-                                onClick={handleFollowToggle}
-                            >
-                                {/* Groups use membership language (Join/Leave/Request to
+                <div className="social_RoomView_topActions">
+                    {canEdit && (
+                        <AccessibleButton
+                            // "secondary" is a plain text/underline link, not a real button
+                            // shape - see the Follow/Unfollow button below for the same fix.
+                            // primary_outline is a bordered (not filled) button, appropriately
+                            // less prominent than Follow/Unfollow's solid fill for a lower-
+                            // stakes management action.
+                            kind="primary_outline"
+                            element="button"
+                            onClick={openRoomSettings}
+                        >
+                            {isProfileRoom(room) ? "Edit Profile" : "Edit Group"}
+                        </AccessibleButton>
+                    )}
+                    {/* Hide Follow/Unfollow on own profile */}
+                    {!isOwnProfile && (
+                        <AccessibleButton
+                            // "secondary" is actually a plain text/underline link style, not
+                            // a solid button with different coloring - "danger" shares
+                            // "primary"'s exact solid shape (border + filled background),
+                            // just swapping the accent color for the critical/red one, which
+                            // is what "same style, different coloring" actually means here.
+                            // Leaving and cancelling a pending knock are both "danger" (both
+                            // undo the current relationship), everything else is "primary".
+                            kind={isPrivateDeadEnd ? "primary_outline" : isJoined || isKnocking ? "danger" : "primary"}
+                            element="button"
+                            disabled={busy || isPrivateDeadEnd}
+                            onClick={handleFollowToggle}
+                        >
+                            {/* Groups use membership language (Join/Leave/Request to
                                     Join) instead of the person-following language
                                     (Follow/Unfollow/Send Follow Request) used for profile
                                     rooms - same actions, same buttons, just worded for what
@@ -962,116 +963,112 @@ export function SocialRoomView({
                                     "Sending…" for any in-flight action; justSentKnock covers the
                                     brief remaining gap between knockRoom() resolving and
                                     isKnocking (membership-reactive) catching up to take over. */}
-                                {isPrivateDeadEnd
-                                    ? "Private"
-                                    : busy
-                                      ? "Sending…"
-                                      : isInvited
-                                        ? groupLike
-                                            ? "Accept Invite"
-                                            : "Accept Follow Request"
-                                        : groupLike
-                                          ? isJoined
-                                              ? "Leave"
-                                              : isKnocking
-                                                ? "Cancel Join Request"
-                                                : justSentKnock
-                                                  ? "Join Request Sent"
-                                                  : isKnockable
-                                                    ? "Request to Join"
-                                                    : "Join"
-                                          : isJoined
-                                            ? "Unfollow"
-                                            : isKnocking
-                                              ? "Cancel Follow Request"
-                                              : justSentKnock
-                                                ? "Follow Request Sent"
-                                                : isKnockable
-                                                  ? "Send Follow Request"
-                                                  : "Follow"}
-                            </AccessibleButton>
-                        )}
-                        <div className="social_RoomView_memberPile">
-                            <span className="social_RoomView_memberPileLabel">
-                                {isProfileRoom(room) ? "Followers:" : "Members:"}
-                            </span>
-                            {/* Same face-pile-plus-count pill stock RoomHeader shows top-right
+                            {isPrivateDeadEnd
+                                ? "Private"
+                                : busy
+                                  ? "Sending…"
+                                  : isInvited
+                                    ? groupLike
+                                        ? "Accept Invite"
+                                        : "Accept Follow Request"
+                                    : groupLike
+                                      ? isJoined
+                                          ? "Leave"
+                                          : isKnocking
+                                            ? "Cancel Join Request"
+                                            : justSentKnock
+                                              ? "Join Request Sent"
+                                              : isKnockable
+                                                ? "Request to Join"
+                                                : "Join"
+                                      : isJoined
+                                        ? "Unfollow"
+                                        : isKnocking
+                                          ? "Cancel Follow Request"
+                                          : justSentKnock
+                                            ? "Follow Request Sent"
+                                            : isKnockable
+                                              ? "Send Follow Request"
+                                              : "Follow"}
+                        </AccessibleButton>
+                    )}
+                    <div className="social_RoomView_memberPile">
+                        <span className="social_RoomView_memberPileLabel">
+                            {isProfileRoom(room) ? "Followers:" : "Members:"}
+                        </span>
+                        {/* Same face-pile-plus-count pill stock RoomHeader shows top-right
                                 for a regular room — see RoomHeader.tsx. */}
-                            <FacePile
-                                members={members.slice(0, 3)}
-                                size="20px"
-                                overflow={false}
-                                viewUserOnClick={false}
-                                tooltipLabel={`${memberCount} ${isProfileRoom(room) ? "followers" : "members"}`}
-                                onClick={() => onOpenRoomPanel?.(room, RightPanelPhases.MemberList)}
-                            >
-                                {formatCount(memberCount)}
-                            </FacePile>
-                        </div>
+                        <FacePile
+                            members={members.slice(0, 3)}
+                            size="20px"
+                            overflow={false}
+                            viewUserOnClick={false}
+                            tooltipLabel={`${memberCount} ${isProfileRoom(room) ? "followers" : "members"}`}
+                            onClick={() => onOpenRoomPanel?.(room, RightPanelPhases.MemberList)}
+                        >
+                            {formatCount(memberCount)}
+                        </FacePile>
                     </div>
-                    <div className="social_RoomView_avatarWrap">
-                        <RoomAvatar room={room} size="104px" viewAvatarOnClick />
-                        {isOwnProfile && (
-                            <ProfileImageEditButton
-                                label="Edit avatar"
-                                className="social_RoomView_avatarEditButton"
-                                onUpload={(file) => void handleAvatarUpload(file)}
-                            />
-                        )}
-                    </div>
-                    <div className="social_RoomView_meta">
-                        <div className="social_RoomView_info">
-                            {/* Opens the stock room-info RightPanel (RoomSummary), same as
+                </div>
+                <div className="social_RoomView_avatarWrap">
+                    <RoomAvatar room={room} size="104px" viewAvatarOnClick />
+                    {isOwnProfile && (
+                        <ProfileImageEditButton
+                            label="Edit avatar"
+                            className="social_RoomView_avatarEditButton"
+                            onUpload={(file) => void handleAvatarUpload(file)}
+                        />
+                    )}
+                </div>
+                <div className="social_RoomView_meta">
+                    <div className="social_RoomView_info">
+                        {/* Opens the stock room-info RightPanel (RoomSummary), same as
                                 clicking the room name in normal Element's own room header -
                                 Shift+Click instead opens this room in the regular chat view, same
                                 house convention as SocialEventTile's own Shift+Click-on-timestamp
                                 (see permalinkRouting.ts's own doc comment on this). */}
-                            <button
-                                className="social_RoomView_nameBtn"
-                                onClick={(e) => {
-                                    if (e.shiftKey) {
-                                        defaultDispatcher.dispatch<ViewRoomPayload>({
-                                            action: Action.ViewRoom,
-                                            room_id: room.roomId,
-                                            metricsTrigger: undefined,
-                                        });
-                                        return;
-                                    }
-                                    onOpenRoomPanel?.(room, RightPanelPhases.RoomSummary);
-                                }}
-                            >
-                                {roomNameHtml ? (
-                                    <h2 aria-label={room.name} dangerouslySetInnerHTML={{ __html: roomNameHtml }} />
-                                ) : (
-                                    <h2>{room.name}</h2>
-                                )}
-                            </button>
-                            {(profileUserId || groupAlias) && (
-                                <Text size="sm" weight="semibold" className="social_RoomView_identifier">
-                                    <CopyableText getTextToCopy={() => profileUserId || groupAlias} border={false}>
-                                        {profileUserId || groupAlias}
-                                    </CopyableText>
-                                </Text>
-                            )}
-                            {/* haven apps-framework patch: only renders once a validly-shaped
+                        <button
+                            className="social_RoomView_nameBtn"
+                            onClick={(e) => {
+                                if (e.shiftKey) {
+                                    defaultDispatcher.dispatch<ViewRoomPayload>({
+                                        action: Action.ViewRoom,
+                                        room_id: room.roomId,
+                                        metricsTrigger: undefined,
+                                    });
+                                    return;
+                                }
+                                onOpenRoomPanel?.(room, RightPanelPhases.RoomSummary);
+                            }}
+                        >
+                            <FormattedName as="h2" name={room.name} html={roomNameHtml} />
+                        </button>
+                        {(profileUserId || groupAlias) && (
+                            <Text size="sm" weight="semibold" className="social_RoomView_identifier">
+                                <CopyableText getTextToCopy={() => profileUserId || groupAlias} border={false}>
+                                    {profileUserId || groupAlias}
+                                </CopyableText>
+                            </Text>
+                        )}
+                        {/* haven apps-framework patch: only renders once a validly-shaped
                                 MSC4503 external_handle resolves for this profile room's user - see
                                 ExternalHandleBadge.tsx. Never set for a group room. */}
-                            {profileLiveUserProfile?.externalHandle && (
-                                <ExternalHandleBadge externalHandle={profileLiveUserProfile.externalHandle} />
-                            )}
-                            {(topicState?.text || topicState?.html) && (
-                                <p
-                                    className={`social_RoomView_topic${topicState.html ? "" : " social_RoomView_topic--plain"}`}
-                                >
-                                    {/* topicToHtml alone only sanitizes/renders an already-HTML bio -
+                        {profileLiveUserProfile?.externalHandle && (
+                            <ExternalHandleBadge externalHandle={profileLiveUserProfile.externalHandle} />
+                        )}
+                        {(topicState?.text || topicState?.html) && (
+                            <p
+                                className={`social_RoomView_topic${topicState.html ? "" : " social_RoomView_topic--plain"}`}
+                            >
+                                {/* topicToHtml alone only sanitizes/renders an already-HTML bio -
                                         a plain-text bio's bare URLs stay inert text otherwise, same
                                         as stock RoomTopic.tsx/RoomSummaryCardView.tsx, which both
                                         wrap the same way for exactly this reason. */}
-                                    <LinkedText>{topicToHtml(topicState.text, topicState.html)}</LinkedText>
-                                </p>
-                            )}
-                        </div>
+                                <LinkedText>{topicToHtml(topicState.text, topicState.html)}</LinkedText>
+                            </p>
+                        )}
                     </div>
+                </div>
             </div>
 
             {/* Compose box — only when user can post */}
@@ -1208,7 +1205,6 @@ export function SocialRoomView({
                     </>
                 )}
             </div>
-
         </div>
     );
 }

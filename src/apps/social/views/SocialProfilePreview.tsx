@@ -14,6 +14,7 @@ import { type MatrixClient, KnownMembership } from "matrix-js-sdk/src/matrix";
 import BaseAvatar from "../../../../element-web/apps/web/src/components/views/avatars/BaseAvatar";
 import AccessibleButton from "../../../../element-web/apps/web/src/components/views/elements/AccessibleButton";
 import { useLiveUserProfile } from "../utils/liveUserProfile";
+import { FormattedName, useProfileFormattedNameHtml } from "../../framework/formattedDisplayName/FormattedName";
 import { useRoomMembership } from "../utils/useRoomMembership";
 import { followRoom } from "../utils/social-actions";
 import { isGroupRoomType } from "../utils/room-classifier";
@@ -72,11 +73,13 @@ export function SocialProfilePreview({
     // useRoomMembership.ts).
     const membership = useRoomMembership(client, roomId);
 
-    // The room summary doesn't carry the sender's own live profile — fall back to it only for
-    // whatever the summary itself left blank (an unnamed room, say), same spirit as
-    // SocialUserProfileView's own placeholder.
-    const liveProfile = useLiveUserProfile(client, name && avatarUrl ? undefined : userId);
+    // The room summary doesn't carry the sender's own live profile — fall back to it for whatever
+    // the summary itself left blank (an unnamed room, say), same spirit as SocialUserProfileView's
+    // own placeholder. Nor does it carry a formatted name, so the owner's is used when the room is
+    // named after them.
+    const liveProfile = useLiveUserProfile(client, userId);
     const displayName = name || liveProfile?.displayName || userId;
+    const displayNameHtml = useProfileFormattedNameHtml(liveProfile, displayName);
     // withBridgedHtmlFallback: promotes topic into the html slot when it looks like real markup
     // (Mastodon-bridged bios are raw HTML by convention) - see that function's own doc. Without
     // this, an HTML bio would be rendered as escaped plain text instead of parsed markup.
@@ -185,7 +188,7 @@ export function SocialProfilePreview({
                 </div>
                 <div className="social_RoomView_meta">
                     <div className="social_RoomView_info">
-                        <h2>{displayName}</h2>
+                        <FormattedName as="h2" name={displayName} html={displayNameHtml} />
                         {topicState?.text && (
                             <p
                                 className={`social_RoomView_topic${topicState.html ? "" : " social_RoomView_topic--plain"}`}

@@ -216,7 +216,8 @@ export function getMemberFormattedDisplayNameHtml(
     const current = room?.getMember(member.userId) ?? undefined;
     const currentContent = current && current !== member ? current.events.member?.getContent() : undefined;
     const candidates = [
-        getRawFormattedDisplayName(member.events.member?.getContent()),
+        // No `events` on the made-up senders of message previews (ForwardDialog, EventTilePreview).
+        getRawFormattedDisplayName(member.events?.member?.getContent()),
         currentContent?.displayname === displayname ? getRawFormattedDisplayName(currentContent) : undefined,
         profile?.displayName === displayname ? profile.formattedDisplayName : undefined,
     ].filter(Boolean);

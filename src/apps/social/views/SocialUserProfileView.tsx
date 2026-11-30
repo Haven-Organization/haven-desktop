@@ -18,6 +18,7 @@ import BaseAvatar from "../../../../element-web/apps/web/src/components/views/av
 import Modal from "../../../../element-web/apps/web/src/Modal";
 import ImageView from "../../../../element-web/apps/web/src/components/views/elements/ImageView";
 import { useLiveUserProfile } from "../utils/liveUserProfile";
+import { FormattedName, useProfileFormattedNameHtml } from "../../framework/formattedDisplayName/FormattedName";
 
 interface Props {
     userId: string;
@@ -29,6 +30,7 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
     const client = useMatrixClientContext();
     const profile = useLiveUserProfile(client, userId);
     const displayName = profile?.displayName || userId;
+    const displayNameHtml = useProfileFormattedNameHtml(profile, displayName);
     const avatarHttpUrl = profile?.avatarUrl ? client.mxcUrlToHttp(profile.avatarUrl, 208, 208, "crop") : null;
 
     return (
@@ -66,7 +68,7 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
                 </div>
                 <div className="social_RoomView_meta">
                     <div className="social_RoomView_info">
-                        <h2>{displayName}</h2>
+                        <FormattedName as="h2" name={displayName} html={displayNameHtml} />
                         <p className="social_RoomView_topic">{userId}</p>
                     </div>
                 </div>

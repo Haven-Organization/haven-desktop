@@ -15,6 +15,7 @@ import BaseAvatar from "../../../../element-web/apps/web/src/components/views/av
 import { type Member } from "../../../../element-web/apps/web/src/utils/direct-messages";
 import { fetchUserProfile, type LinkedProfileRoom, useLiveUserProfile } from "../utils/liveUserProfile";
 import { ExternalHandleIcon } from "./ExternalHandleIcon";
+import { FormattedName, useProfileFormattedNameHtml } from "../../framework/formattedDisplayName/FormattedName";
 import { withTimeout } from "../utils/social-actions";
 
 export type FollowState =
@@ -106,7 +107,10 @@ export function SocialPersonRow({ client, member, onViewUser }: Props): JSX.Elem
 
     const avatarMxc = member.getMxcAvatarUrl() ?? liveProfile?.avatarUrl;
     const avatarUrl = avatarMxc ? (client.mxcUrlToHttp(avatarMxc, 40, 40, "crop") ?? undefined) : undefined;
-    const name = member.name && member.name !== member.userId ? member.name : (liveProfile?.displayName ?? member.userId);
+    const name =
+        member.name && member.name !== member.userId ? member.name : (liveProfile?.displayName ?? member.userId);
+    // Haven: MSC4589 formatted display name
+    const nameHtml = useProfileFormattedNameHtml(liveProfile, name);
 
     const onFollow = useCallback(async () => {
         if (followState.kind !== "follow" && followState.kind !== "request") return;
@@ -135,7 +139,7 @@ export function SocialPersonRow({ client, member, onViewUser }: Props): JSX.Elem
             <button type="button" className="social_PersonRow_main" onClick={() => onViewUser(member.userId)}>
                 <BaseAvatar name={name} idName={member.userId} url={avatarUrl} size="40px" />
                 <div className="social_PersonRow_text">
-                    <span className="social_PersonRow_name">{name}</span>
+                    <FormattedName className="social_PersonRow_name" name={name} html={nameHtml} />
                     <span className="social_PersonRow_id">
                         <span className="social_PersonRow_mxid">{member.userId}</span>
                         <ExternalHandleIcon externalHandle={liveProfile?.externalHandle} />

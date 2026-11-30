@@ -23,6 +23,7 @@ import { act, fireEvent, getByTestId, render, type RenderResult, screen, waitFor
 import userEvent from "@testing-library/user-event";
 import { sleep } from "matrix-js-sdk/src/utils";
 import {
+    flushPromises,
     getMockClientWithEventEmitter,
     makeBeaconEvent,
     makeLegacyLocationEvent,
@@ -146,6 +147,14 @@ describe("ForwardDialog", () => {
         // We would just test SenderProfile for the user ID, but it's stubbed
         const previewAvatar = container.querySelector('[data-testid="event-tile-slot-avatar"] .mx_BaseAvatar');
         expect(previewAvatar?.getAttribute("title")).toBe("@bob:example.org");
+    });
+
+    it("still shows the preview once our display name has loaded (Haven)", async () => {
+        mountForwardDialog();
+        await flushPromises();
+
+        expect(screen.getByText("Hello world!")).toBeInTheDocument();
+        expect(screen.queryByText(/Can't load this message/)).not.toBeInTheDocument();
     });
 
     it("filters the rooms", async () => {
