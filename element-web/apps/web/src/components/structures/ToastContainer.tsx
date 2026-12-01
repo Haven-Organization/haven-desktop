@@ -7,20 +7,25 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import React from "react";
+import { createPortal } from "react-dom";
 import classNames from "classnames";
 import { IconButton, Text } from "@vector-im/compound-web";
-import { type EmptyObject } from "matrix-js-sdk/src/matrix";
 import { CloseIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import ToastStore, { type IToast } from "../../stores/ToastStore";
 import { _t } from "../../languageHandler";
+import { getOrCreateMasterContainer } from "../views/elements/PersistedElement";
+
+interface IProps {
+    hideToSRUsers?: boolean;
+}
 
 interface IState {
     toasts: IToast<any>[];
 }
 
-export default class ToastContainer extends React.Component<EmptyObject, IState> {
-    public constructor(props: EmptyObject) {
+export default class ToastContainer extends React.Component<IProps, IState> {
+    public constructor(props: IProps) {
         super(props);
         this.state = {
             toasts: ToastStore.sharedInstance().getToasts(),
@@ -96,10 +101,14 @@ export default class ToastContainer extends React.Component<EmptyObject, IState>
                 mx_ToastContainer_stacked: isStacked,
             });
         }
-        return toast ? (
-            <div className={containerClasses} role="alert">
+        if (!toast) return null;
+        // haven patch: among the persisted elements, as a widget's iframe would otherwise cover it
+        // (a widget app's fills the window). See PictureInPictureDragger, which does the same.
+        return createPortal(
+            <div className={containerClasses} role="alert" aria-hidden={this.props.hideToSRUsers}>
                 {toast}
-            </div>
-        ) : null;
+            </div>,
+            getOrCreateMasterContainer(),
+        );
     }
 }

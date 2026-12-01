@@ -981,7 +981,7 @@ class LoggedInView extends React.Component<IProps, IState> {
                     className={wrapperClasses}
                     aria-hidden={this.props.hideToSRUsers}
                 >
-                    <ToastContainer />
+                    <ToastContainer hideToSRUsers={this.props.hideToSRUsers} />
                     <div className={bodyClasses}>
                         {/* haven apps-framework patch */}
                         <UserMenuPortalContext.Provider value={this.setUserMenuPortalTarget}>
