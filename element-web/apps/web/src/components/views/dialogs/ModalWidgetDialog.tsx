@@ -35,11 +35,13 @@ import { arrayFastClone } from "../../../utils/arrays";
 import { ElementWidget } from "../../../stores/widgets/WidgetMessaging";
 import { ELEMENT_CLIENT_ID } from "../../../identifiers";
 import ThemeWatcher, { ThemeWatcherEvent } from "../../../settings/watchers/ThemeWatcher";
+import { bindWidgetSource } from "../../../../../../../src/apps/framework/widgetApps/widgetSource";
 
 interface IProps {
     widgetDefinition: IModalWidgetOpenRequestData;
     widgetRoomId?: string;
     sourceWidgetId: string;
+    havenNoRoom?: boolean; // haven patch
     onFinished(success: true, data: IModalWidgetReturnData): void;
     onFinished(success?: false, data?: void): void;
 }
@@ -56,6 +58,7 @@ export default class ModalWidgetDialog extends React.PureComponent<IProps, IStat
     private readonly possibleButtons: ModalButtonID[];
     private appFrame = React.createRef<HTMLIFrameElement>();
     private readonly themeWatcher = new ThemeWatcher();
+    private havenUnbindSource?: () => void; // haven patch
 
     public state: IState = {
         disabledButtonIds: (this.props.widgetDefinition.buttons || []).filter((b) => b.disabled).map((b) => b.id),
@@ -73,12 +76,20 @@ export default class ModalWidgetDialog extends React.PureComponent<IProps, IStat
     }
 
     public componentDidMount(): void {
-        const driver = new ElementWidgetDriver(this.widget, WidgetKind.Modal, false);
+        const driver = new ElementWidgetDriver(
+            this.widget,
+            WidgetKind.Modal,
+            false,
+            undefined,
+            this.props.havenNoRoom, // haven patch
+        );
         const messaging = new ClientWidgetApi(this.widget, this.appFrame.current!, driver);
+        this.havenUnbindSource = bindWidgetSource(messaging, this.appFrame.current!); // haven patch
         this.setState({ messaging });
     }
 
     public componentWillUnmount(): void {
+        this.havenUnbindSource?.(); // haven patch
         this.themeWatcher.off(ThemeWatcherEvent.Change, this.onThemeChange);
         this.themeWatcher.stop();
         if (!this.state.messaging) return;

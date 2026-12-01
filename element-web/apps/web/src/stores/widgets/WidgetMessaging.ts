@@ -63,6 +63,7 @@ import { UPDATE_EVENT } from "../AsyncStore";
 // haven patch: widgets in the user's apps
 import { runningWidgetApp, type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
 import { startWorldRelay } from "../../../../../../src/apps/framework/worldRelay/host";
+import { bindWidgetSource } from "../../../../../../src/apps/framework/widgetApps/widgetSource";
 import { hookWidgetApp } from "../../../../../../src/apps/framework/widgetApps/widgetMessagingHooks";
 
 // TODO: Purge this code of its overgrown hacks and compatibility shims.
@@ -195,6 +196,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
     // haven patch: set when the widget is one of the user's apps, with a room of the user's choosing or none
     private readonly havenApp?: RunningWidgetApp;
     private havenStopRelay?: () => void; // haven patch
+    private havenUnbindSource?: () => void; // haven patch
     private readonly themeWatcher = new ThemeWatcher();
     private readUpToMap: { [roomIdOrThread: string]: string } = {}; // room ID (or room ID/thread root ID) to event ID
     // This promise will be called and needs to resolve before the widget will actually become sticky.
@@ -282,8 +284,14 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
 
     private onOpenModal = async (ev: CustomEvent<IModalWidgetOpenRequest>): Promise<void> => {
         ev.preventDefault();
-        if (ModalWidgetStore.instance.canOpenModalWidget()) {
-            ModalWidgetStore.instance.openModalWidget(ev.detail.data, this.widget, this.roomId);
+        // haven patch: an app with a world relay asks through that: a dialog of its own could pass for Haven's
+        if (!this.havenApp?.relayOrigin && ModalWidgetStore.instance.canOpenModalWidget()) {
+            ModalWidgetStore.instance.openModalWidget(
+                ev.detail.data,
+                this.widget,
+                this.roomId,
+                !!this.havenApp && !this.roomId, // haven patch
+            );
             this.widgetApi?.transport.reply(ev.detail, {}); // ack
         } else {
             this.widgetApi?.transport.reply(ev.detail, {
@@ -318,9 +326,11 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
             this.virtual,
             this.roomId,
             !!this.havenApp && !this.roomId, // haven patch
+            this.havenApp, // haven patch
         );
 
         this.widgetApi = new ClientWidgetApi(this.widget, iframe, driver);
+        this.havenUnbindSource = bindWidgetSource(this.widgetApi, iframe); // haven patch
         this.widgetApi.once("ready", () => {
             this.themeWatcher.start();
             this.themeWatcher.on(ThemeWatcherEvent.Change, this.onThemeChange);
@@ -528,6 +538,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         this.emit(WidgetMessagingEvent.Stop, this.widgetApi);
         this.havenStopRelay?.(); // haven patch
         this.havenStopRelay = undefined; // haven patch
+        this.havenUnbindSource?.(); // haven patch
         this.widgetApi?.stop();
         // XXX is the removeAllListeners necessary here?
         this.widgetApi?.removeAllListeners(); // Insurance against resource leaks

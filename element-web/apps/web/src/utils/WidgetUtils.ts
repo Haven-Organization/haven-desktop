@@ -350,6 +350,8 @@ export default class WidgetUtils {
         }
 
         return appsStateEvents.filter((ev) => {
+            // haven patch: ids like this are the user's apps' own (runningWidget.ts), so a room's can't be one
+            if (ev.getStateKey()?.startsWith("haven_")) return false;
             return ev.getContent().type && ev.getContent().url;
         });
     }

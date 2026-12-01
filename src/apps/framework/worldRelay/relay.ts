@@ -54,6 +54,7 @@ import {
     policyRuleContent,
     powerLevelChanges,
     quoted,
+    readLimited,
     RateLimit,
     type RawEvent,
     refuse,
@@ -95,8 +96,11 @@ export class RelayRecord {
     public readonly limit = new RateLimit();
     public readonly log: LogEntry[] = [];
     public uploaded = 0;
-    /** Calls being left for an app that went away: joining again waits for that. */
-    public leaving: Promise<unknown> = Promise.resolve();
+    /** The last change to each call's membership, which the next one waits for. */
+    private readonly calls = new Map<string, Promise<unknown>>();
+    private uploads: Promise<unknown> = Promise.resolve();
+    private uploadBytes = 0;
+    private downloadBytes = 0;
     private downloading = 0;
     private readonly queue: (() => void)[] = [];
 
@@ -114,6 +118,42 @@ export class RelayRecord {
         const next = this.queue.shift();
         if (next) next();
         else this.downloading--;
+    }
+
+    /** Counts what downloads hold in memory (less than nothing once they're done). */
+    public countDownload(bytes: number): void {
+        if (bytes > 0 && this.downloadBytes + bytes > DOWNLOADS_HELD_MAX) refuse("Too many downloads at once");
+        this.downloadBytes += bytes;
+    }
+
+    /** One upload at a time, and not too much waiting. */
+    public async upload<T>(bytes: number, run: () => Promise<T>): Promise<T> {
+        if (this.uploadBytes + bytes > UPLOADS_HELD_MAX) refuse("Too many uploads at once");
+        this.uploadBytes += bytes;
+        const turn = this.uploads.then(run);
+        this.uploads = turn.catch(() => undefined);
+        try {
+            return await turn;
+        } finally {
+            this.uploadBytes -= bytes;
+        }
+    }
+
+    /** One change to a call's membership at a time, so that they arrive in the order they're made. */
+    public callTurn<T>(id: string, run: () => Promise<T>): Promise<T> {
+        const turn = (this.calls.get(id) ?? Promise.resolve()).then(run);
+        const settled = turn
+            .catch(() => undefined)
+            .then(() => {
+                if (this.calls.get(id) === settled) this.calls.delete(id);
+            });
+        this.calls.set(id, settled);
+        return turn;
+    }
+
+    /** Waits for every change to calls' memberships made so far. */
+    public async callsSettled(): Promise<void> {
+        await Promise.all([...this.calls.values()]);
     }
 }
 
@@ -137,18 +177,41 @@ export interface RelayResult {
 const LOG_LENGTH = 200;
 const UPLOAD_MAX = 100 * 1024 * 1024;
 const UPLOAD_TOTAL_MAX = 1024 * 1024 * 1024;
-const DOWNLOAD_MAX = 500 * 1024 * 1024;
+/** Uploads at once, the one under way included. */
+const UPLOADS_HELD_MAX = 2 * UPLOAD_MAX;
+const DOWNLOAD_MAX = 128 * 1024 * 1024;
+const THUMBNAIL_MAX = 16 * 1024 * 1024;
+const DOWNLOADS_HELD_MAX = 384 * 1024 * 1024;
+const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
+const REPLY_MAX = 64 * 1024;
 const TIMELINE_LENGTH = 30;
 const SFU_TIMEOUT_MS = 15_000;
 const SYNC_TIMEOUT_MS = 10_000;
 const JOIN_CHECK_MS = 10 * 60_000;
-const DOWNLOADS_AT_ONCE = 12;
+const UNSURE_JOIN_MS = 30_000;
+const DOWNLOADS_AT_ONCE = 6;
 const DOWNLOADS_WAITING = 2000;
+/** How long one change to a call's membership may take: the next one waits for it. */
+const CALL_TIMEOUT_MS = 30_000;
+const LEAVE_AGAIN_MS = [2000, 5000];
+/** What an invite says of its room. */
+const INVITE_STATE = new Set<string>([
+    EventType.RoomCreate,
+    EventType.RoomName,
+    EventType.RoomTopic,
+    EventType.RoomAvatar,
+    EventType.RoomJoinRules,
+    EventType.RoomCanonicalAlias,
+    EventType.RoomMember,
+]);
 const SCRIPT_GRANTS = "software.haven.world.script_grants";
 const SPACE = "software.haven.world.space";
 const EXPLORE_SERVERS = "software.haven.world.explore_servers";
 
 const PER_MINUTE: Record<string, number> = {
+    "session": 30,
+    "world.enter": 30,
+    "world.members": 60,
     "chat.send": 60,
     "chat.typing": 60,
     "media.download": 1200,
@@ -166,8 +229,9 @@ export class WorldRelay {
     private currentId: string | null = null;
     private readonly done = new Set<string>();
     private readonly delayIds = new Set<string>();
-    /** The calls the app is in: the membership's key, and its world. */
-    private readonly inCalls = new Map<string, string>();
+    /** The calls the app is in, or may be: each world's and key's. */
+    private readonly inCalls = new Map<string, { roomId: string; key: string }>();
+    private readonly abort = new AbortController();
     /** Worlds found in Explore, whose picture may be looked at. */
     private readonly found = new Set<string>();
     private readonly record: RelayRecord;
@@ -233,7 +297,7 @@ export class WorldRelay {
         let detail: string | undefined;
         try {
             const copy = this.copy(name, params);
-            if (typeof copy.room_id === "string") detail = copy.room_id.slice(0, 80);
+            if (typeof copy.room_id === "string") detail = quoted(copy.room_id, 80);
             const result = await this.actions[name](copy);
             // It may have been turned off while the user was asked or the server answered.
             this.live();
@@ -272,6 +336,7 @@ export class WorldRelay {
     public stop(): void {
         if (this.stopped) return;
         this.stopped = true;
+        this.abort.abort();
         const { client } = this;
         client.off(RoomStateEvent.Events, this.onState);
         client.off(RoomEvent.Timeline, this.onTimeline);
@@ -284,13 +349,32 @@ export class WorldRelay {
 
     /** Leaves the calls the app is still in: once it's gone, nothing of it does. */
     private leaveCalls(): void {
-        const left = [...this.inCalls].map(([key, roomId]) =>
-            this.client
-                .sendStateEvent(roomId, CALL_MEMBER_TYPE as never, {} as never, key)
-                .catch((e) => logger.warn("World relay: couldn't leave a call", e)),
-        );
+        for (const [id, { roomId, key }] of this.inCalls) {
+            // After a join that's still on its way, so that the join isn't what stays.
+            this.record
+                .callTurn(id, () => this.leaveCall(roomId, key))
+                .catch((e) => logger.warn("World relay: couldn't leave a call", e));
+        }
         this.inCalls.clear();
-        if (left.length) this.record.leaving = Promise.all([this.record.leaving, ...left]);
+    }
+
+    private async leaveCall(roomId: string, key: string): Promise<void> {
+        for (const wait of [...LEAVE_AGAIN_MS, undefined]) {
+            try {
+                await this.sendCallMember(roomId, {}, key);
+                return;
+            } catch (e) {
+                // Not in the world any more, so not in its call either.
+                if (wait === undefined || (e instanceof MatrixError && e.errcode === "M_FORBIDDEN")) throw e;
+                await new Promise((resolve) => setTimeout(resolve, wait));
+            }
+        }
+    }
+
+    private sendCallMember(roomId: string, content: Content, key: string): Promise<unknown> {
+        return this.client.sendStateEvent(roomId, CALL_MEMBER_TYPE as never, content as never, key, {
+            localTimeoutMs: CALL_TIMEOUT_MS,
+        });
     }
 
     // ---- Rooms ----
@@ -350,16 +434,27 @@ export class WorldRelay {
     /**
      * Leaves a room just joined if it turns out not to be a world, even when the app has gone or been
      * turned off meanwhile, or the room takes long to come. Resolves to whether it is one, once known.
+     * One the user was already in (`already`) isn't left.
      */
-    private async checkJoined(roomId: string): Promise<boolean> {
+    private async checkJoined(roomId: string, already: boolean): Promise<boolean> {
         const room = await this.synced(roomId, JOIN_CHECK_MS);
-        if (!room) {
-            logger.warn(`World relay: ${roomId} never came`);
+        if (!room) logger.warn(`World relay: ${roomId} never came`);
+        const isWorld = room ? this.kindOf(room) === "world" : await this.serverSaysWorld(roomId);
+        if (!isWorld && !already) await this.client.leave(roomId);
+        return isWorld;
+    }
+
+    private async serverSaysWorld(roomId: string): Promise<boolean> {
+        const state = (type: string): Promise<Content | undefined> =>
+            this.client.getStateEvent(roomId, type, "").catch((e) => {
+                if (e instanceof MatrixError && e.errcode === "M_NOT_FOUND") return undefined;
+                throw e;
+            });
+        try {
+            return (await state(EventType.RoomCreate))?.type === WORLD_TYPE && !(await state(EventType.RoomEncryption));
+        } catch {
             return false;
         }
-        if (this.kindOf(room) === "world") return true;
-        await this.client.leave(roomId);
-        return false;
     }
 
     private pushRoom(room: Room): void {
@@ -401,6 +496,34 @@ export class WorldRelay {
         return events;
     }
 
+    /**
+     * What an invite says of its room, and no more: the SDK puts it over whatever it still has of a room
+     * the user was in before. What came with an invite has no event ID, as it's only part of an event.
+     */
+    private inviteState(room: Room): RawEvent[] {
+        const inviter = room.currentState.getStateEvents(EventType.RoomMember, this.me)?.getSender();
+        const events: RawEvent[] = [];
+        for (const [type, byKey] of room.currentState.events) {
+            if (!INVITE_STATE.has(type)) continue;
+            for (const [key, event] of byKey) {
+                const own = type === EventType.RoomCreate || (type === EventType.RoomMember && key === this.me);
+                if (type === EventType.RoomMember ? key !== this.me && key !== inviter : key !== "") continue;
+                if (!own && event.getId()) continue;
+                events.push(this.raw(event));
+            }
+        }
+        return events;
+    }
+
+    /** An invite to a world, by what it says itself. */
+    private isWorldInvite(room: Room): boolean {
+        return (
+            room.getMyMembership() === KnownMembership.Invite &&
+            room.getType() === WORLD_TYPE &&
+            !room.hasEncryptionStateEvent()
+        );
+    }
+
     private async members(room: Room): Promise<RawEvent[]> {
         await room.loadMembersIfNeeded();
         return room.currentState.getStateEvents(EventType.RoomMember).map((event) => this.raw(event));
@@ -424,13 +547,8 @@ export class WorldRelay {
             return { room_id: room.roomId, membership, kind, state: this.state(room, kind, false) };
         }
         // An invite says what it's to in its stripped state.
-        if (membership === KnownMembership.Invite && room.getType() === WORLD_TYPE) {
-            return {
-                room_id: room.roomId,
-                membership,
-                kind: "world",
-                state: this.state(room, "world", true),
-            };
+        if (this.isWorldInvite(room)) {
+            return { room_id: room.roomId, membership, kind: "world", state: this.inviteState(room) };
         }
         return undefined;
     }
@@ -525,9 +643,22 @@ export class WorldRelay {
             });
         }
         this.live();
-        await client.joinRoom(roomId, { viaServers });
-        const check = this.checkJoined(roomId);
-        check.catch((e) => logger.error(`World relay: couldn't leave ${roomId}`, e));
+        // The server may know better than what has been synced.
+        const already = summary?.membership === KnownMembership.Join;
+        const onLeaveFailed = (e: unknown): void => logger.warn(`World relay: couldn't leave ${roomId}`, e);
+        try {
+            await client.joinRoom(roomId, { viaServers });
+        } catch (e) {
+            // The server didn't say no, so it may have joined for all that. If not, there's nothing to leave.
+            if (!already && !(e instanceof MatrixError && e.httpStatus && e.httpStatus < 500)) {
+                this.synced(roomId, UNSURE_JOIN_MS)
+                    .then((room) => (room && this.kindOf(room) !== "world" ? client.leave(roomId) : undefined))
+                    .catch(onLeaveFailed);
+            }
+            throw e;
+        }
+        const check = this.checkJoined(roomId, already);
+        check.catch(onLeaveFailed);
         if (!(await check)) return refuse("That isn't a world");
         const room = client.getRoom(roomId);
         if (room) this.pushRoom(room);
@@ -538,7 +669,7 @@ export class WorldRelay {
         const id = roomIdOf(roomId);
         const room = this.client.getRoom(id);
         const invited = room?.getMyMembership() === KnownMembership.Invite;
-        if (!room || (invited ? room.getType() !== WORLD_TYPE : this.kindOf(room) !== "world")) {
+        if (!room || (invited ? !this.isWorldInvite(room) : this.kindOf(room) !== "world")) {
             return refuse("That isn't a world");
         }
         const admin = (room.getMember(this.me)?.powerLevel ?? 0) >= 50 || this.isOwn(room);
@@ -660,9 +791,8 @@ export class WorldRelay {
                 danger: true,
             });
         } else if (stateType === EventType.RoomPowerLevels) {
-            const levels = (): Content =>
-                room.currentState.getStateEvents(EventType.RoomPowerLevels, "")?.getContent() ?? {};
-            const before = levels();
+            const levels = (): Promise<Content> => this.serverState(room, EventType.RoomPowerLevels, "");
+            const before = await levels();
             const was = JSON.stringify(before);
             const changes = powerLevelChanges(before, next, this.me);
             if (!changes.lines.length) return {};
@@ -673,12 +803,12 @@ export class WorldRelay {
                 confirmLabel: "Change",
                 danger: true,
             });
-            if (JSON.stringify(levels()) !== was) return refuse("The permissions changed meanwhile");
+            if (JSON.stringify(await levels()) !== was) return refuse("The permissions changed meanwhile");
         } else {
             next = policyRuleContent(next, stateKey);
             const add = Object.keys(next).length > 0;
             // Lifting one is about who it's about now, whatever its key says.
-            const now = room.currentState.getStateEvents(stateType, stateKey)?.getContent().entity;
+            const { entity: now } = await this.serverState(room, stateType, stateKey);
             if (!add && typeof now !== "string") return refuse("There's no such rule");
             const entity = quoted(add ? next.entity : now, 255);
             const what = stateType.endsWith(".server") ? "the server" : "the user";
@@ -688,9 +818,21 @@ export class WorldRelay {
                 confirmLabel: add ? "Ban" : "Remove Rule",
                 danger: true,
             });
+            const { entity: still } = await this.serverState(room, stateType, stateKey);
+            if (still !== now) return refuse("The ban rule changed meanwhile");
         }
         this.live();
         return this.client.sendStateEvent(room.roomId, stateType as never, next as never, stateKey);
+    }
+
+    /** A world's state as the server has it, which sync may not have brought yet. */
+    private async serverState(room: Room, type: string, key: string): Promise<Content> {
+        try {
+            return (await this.client.getStateEvent(room.roomId, type, key)) as Content;
+        } catch (e) {
+            if (e instanceof MatrixError && e.errcode === "M_NOT_FOUND") return {};
+            throw e;
+        }
     }
 
     private avatarContent(value: unknown): Content | undefined {
@@ -712,6 +854,7 @@ export class WorldRelay {
         await this.askAvatar();
         // The rest of the member event is what it was, from the server rather than from the app.
         const current = await this.client.getStateEvent(room.roomId, EventType.RoomMember, this.me);
+        this.live();
         if (current.membership !== KnownMembership.Join) return refuse("You aren't in that world");
         const { [AVATAR_KEY]: _old, [LEGACY_AVATAR_KEY]: _legacy, ...rest } = current as Content;
         const content = next ? { ...rest, [AVATAR_KEY]: next } : rest;
@@ -810,12 +953,17 @@ export class WorldRelay {
         const room = Object.keys(next).length ? this.current(roomId) : this.world(roomId);
         const key = callMemberKey(this.me, deviceId, instance);
         if (delay === undefined) {
-            await this.record.leaving;
-            this.live();
-            // Before it's sent, so that it's left even if the app goes meanwhile.
-            if (Object.keys(next).length) this.inCalls.set(key, room.roomId);
-            else this.inCalls.delete(key);
-            return this.client.sendStateEvent(room.roomId, CALL_MEMBER_TYPE as never, next as never, key);
+            const id = `${room.roomId}|${key}`;
+            return this.record.callTurn(id, async () => {
+                this.live();
+                const joining = Object.keys(next).length > 0;
+                // Before it's sent, so that it's left even if the app goes meanwhile.
+                if (joining) this.inCalls.set(id, { roomId: room.roomId, key });
+                const response = await this.sendCallMember(room.roomId, next, key);
+                // Only once it's left for sure.
+                if (!joining) this.inCalls.delete(id);
+                return response;
+            });
         }
         if (typeof delay !== "number" || !(delay > 0 && delay <= 86_400_000)) return refuse("Bad delay");
         if (Object.keys(next).length) return refuse("Only leaving can be put off");
@@ -901,10 +1049,9 @@ export class WorldRelay {
         if (!response.ok) {
             throw new RelayError("M_UNKNOWN", `The LiveKit service refused the call (${response.status}).`, 502);
         }
-        const reply = await response.text().catch(() => "");
         let body: unknown;
         try {
-            body = reply.length <= 64 * 1024 ? JSON.parse(reply) : undefined;
+            body = JSON.parse(new TextDecoder().decode(await readLimited(response, REPLY_MAX)));
         } catch {
             // Said below.
         }
@@ -969,7 +1116,14 @@ export class WorldRelay {
         const known =
             user === this.me ||
             this.client.getIgnoredUsers().includes(user) ||
-            this.client.getRooms().some((room) => this.kindOf(room) === "world" && !!room.getMember(user));
+            this.client
+                .getRooms()
+                .some(
+                    (room) =>
+                        this.kindOf(room) === "world" &&
+                        room.getMyMembership() === KnownMembership.Join &&
+                        room.getMember(user)?.membership === KnownMembership.Join,
+                );
         if (!known) return refuse("They aren't in a world with you");
         const profile = (await this.client.getProfileInfo(user)) as Content;
         const keys = [
@@ -1066,18 +1220,49 @@ export class WorldRelay {
               }
             : undefined;
         const path = `/media/${thumbnail ? "thumbnail" : "download"}/${encodeURIComponent(server)}/${encodeURIComponent(id)}`;
+        const url = this.client.http.getUrl(path, query, "/_matrix/client/v1");
         await this.record.downloadTurn();
+        let held = 0;
         try {
             this.live();
-            const blob = await this.client.http.authedRequest<Blob>(Method.Get, path, query, undefined, {
-                prefix: "/_matrix/client/v1",
-                rawResponseBody: true,
+            const response = await this.fetchMedia(url);
+            const data = await readLimited(response, thumbnail ? THUMBNAIL_MAX : DOWNLOAD_MAX, (bytes) => {
+                this.record.countDownload(bytes);
+                held += bytes;
             });
-            if (blob.size > DOWNLOAD_MAX) return refuse("That file is too big");
-            return { data: await blob.arrayBuffer(), type: blob.type };
+            return { data, type: response.headers.get("Content-Type") ?? "" };
         } finally {
+            this.record.countDownload(-held);
             this.record.downloadDone();
         }
+    }
+
+    /** Not by the SDK, which takes in a whole file before its size can be looked at. */
+    private async fetchMedia(url: URL): Promise<Response> {
+        const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)]);
+        const get = (): Promise<Response> =>
+            fetch(url, { signal, headers: { Authorization: `Bearer ${this.client.getAccessToken()}` } });
+        let response = await get();
+        if (response.status === 401) {
+            void response.body?.cancel().catch(() => undefined);
+            // Has the SDK get a new access token, if that's what it takes.
+            await this.client.whoami();
+            this.live();
+            response = await get();
+        }
+        if (response.ok) return response;
+        let error: unknown;
+        try {
+            error = JSON.parse(new TextDecoder().decode(await readLimited(response, REPLY_MAX)));
+        } catch {
+            // Nothing more to say of it.
+        }
+        const { errcode, error: message } = isObject(error) ? error : ({} as Content);
+        throw new RelayError(
+            typeof errcode === "string" ? errcode : "M_UNKNOWN",
+            typeof message === "string" ? message : "Request failed",
+            response.status,
+        );
     }
 
     private async upload({ data, name, type }: Content): Promise<Content> {
@@ -1093,12 +1278,19 @@ export class WorldRelay {
                 `to your homeserver as you. You won't be asked again until ${this.options.appName} is opened again.`,
             confirmLabel: "Allow Uploads",
         });
-        this.record.uploaded += data.byteLength;
-        const blob = new Blob([data], {
-            type: optionalText(type, "file type", 127) ?? "application/octet-stream",
+        const fileType = optionalText(type, "file type", 127) ?? "application/octet-stream";
+        return this.record.upload(data.byteLength, async () => {
+            this.live();
+            if (this.record.uploaded + data.byteLength > UPLOAD_TOTAL_MAX) refuse("That's too much to upload");
+            this.record.uploaded += data.byteLength;
+            const blob = new Blob([data], { type: fileType });
+            const response = await this.client.uploadContent(blob, {
+                name: fileName,
+                type: blob.type,
+                abortController: this.abort,
+            });
+            return { content_uri: response.content_uri };
         });
-        const response = await this.client.uploadContent(blob, { name: fileName, type: blob.type });
-        return { content_uri: response.content_uri };
     }
 
     // ---- What's passed on ----

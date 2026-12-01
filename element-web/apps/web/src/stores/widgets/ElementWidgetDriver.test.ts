@@ -72,6 +72,56 @@ describe("ElementWidgetDriver", () => {
         client.getSafeUserId.mockReturnValue("@alice:example.org");
     });
 
+    it("gives an app with a world relay no token and no capabilities, without asking", async () => {
+        const widget = new Widget({
+            id: "haven_bundled:buzzar",
+            creatorUserId: "@alice:example.org",
+            type: "example",
+            url: "https://example.org",
+        });
+        localStorage.setItem("widget_haven_bundled:buzzar_approved_caps", JSON.stringify(["m.always_on_screen"]));
+        const app = { appId: "bundled:buzzar", roomId: null, relayOrigin: "https://example.org" };
+        const driver = new ElementWidgetDriver(widget, WidgetKind.Account, true, undefined, true, app);
+        const requested = new Set(["m.always_on_screen", "org.matrix.msc2762.timeline:*"]);
+        expect(await driver.validateCapabilities(requested)).toEqual(new Set());
+        const updates: IOpenIDUpdate[] = [];
+        await driver.askOpenID(new SimpleObservable((update) => updates.push(update)));
+        expect(updates).toEqual([{ state: OpenIDRequestState.Blocked }]);
+        localStorage.clear();
+    });
+
+    it("keeps what apps were allowed apart from room widgets with their ids", async () => {
+        const widget = (url: string): Widget =>
+            new Widget({ id: "haven_notes", creatorUserId: "@alice:example.org", type: "example", url });
+        const caps = new Set(["m.always_on_screen"]);
+        const app = { appId: "notes", roomId: null };
+        // As it was kept before.
+        localStorage.setItem("widget_haven_notes_approved_caps", JSON.stringify([...caps]));
+        const ofApp = new ElementWidgetDriver(
+            widget("https://a.example"),
+            WidgetKind.Account,
+            true,
+            undefined,
+            true,
+            app,
+        );
+        expect(await ofApp.validateCapabilities(caps)).toEqual(caps);
+        const dialog = vi.mocked(Modal.createDialog).mockClear();
+        const ofRoom = new ElementWidgetDriver(widget("https://a.example"), WidgetKind.Room, false, "!1:example.org");
+        expect(await ofRoom.validateCapabilities(caps)).toEqual(new Set());
+        const elsewhere = new ElementWidgetDriver(
+            widget("https://b.example"),
+            WidgetKind.Account,
+            true,
+            undefined,
+            true,
+            app,
+        );
+        expect(await elsewhere.validateCapabilities(caps)).toEqual(new Set());
+        expect(dialog).toHaveBeenCalledTimes(2);
+        localStorage.clear();
+    });
+
     it("auto-approves capabilities of virtual Element Call widgets", async () => {
         const driver = new ElementWidgetDriver(
             new Widget({

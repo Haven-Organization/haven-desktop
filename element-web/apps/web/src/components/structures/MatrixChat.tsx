@@ -50,6 +50,7 @@ import Modal from "../../Modal";
 import { type NavigationGuardRef, guardedBeforeClose } from "../../contexts/SettingsNavigationGuardContext";
 import { showRoomInviteDialog, showStartChatInviteDialog } from "../../RoomInvite";
 import * as Rooms from "../../Rooms";
+import { stopWorldRelays } from "../../../../../../src/apps/framework/worldRelay/host"; // haven patch
 import * as Lifecycle from "../../Lifecycle";
 // LifecycleStore is not used but does listen to and dispatch actions
 import "../../stores/LifecycleStore";
@@ -729,9 +730,10 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
                 break;
             case "logout":
                 this.stores.legacyCallHandler.hangupAllCalls();
-                void Promise.all([...CallStore.instance.connectedCalls].map((call) => call.disconnect())).finally(() =>
-                    Lifecycle.logout(),
-                );
+                void Promise.all([
+                    ...[...CallStore.instance.connectedCalls].map((call) => call.disconnect()),
+                    stopWorldRelays(), // haven patch: leaves the calls they're in
+                ]).finally(() => Lifecycle.logout());
                 break;
             case "require_registration":
                 void startAnyRegistrationFlow(payload as any);

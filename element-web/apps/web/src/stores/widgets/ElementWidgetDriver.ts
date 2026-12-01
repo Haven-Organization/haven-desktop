@@ -67,13 +67,31 @@ import { ModuleApi } from "../../modules/Api";
 import { toWidgetDescriptor } from "../../modules/WidgetLifecycleApi";
 import { mediaFromMxc } from "../../customisations/Media";
 import SdkConfig from "../../SdkConfig.ts";
+import { type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
 
-function getRememberedCapabilitiesForWidget(widget: Widget): Capability[] {
-    return JSON.parse(localStorage.getItem(`widget_${widget.id}_approved_caps`) || "[]");
+// haven patch: what the user lets one of their apps do is kept apart from room widgets', whose ids are
+// whatever their room says, and counts for the app's own site only.
+function rememberedCapabilitiesKey(widget: Widget, havenApp: boolean): string | undefined {
+    if (havenApp) return `haven_app_caps|${widget.id}|${URL.canParse(widget.templateUrl) ? widget.origin : ""}`;
+    return widget.id.startsWith("haven_") ? undefined : `widget_${widget.id}_approved_caps`;
 }
 
-function setRememberedCapabilitiesForWidget(widget: Widget, caps: Capability[]): void {
-    localStorage.setItem(`widget_${widget.id}_approved_caps`, JSON.stringify(caps));
+function getRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean): Capability[] {
+    const key = rememberedCapabilitiesKey(widget, havenApp);
+    if (!key) return [];
+    let value = localStorage.getItem(key);
+    const oldKey = `widget_${widget.id}_approved_caps`;
+    if (havenApp && value === null && localStorage.getItem(oldKey)) {
+        value = localStorage.getItem(oldKey)!;
+        localStorage.setItem(key, value);
+    }
+    if (havenApp) localStorage.removeItem(oldKey);
+    return JSON.parse(value || "[]");
+}
+
+function setRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean, caps: Capability[]): void {
+    const key = rememberedCapabilitiesKey(widget, havenApp);
+    if (key) localStorage.setItem(key, JSON.stringify(caps));
 }
 
 const normalizeTurnServer = ({ urls, username, credential }: IClientTurnServer): ITurnServer => ({
@@ -101,6 +119,7 @@ export class ElementWidgetDriver extends WidgetDriver {
         private inRoomId?: string,
         // haven patch: one of the user's apps, without a room: it doesn't get the room on screen either
         private havenNoRoom = false,
+        private havenApp?: RunningWidgetApp, // haven patch: which of the user's apps it is
     ) {
         super();
 
@@ -257,10 +276,12 @@ export class ElementWidgetDriver extends WidgetDriver {
         // Check to see if any capabilities aren't automatically accepted (such as sticker pickers
         // allowing stickers to be sent). If there are excess capabilities to be approved, the user
         // will be prompted to accept them.
+        // haven patch: an app with a world relay does nothing but through that
+        if (this.havenApp?.relayOrigin) return new Set(iterableIntersection(this.allowedCapabilities, requested));
         const diff = iterableDiff(requested, this.allowedCapabilities);
         const missing = new Set(diff.removed); // "removed" is "in A (requested) but not in B (allowed)"
         const allowedSoFar = new Set(this.allowedCapabilities);
-        getRememberedCapabilitiesForWidget(this.forWidget).forEach((cap) => {
+        getRememberedCapabilitiesForWidget(this.forWidget, !!this.havenApp).forEach((cap) => {
             allowedSoFar.add(cap);
             missing.delete(cap);
         });
@@ -297,7 +318,7 @@ export class ElementWidgetDriver extends WidgetDriver {
         const allAllowed = new Set(iterableIntersection(allowedSoFar, requested));
 
         if (rememberApproved) {
-            setRememberedCapabilitiesForWidget(this.forWidget, Array.from(allAllowed));
+            setRememberedCapabilitiesForWidget(this.forWidget, !!this.havenApp, Array.from(allAllowed));
         }
 
         return allAllowed;
@@ -671,6 +692,9 @@ export class ElementWidgetDriver extends WidgetDriver {
     }
 
     public async askOpenID(observer: SimpleObservable<IOpenIDUpdate>): Promise<void> {
+        // haven patch: an app with a world relay never gets a token
+        if (this.havenApp?.relayOrigin) return observer.update({ state: OpenIDRequestState.Blocked });
+
         // Try the new module API first, then fall back to legacy path
         const approved = await ModuleApi.instance.widgetLifecycle.preapproveIdentity(
             toWidgetDescriptor(this.forWidget, this.inRoomId),

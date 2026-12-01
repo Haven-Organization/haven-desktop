@@ -60,6 +60,11 @@ export const instanceOf = matching(/^[A-Za-z0-9_-]{1,64}$/, "instance");
 
 const COPY_MAX = 256 * 1024;
 
+/** Half a character is shown one way in a question and sent another. */
+function whole(s: string): string {
+    return /\p{Cs}/u.test(s) ? bad("Bad text") : s;
+}
+
 /**
  * A copy made of nothing but plain objects, arrays, text, finite numbers, true, false and null: what's
  * checked is exactly what's sent. Messages between windows can carry more (a Blob or a boxed Number
@@ -77,7 +82,7 @@ export function plainCopy(value: unknown): unknown {
         if (v === null || typeof v === "boolean") return v;
         if (typeof v === "string") {
             spend(v.length * 2);
-            return v;
+            return whole(v);
         }
         if (typeof v === "number") return Number.isFinite(v) ? v : bad("Bad number");
         if (Array.isArray(v)) {
@@ -89,6 +94,7 @@ export function plainCopy(value: unknown): unknown {
         const out: Content = {};
         for (const [key, item] of Object.entries(v as Content)) {
             if (key === "__proto__") return bad("Bad request");
+            whole(key);
             spend(key.length * 2);
             if (item !== undefined) out[key] = copy(item, depth + 1);
         }
@@ -493,11 +499,16 @@ export function liveKitServiceOf(value: unknown): string | undefined {
     }
 }
 
-/** Whether an address is out on the internet, by its name: never something on the user's own network. */
+/**
+ * Whether an address is out on the internet, by its name: never something on the user's own network.
+ * A name can still lead there, but what answers there would need a certificate for that name.
+ */
 export function isPublicHost(address: string): boolean {
     const hostname = new URL(address).hostname.replace(/\.+$/, "");
     if (!hostname.includes(".") || /^[\d.]+$/.test(hostname) || hostname.includes(":")) return false;
-    return !/(^|\.)(localhost|local|internal|intranet|lan|home|corp|private|test|invalid|onion|home\.arpa)$/i.test(
+    // Names for any address, the user's own network's included.
+    if (/(^|\.)(nip\.io|sslip\.io|xip\.io|localtest\.me|lvh\.me|vcap\.me|traefik\.me)$/i.test(hostname)) return false;
+    return !/(^|\.)(localhost|localdomain|local|internal|intranet|lan|home|corp|private|test|invalid|onion|home\.arpa)$/i.test(
         hostname,
     );
 }
@@ -509,6 +520,42 @@ export function saysLiveKitService(content: unknown, address: string): boolean {
     return transports.some(
         (t) => isObject(t) && t.type === "livekit" && liveKitServiceOf(t.livekit_service_url) === address,
     );
+}
+
+// ---- What servers send ----
+
+/** A reply's body, up to `max` bytes: no more than that is taken in. `count` is told of each part. */
+export async function readLimited(
+    response: Response,
+    max: number,
+    count?: (bytes: number) => void,
+): Promise<ArrayBuffer> {
+    const tooBig = (): never => refuse("That file is too big");
+    const reader = response.body?.getReader();
+    if (!reader) return new ArrayBuffer(0);
+    const parts: Uint8Array[] = [];
+    let length = 0;
+    try {
+        if (Number(response.headers.get("Content-Length")) > max) tooBig();
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            length += value.byteLength;
+            if (length > max) tooBig();
+            count?.(value.byteLength);
+            parts.push(value);
+        }
+    } catch (e) {
+        void reader.cancel().catch(() => undefined);
+        throw e;
+    }
+    const all = new Uint8Array(length);
+    let at = 0;
+    for (const part of parts) {
+        all.set(part, at);
+        at += part.byteLength;
+    }
+    return all.buffer;
 }
 
 // ---- Who may connect ----

@@ -51,6 +51,7 @@ export class ModalWidgetStore extends AsyncStoreWithClient<IState> {
         requestData: IModalWidgetOpenRequestData,
         sourceWidget: Widget,
         widgetRoomId?: string,
+        havenNoRoom = false, // haven patch: opened by one of the user's apps, without a room
     ): void => {
         if (this.modalInstance) return;
         this.openSourceWidgetId = sourceWidget.id;
@@ -61,6 +62,7 @@ export class ModalWidgetStore extends AsyncStoreWithClient<IState> {
                 widgetDefinition: { ...requestData },
                 widgetRoomId,
                 sourceWidgetId: sourceWidget.id,
+                havenNoRoom,
             },
             undefined,
             /* priority = */ false,

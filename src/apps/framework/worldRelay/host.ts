@@ -21,6 +21,12 @@ export const RELAY_VERSION = 1;
 const REFUSALS = 3;
 const REFUSED_FOR_MS = 60_000;
 
+/** Requests still being answered, at most. */
+const PENDING_MAX = 2500;
+
+/** How long signing out waits for calls to be left. */
+const LEAVE_WAIT_MS = 5000;
+
 /** Connecting more often than this doesn't count. */
 const HELLO_EVERY_MS = 2000;
 
@@ -45,6 +51,22 @@ function recordOf(userId: string, appId: string): AppRecord {
 
 export function relayLog(userId: string, appId: string): RelayRecord["log"] {
     return records.get(`${userId}|${appId}`)?.log ?? [];
+}
+
+/** The relays running now. */
+const running = new Set<() => void>();
+
+/** Ends every relay, for signing out, and waits a moment for the calls their apps are in to be left. */
+export async function stopWorldRelays(): Promise<void> {
+    for (const stop of [...running]) stop();
+    const left = Promise.all([...records.values()].map((record) => record.callsSettled()));
+    await Promise.race([left, new Promise((resolve) => setTimeout(resolve, LEAVE_WAIT_MS))]);
+}
+
+/** The app's frame doesn't have the keyboard, or the whole screen, while the user is asked something. */
+function takeFocusFrom(iframe: HTMLIFrameElement): void {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    iframe.blur();
 }
 
 /** Starts listening for the app's hello. Returns what stops it all. */
@@ -105,6 +127,7 @@ export function startWorldRelay(
                 if (record.refusals >= REFUSALS && Date.now() - record.refusedAt < REFUSED_FOR_MS) return false;
                 if (record.open) throw new RelayError("M_LIMIT_EXCEEDED", "Another question is open", 429);
                 record.open = true;
+                takeFocusFrom(iframe);
                 post({ update: { kind: "question" } });
                 try {
                     const yes = (await ask(question, abort.signal)) === true;
@@ -116,11 +139,17 @@ export function startWorldRelay(
                 }
             },
         });
+        let pending = 0;
         port1.onmessage = (ev: MessageEvent): void => {
             const message: unknown = ev.data;
             if (!isObject(message) || typeof message.id !== "number") return;
             const { id } = message;
-            relay.run(message.action, message.params).then(
+            if (pending >= PENDING_MAX) {
+                return post({ id, error: { errcode: "M_LIMIT_EXCEEDED", error: "Too many requests", status: 429 } });
+            }
+            pending++;
+            const done = relay.run(message.action, message.params).finally(() => pending--);
+            done.then(
                 ({ result, transfer }) => post({ id, result: result ?? {} }, transfer),
                 (e: unknown) => {
                     const error = e instanceof RelayError ? e : new RelayError("M_UNKNOWN", "Request failed", 500);
@@ -158,6 +187,7 @@ export function startWorldRelay(
         if (!consent && declined) return refuse();
         if (!consent) {
             asking = true;
+            takeFocusFrom(iframe);
             // So the app knows there's an answer to wait for.
             iframe.contentWindow.postMessage({ api: RELAY_API, type: "asking", version: RELAY_VERSION }, origin);
             try {
@@ -207,7 +237,8 @@ export function startWorldRelay(
             refuse();
         }
     });
-    return () => {
+    const stop = (): void => {
+        running.delete(stop);
         stopped.abort();
         clearTimeout(retry);
         window.removeEventListener("message", listener);
@@ -215,4 +246,6 @@ export function startWorldRelay(
         offConsent();
         disconnect();
     };
+    running.add(stop);
+    return stop;
 }

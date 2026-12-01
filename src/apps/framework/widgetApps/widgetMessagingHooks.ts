@@ -39,12 +39,14 @@ export function hookWidgetApp(client: MatrixClient, widgetApi: ClientWidgetApi, 
     };
 
     widgetApi.on(`action:${CHOOSE_ROOM_ACTION}`, (ev: CustomEvent<IWidgetApiRequest>) => {
+        // An app with a world relay asks through that, one question at a time.
+        if (app.relayOrigin) return;
         ev.preventDefault();
         widgetApi.transport.reply(ev.detail, {});
         askRoom();
     });
 
-    if (app.roomId) return;
+    if (app.roomId || app.relayOrigin) return;
     let asked = false;
     for (const action of ROOM_ACTIONS) {
         widgetApi.on(`action:${action}`, (ev: CustomEvent<IWidgetApiRequest>) => {

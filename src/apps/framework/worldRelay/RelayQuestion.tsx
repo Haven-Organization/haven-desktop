@@ -38,7 +38,8 @@ function RelayQuestion(props: Props): JSX.Element {
                     overflowY: "auto",
                 }}
             >
-                {message}
+                {/* Each quoted text keeps its direction to itself: right-to-left text would move what's after it. */}
+                {message.split(/(\u201c[^\u201d]*\u201d)/).map((part, i) => (i % 2 ? <bdi key={i}>{part}</bdi> : part))}
             </div>
             {rememberLabel && (
                 // As far from the text above as the buttons below are from it.

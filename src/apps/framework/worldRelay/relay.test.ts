@@ -4,6 +4,7 @@ import { EventEmitter } from "events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     ClientEvent,
+    MatrixError,
     MatrixEvent,
     RoomEvent,
     RoomStateEvent,
@@ -122,11 +123,21 @@ describe("world relay", () => {
             getOpenIdToken: vi.fn().mockResolvedValue({ access_token: "openid-secret" }),
             setAccountDataRaw: vi.fn().mockResolvedValue({}),
             authedRequest: vi.fn().mockResolvedValue({ event_id: "$m" }),
-            getStateEvent: vi.fn().mockResolvedValue({ membership: "join", displayname: "Me", other: 1 }),
+            getStateEvent: vi.fn(async (_room: string, type: string): Promise<object> => {
+                if (type === "m.room.member") return { membership: "join", displayname: "Me", other: 1 };
+                if (type === "m.room.power_levels") return { users: { [ME]: 100 } };
+                throw new MatrixError({ errcode: "M_NOT_FOUND" }, 404);
+            }),
+            uploadContent: vi.fn().mockResolvedValue({ content_uri: "mxc://a/b" }),
         };
         client = Object.assign(emitter, {
             ...mocks,
-            http: { authedRequest: mocks.authedRequest },
+            http: {
+                authedRequest: mocks.authedRequest,
+                getUrl: (path: string) => new URL(`https://hs.example.org${path}`),
+            },
+            getAccessToken: () => "token",
+            whoami: vi.fn().mockResolvedValue({}),
             getDomain: () => "example.org",
             getProfileInfo: vi.fn().mockResolvedValue({ displayname: "F", secret: 1 }),
             getSafeUserId: () => ME,
@@ -342,6 +353,7 @@ describe("world relay", () => {
             CALL_MEMBER_TYPE,
             content,
             `_${ME}_DEV_software.haven.worldmain`,
+            { localTimeoutMs: 30_000 },
         ]);
         await expect(
             run("call.membership", { room_id: WORLD, instance: "main", content, delay: 1000 }),
@@ -357,7 +369,8 @@ describe("world relay", () => {
         mocks.sendStateEvent.mockReturnValueOnce(new Promise<void>((resolve) => (left = resolve)));
         const record = (relay as any).record;
         relay.stop();
-        const leave = [WORLD, CALL_MEMBER_TYPE, {}, `_${ME}_DEV_software.haven.worldmain`];
+        const leave = [WORLD, CALL_MEMBER_TYPE, {}, `_${ME}_DEV_software.haven.worldmain`, { localTimeoutMs: 30_000 }];
+        await new Promise((resolve) => setTimeout(resolve, 0));
         expect(mocks.sendStateEvent.mock.calls[1]).toEqual(leave);
 
         relay = new WorldRelay(client, { appName: "Buzzar", record, ask: async () => true, push: () => {} });
@@ -371,6 +384,7 @@ describe("world relay", () => {
         // Left by the app itself: nothing more to leave.
         await run("call.membership", { room_id: WORLD, instance: "main", content: {} });
         relay.stop();
+        await new Promise((resolve) => setTimeout(resolve, 10));
         expect(mocks.sendStateEvent).toHaveBeenCalledTimes(4);
     });
 
@@ -416,7 +430,118 @@ describe("world relay", () => {
         expect(mocks.getOpenIdToken).toHaveBeenCalledOnce();
     });
 
+    it("leaves the calls of every world, after joins still on their way, and what couldn't be left", async () => {
+        const other = makeRoom("!other:example.org", WORLD_TYPE);
+        const getRoom = client.getRoom;
+        client.getRoom = (id) => (id === other.roomId ? other : getRoom(id));
+        const content = { application: "software.haven.world", device_id: "DEV" };
+        const member = (room_id: string, c: object): Promise<any> =>
+            run("call.membership", { room_id, instance: "main", content: c });
+        await run("world.enter", { room_id: WORLD });
+        await member(WORLD, content);
+        mocks.sendStateEvent.mockRejectedValueOnce(new MatrixError({ errcode: "M_LIMIT_EXCEEDED" }, 429));
+        await expect(member(WORLD, {})).rejects.toThrow();
+        await run("world.enter", { room_id: other.roomId });
+        let joined = (): void => {};
+        mocks.sendStateEvent.mockReturnValueOnce(new Promise<void>((resolve) => (joined = resolve)));
+        const joining = member(other.roomId, content);
+        joining.catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        mocks.sendStateEvent.mockClear();
+        relay.stop();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(mocks.sendStateEvent.mock.calls.map(([room, , c]) => [room, c])).toEqual([[WORLD, {}]]);
+        joined();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(mocks.sendStateEvent.mock.calls.map(([room, , c]) => [room, c])).toEqual([
+            [WORLD, {}],
+            [other.roomId, {}],
+        ]);
+    });
+
+    it("says no more of an invite's room than the invite does", async () => {
+        const room = client.getRoom(WORLD) as any;
+        room.getMyMembership = () => "invite";
+        const stripped = (type: string, key: string, content: object): void =>
+            room.currentState.events
+                .set(type, room.currentState.events.get(type) ?? new Map())
+                .get(type)
+                .set(
+                    key,
+                    new MatrixEvent({ type, state_key: key, content, sender: "@friend:example.org", room_id: WORLD }),
+                );
+        stripped("m.room.name", "", { name: "New" });
+        const { rooms } = await run("session");
+        const { state } = rooms.find((r: any) => r.room_id === WORLD);
+        // The topic, power levels and members are from before.
+        expect(state.map((e: any) => [e.type, e.state_key, e.content.name])).toEqual([
+            ["m.room.create", "", undefined],
+            ["m.room.name", "", "New"],
+            ["m.room.member", ME, undefined],
+        ]);
+        room.hasEncryptionStateEvent = () => true;
+        expect((await run("session")).rooms.some((r: any) => r.room_id === WORLD)).toBe(false);
+    });
+
+    it("stops a download that's too big, and ends them with the connection", async () => {
+        vi.mocked(fetch).mockImplementation(async () => new Response(new Uint8Array([1, 2, 3])));
+        const { data } = await run("media.download", { mxc: "mxc://example.org/a" });
+        expect(new Uint8Array(data)).toEqual(new Uint8Array([1, 2, 3]));
+        let read = 0;
+        vi.mocked(fetch).mockImplementation(async () => {
+            const body = new ReadableStream({
+                pull(controller): void {
+                    read++;
+                    controller.enqueue(new Uint8Array(1024 * 1024));
+                },
+            });
+            return new Response(body);
+        });
+        await expect(run("media.thumbnail", { mxc: "mxc://example.org/a" })).rejects.toThrow("too big");
+        expect(read).toBeLessThan(25);
+        const signal = vi.mocked(fetch).mock.calls.at(-1)![1]!.signal!;
+        expect(signal.aborted).toBe(false);
+        relay.stop();
+        expect(signal.aborted).toBe(true);
+    });
+
+    it("asks for a new access token when the old one has run out", async () => {
+        vi.mocked(fetch)
+            .mockImplementationOnce(async () => new Response("{}", { status: 401 }))
+            .mockImplementationOnce(async () => new Response(new Uint8Array([1])));
+        await run("media.download", { mxc: "mxc://example.org/a" });
+        expect(client.whoami).toHaveBeenCalledOnce();
+    });
+
+    it("refuses permissions and ban rules that change while the user is asked", async () => {
+        const rule = { entity: "@a:example.org", recommendation: "m.ban" };
+        mocks.getStateEvent
+            .mockResolvedValueOnce({ entity: "@a:example.org" })
+            .mockResolvedValueOnce({ entity: "@b:example.org" });
+        const lift = { room_id: WORLD, type: "m.policy.rule.user", state_key: "rule:@a:example.org", content: {} };
+        await expect(run("world.set_state", lift)).rejects.toThrow("changed meanwhile");
+        await run("world.set_state", { ...lift, content: rule });
+        expect(mocks.sendStateEvent).toHaveBeenCalledOnce();
+    });
+
+    it("leaves a room that never comes unless the server says it's a world", async () => {
+        vi.useFakeTimers();
+        try {
+            const id = "!slow:example.org";
+            mocks.getRoomSummary.mockResolvedValue({ room_id: id, room_type: WORLD_TYPE, join_rule: "public" });
+            const joining = expect(run("world.join", { room: id })).rejects.toThrow("isn't a world");
+            await vi.advanceTimersByTimeAsync(11 * 60_000);
+            await joining;
+            expect(mocks.leave).toHaveBeenCalledWith(id);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it("takes plain data only", async () => {
+        for (const broken of [{ a: "x\ud800" }, { "\udc00": 1 }]) {
+            await expect(run("profile.set_avatar", { avatar: broken })).rejects.toThrow("Bad text");
+        }
         const blob = new Blob(['{"room_id":"!chat:example.org"}']);
         await expect(run("account.set", { type: "software.haven.world.space", content: blob })).rejects.toThrow();
         await expect(run("call.membership", { room_id: WORLD, instance: "main", content: blob })).rejects.toThrow();

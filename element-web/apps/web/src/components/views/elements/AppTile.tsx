@@ -60,7 +60,7 @@ import { WidgetContextMenu } from "../../../viewmodels/room/right-panel/WidgetCo
 import { SDKContext } from "../../../contexts/SDKContext.ts";
 // haven patch: pop widgets out into Haven's own window, still connected to the client
 import { WidgetPopoutStore } from "../../../../../../../src/apps/framework/widgetPopout/WidgetPopoutStore";
-import { isBundledWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
+import { isBundledWidgetApp, runningWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
 import { AddToAppsButton } from "../../../../../../../src/apps/framework/widgetApps/AddToAppsButton";
 import {
     WidgetPoppedOut,
@@ -86,6 +86,11 @@ export const havenSandboxFlags = (app: object): string =>
 // (see - https://sites.google.com/a/chromium.org/dev/Home/chromium-security/deprecating-permissions-in-cross-origin-iframes and https://wicg.github.io/feature-policy/)
 export const iframeFeatures =
     "microphone; camera; encrypted-media; autoplay; display-capture; clipboard-write; clipboard-read;";
+
+// haven patch: what an app with a world relay may use (microphone and screen for calls): no camera, and no reading the clipboard
+const relayFeatures = "microphone; display-capture; encrypted-media; autoplay; clipboard-write; fullscreen;";
+export const havenIframeFeatures = (app: IWidget | IApp): string =>
+    runningWidgetApp(app)?.relayOrigin ? relayFeatures : iframeFeatures;
 
 interface IProps {
     app: IWidget | IApp;
@@ -533,7 +538,7 @@ export default class AppTile extends React.Component<IProps, IState> {
             // messaging to restart (lose its state) without also killing the widget
             const iframe = document.createElement("iframe");
             iframe.title = WidgetUtils.getWidgetName(this.props.app);
-            iframe.allow = iframeFeatures;
+            iframe.allow = havenIframeFeatures(this.props.app); // haven patch
             iframe.src = this.messaging.embedUrl;
             iframe.allowFullscreen = true;
             iframe.sandbox = havenSandboxFlags(this.props.app); // haven patch
@@ -710,7 +715,7 @@ export default class AppTile extends React.Component<IProps, IState> {
             uid: WidgetUtils.getWidgetUid(props.app),
             title: WidgetUtils.getWidgetName(props.app),
             src: this.messaging.embedUrl,
-            allow: iframeFeatures,
+            allow: havenIframeFeatures(props.app),
             sandbox: havenSandboxFlags(props.app),
             background: getComputedStyle(document.body).backgroundColor,
             width: rect?.width || 800,
