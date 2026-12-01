@@ -9,6 +9,7 @@ import { type BrowserWindow, ipcMain, session } from "electron";
 
 import { embedRequestHeaders, embedResponseHeaders } from "./embed-headers.js";
 import { isWebxdcRequestBlocked } from "./webxdc-sandbox.js";
+import { isOwnFrame, takeInternalHeader } from "./internal-requests.js";
 import { getBuildConfig } from "./build-config.js";
 
 /**
@@ -81,6 +82,10 @@ export function setupMediaAuth(window: BrowserWindow): void {
                 return callback({}); // not a URL we care about
             }
 
+            // Haven: only for Haven's own pages, as an embedded site gets no authenticated media (below). A request
+            // from no frame can be the main process's own, whose headers aren't known here.
+            if (req.frame && !isOwnFrame(req.frame)) return callback({});
+
             const supportedVersions = await getSupportedVersions(window);
             // We have to check that the access token is truthy otherwise we'd be intercepting pre-login media request too,
             // e.g. those required for SSO button icons.
@@ -100,13 +105,19 @@ export function setupMediaAuth(window: BrowserWindow): void {
     // (embed-headers.ts) is set here too.
     session.defaultSession.webRequest.onBeforeSendHeaders(async (req, callback) => {
         try {
+            // Haven: the main process's own requests
+            const { isInternal, headers: requestHeaders } = takeInternalHeader(req.requestHeaders);
+
             const embedHeaders = embedRequestHeaders(req, appId);
             if (embedHeaders) return callback({ requestHeaders: embedHeaders });
 
             const url = new URL(req.url);
             if (!url.pathname.startsWith("/_matrix/client/v1/media")) {
-                return callback({}); // invoke unmodified
+                return callback(isInternal ? { requestHeaders } : {}); // invoke unmodified
             }
+
+            // Haven: not for sites embedded in the app, which could read what comes back
+            if (!isInternal && !isOwnFrame(req.frame)) return callback({});
 
             // Is this request actually going to the homeserver?
             // We don't combine this check with the one above on purpose.
@@ -115,7 +126,7 @@ export function setupMediaAuth(window: BrowserWindow): void {
             const homeserver = await getHomeserverUrl(window);
             const isRequestToHomeServer = homeserver && url.origin === new URL(homeserver).origin;
             if (!isRequestToHomeServer) {
-                return callback({}); // invoke unmodified
+                return callback({ requestHeaders }); // invoke unmodified
             }
 
             // Only add authorization header to authenticated media URLs. This emulates the service worker
@@ -123,7 +134,7 @@ export function setupMediaAuth(window: BrowserWindow): void {
             const accessToken = await getAccessToken(window);
             // `accessToken` can be falsy, but if we're trying to download media without authentication
             // then we should expect failure anyway.
-            const headers = { ...req.requestHeaders, Authorization: `Bearer ${accessToken}` };
+            const headers = { ...requestHeaders, Authorization: `Bearer ${accessToken}` };
             return callback({ requestHeaders: headers });
         } catch (e) {
             console.error(e);

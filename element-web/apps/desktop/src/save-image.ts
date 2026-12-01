@@ -9,6 +9,8 @@ import { nativeImage, type NativeImage, type Session } from "electron";
 import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 
+import { internalRequestHeaders } from "./internal-requests.js"; // Haven
+
 /**
  * Writes an Electron {@link NativeImage} to disk, encoding it based on the target file extension.
  * Falls back to PNG for unknown extensions.
@@ -44,7 +46,7 @@ export async function saveImageToFile(url: string, filePath: string, session: Se
     if (url.startsWith("data:")) {
         await writeNativeImage(filePath, nativeImage.createFromDataURL(url));
     } else {
-        const resp = await session.fetch(url);
+        const resp = await session.fetch(url, { headers: internalRequestHeaders() });
         if (!resp.ok) throw new Error(`unexpected response ${resp.statusText}`);
         if (!resp.body) throw new Error(`unexpected response has no body ${resp.statusText}`);
         await pipeline(resp.body, fs.createWriteStream(filePath));

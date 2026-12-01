@@ -23,10 +23,12 @@ import {
 import url from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 
 import { _t } from "./language-helper.js";
 import { saveImageToFile } from "./save-image.js";
 import { getConfig } from "./config.js";
+import { isOwnFrame } from "./internal-requests.js";
 
 const MAILTO_PREFIX = "mailto:";
 
@@ -317,9 +319,37 @@ ipcMain.on("userDownloadAction", async function (ev: IpcMainEvent, { id, open = 
 const WIDGET_POPOUT_URL = "vector://vector/webapp/widget_popout.html";
 const WIDGET_POPOUT_NAME_PREFIX = "haven_widget_popout_";
 
-export function isWidgetPopout(details: { url: string; frameName: string }): boolean {
-    return details.url === WIDGET_POPOUT_URL && details.frameName.startsWith(WIDGET_POPOUT_NAME_PREFIX);
+// Known to Haven's own pages only, so a site embedded in the app can't open the window.
+const popoutToken = randomUUID().replaceAll("-", "");
+ipcMain.handle("getPopoutToken", (ev) => (isOwnFrame(ev.senderFrame) ? popoutToken : ""));
+
+export function isWidgetPopout(details: { url: string; frameName: string }, token = popoutToken): boolean {
+    return details.url === WIDGET_POPOUT_URL && details.frameName.startsWith(`${WIDGET_POPOUT_NAME_PREFIX}${token}_`);
 }
+
+// Haven: links are opened without a click too, so a site embedded in the app could open them without end.
+const OPENS_AT_ONCE = 10;
+const OPEN_EVERY_MS = 1000;
+
+export class OpenLimit {
+    private left = OPENS_AT_ONCE;
+    private at: number;
+
+    public constructor(private readonly now: () => number = Date.now) {
+        this.at = now();
+    }
+
+    public take(): boolean {
+        const now = this.now();
+        this.left = Math.min(OPENS_AT_ONCE, this.left + (now - this.at) / OPEN_EVERY_MS);
+        this.at = now;
+        if (this.left < 1) return false;
+        this.left--;
+        return true;
+    }
+}
+
+const openLimit = new OpenLimit();
 
 // Haven: matrix.to links that open a new window (from a widget, which Haven's page can't see clicks
 // in) go to the main window, which opens them the same way it opens timeline links.
@@ -344,6 +374,7 @@ export default function registerWebContentsHandlers(webContents: WebContents, is
         if (isWidgetPopout(details)) {
             return { action: "allow", overrideBrowserWindowOptions: { autoHideMenuBar: true } };
         }
+        if (!openLimit.take()) return { action: "deny" };
         if (isMatrixToPermalink(details.url) && openPermalinkInApp(details.url)) {
             return { action: "deny" };
         }
@@ -358,7 +389,9 @@ export default function registerWebContentsHandlers(webContents: WebContents, is
     });
 
     webContents.on("will-navigate", (ev: Event, target: string): void => {
-        if (target.startsWith("vector://")) return;
+        // Haven: a pop-out window stays the page it was opened as
+        if (target.startsWith("vector://") && (!isWidgetPopoutWindow || target === WIDGET_POPOUT_URL)) return;
+        if (!openLimit.take()) return ev.preventDefault();
         return onWindowOrNavigate(ev, target);
     });
 

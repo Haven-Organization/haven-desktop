@@ -135,6 +135,7 @@ declare global {
             supportsBadgeOverlay: boolean;
             config: IConfigOptions;
             supportedSettings: Record<string, boolean>;
+            popoutToken?: string; // haven patch
         }>;
         // Settings
         setSettingValue(settingName: string, value: any): Promise<void>;

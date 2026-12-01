@@ -19,6 +19,17 @@ export const POPOUT_PAGE = "widget_popout.html";
 /** Window names start with this, which also tells the desktop app it's a pop-out window. */
 export const POPOUT_WINDOW_NAME_PREFIX = "haven_widget_popout_";
 
+let token = "";
+
+/** The desktop app opens only pop-out windows named with its token, which no widget knows. */
+export function setPopoutToken(value: string): void {
+    token = `${value}_`;
+}
+
+export function popoutWindowName(what: string): string {
+    return POPOUT_WINDOW_NAME_PREFIX + token + what.replace(/[^A-Za-z0-9]/g, "_");
+}
+
 /** What the pop-out window needs to show the widget. */
 export interface PopoutLoad {
     src: string;

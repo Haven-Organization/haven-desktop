@@ -46,6 +46,7 @@ import { SeshatIndexManager } from "./SeshatIndexManager";
 import { IPCManager } from "./IPCManager";
 import { _t } from "../../languageHandler";
 import { BadgeOverlayRenderer } from "../../favicon";
+import { setPopoutToken } from "../../../../../../src/apps/framework/widgetPopout/protocol"; // haven patch
 import { GenericToast } from "@element-hq/web-shared-components";
 
 interface SquirrelUpdate {
@@ -242,8 +243,9 @@ export default class ElectronPlatform extends BasePlatform {
     }
 
     private async initialise(): Promise<void> {
-        const { protocol, sessionId, config, supportedSettings, supportsBadgeOverlay } =
+        const { protocol, sessionId, config, supportedSettings, supportsBadgeOverlay, popoutToken } =
             await this.electron.initialise();
+        if (popoutToken) setPopoutToken(popoutToken); // haven patch
         this.protocol = protocol;
         this.sessionId = sessionId;
         this.config = config;

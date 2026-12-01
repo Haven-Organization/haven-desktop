@@ -42,12 +42,8 @@ import { _t, AppLocalization } from "./language-helper.js";
 import { setDisplayMediaCallback } from "./displayMediaCallback.js";
 import { setupMacosTitleBar } from "./macos-titlebar.js";
 import { setupMediaAuth } from "./media-auth.js";
-import {
-    isWebxdcNavigationBlocked,
-    isWebxdcPermissionRequest,
-    WEBXDC_SCHEME,
-    webxdcSandboxFile,
-} from "./webxdc-sandbox.js";
+import { isWebxdcNavigationBlocked, WEBXDC_SCHEME, webxdcSandboxFile } from "./webxdc-sandbox.js";
+import { EmbedPermissions } from "./embed-permissions.js";
 import { handleWindowClose, revealMainWindow } from "./window-close.js";
 import { type RendererRecovery, setupRendererRecovery } from "./renderer-recovery.js";
 import { getBuildConfig } from "./build-config.js";
@@ -396,9 +392,32 @@ app.on("ready", async () => {
     };
     guardWebxdcFrames(global.mainWindow.webContents);
     app.on("web-contents-created", (_event, contents) => guardWebxdcFrames(contents));
-    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback, details) => {
-        callback(!isWebxdcPermissionRequest(details.requestingUrl));
+    // Haven: sites embedded in the app are asked about, or refused
+    const embedPermissions = new EmbedPermissions(async (message, window) => {
+        const options: Electron.MessageBoxOptions = {
+            type: "question",
+            buttons: ["Don't Allow", "Allow"],
+            message,
+            defaultId: 0,
+            cancelId: 0,
+        };
+        const parent = (window as BrowserWindow | null) ?? global.mainWindow;
+        const { response } = parent
+            ? await dialog.showMessageBox(parent, options)
+            : await dialog.showMessageBox(options);
+        return response === 1;
     });
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+        embedPermissions
+            .request(permission, details, BrowserWindow.fromWebContents(webContents))
+            .then(callback, (e) => {
+                console.error("Couldn't ask about a permission", e);
+                callback(false);
+            });
+    });
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin, details) =>
+        embedPermissions.check(permission, requestingOrigin, details),
+    );
 
     // Auto-recover from an upstream renderer/GPU-process crash (white screen, element-web#32222). This
     // is a MITIGATION of an upstream Electron/Chromium defect, not a root-cause fix — without it a dead

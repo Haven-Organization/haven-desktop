@@ -82,7 +82,9 @@ describe("save-image", () => {
 
             // Regression assertion (#32362): the injected session fetch is used so the media-auth
             // webRequest interceptors apply; the main-process global fetch must NOT be called.
-            expect(fetchImpl).toHaveBeenCalledWith("https://hs.example/_matrix/media/v3/download/x/y");
+            expect(fetchImpl).toHaveBeenCalledWith("https://hs.example/_matrix/media/v3/download/x/y", {
+                headers: expect.any(Object),
+            });
             expect(globalFetch).not.toHaveBeenCalled();
             expect(createWriteStream).toHaveBeenCalledWith("/tmp/out.png");
             expect(pipeline).toHaveBeenCalledWith(body, writeStream);

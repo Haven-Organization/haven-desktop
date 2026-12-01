@@ -64,14 +64,24 @@ contextBridge.exposeInMainWorld("electron", {
          * Do we need to render badge overlays for new notifications?
          */
         supportsBadgeOverlay: boolean;
+        /** Haven: what the names of pop-out windows start with, see webcontents-handler.ts. */
+        popoutToken: string;
     }> {
         ipcRenderer.emit("initialise");
-        const [{ protocol, sessionId }, config, supportedSettings] = await Promise.all([
+        const [{ protocol, sessionId }, config, supportedSettings, popoutToken] = await Promise.all([
             ipcRenderer.invoke("getProtocol"),
             ipcRenderer.invoke("getConfig"),
             ipcRenderer.invoke("getSupportedSettings"),
+            ipcRenderer.invoke("getPopoutToken"),
         ]);
-        return { protocol, sessionId, config, supportedSettings, supportsBadgeOverlay: process.platform === "win32" };
+        return {
+            protocol,
+            sessionId,
+            config,
+            supportedSettings,
+            supportsBadgeOverlay: process.platform === "win32",
+            popoutToken,
+        };
     },
 
     async setSettingValue(settingName: string, value: any): Promise<void> {

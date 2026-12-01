@@ -18,7 +18,7 @@ import { logger } from "matrix-js-sdk/src/logger";
 import {
     POPOUT_MESSAGE_KEY,
     POPOUT_PAGE,
-    POPOUT_WINDOW_NAME_PREFIX,
+    popoutWindowName,
     type FromPopout,
     type ToPopout,
 } from "../../../../../src/apps/framework/widgetPopout/protocol";
@@ -114,7 +114,7 @@ export class WebxdcPopoutStore {
         }
 
         const url = new URL(POPOUT_PAGE, this.win.location.href).toString();
-        const name = POPOUT_WINDOW_NAME_PREFIX + "xdc_" + request.key.replace(/[^A-Za-z0-9]/g, "_");
+        const name = popoutWindowName(`xdc_${request.key}`);
         let popup: Window | null = null;
         try {
             popup = this.win.open(url, name, "popup=yes,width=480,height=720");

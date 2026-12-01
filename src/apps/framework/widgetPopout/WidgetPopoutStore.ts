@@ -18,7 +18,7 @@
 
 import { logger } from "matrix-js-sdk/src/logger";
 
-import { POPOUT_MESSAGE_KEY, POPOUT_PAGE, POPOUT_WINDOW_NAME_PREFIX, type FromPopout, type ToPopout } from "./protocol";
+import { POPOUT_MESSAGE_KEY, POPOUT_PAGE, popoutWindowName, type FromPopout, type ToPopout } from "./protocol";
 
 /** How long a new pop-out window has to say it's ready before it counts as refused. */
 export const READY_TIMEOUT_MS = 5000;
@@ -113,7 +113,7 @@ export class WidgetPopoutStore {
         }
 
         const url = new URL(POPOUT_PAGE, this.win.location.href).toString();
-        const name = POPOUT_WINDOW_NAME_PREFIX + request.uid.replace(/[^A-Za-z0-9]/g, "_");
+        const name = popoutWindowName(request.uid);
         const width = Math.max(320, Math.round(request.width));
         const height = Math.max(240, Math.round(request.height));
         let popup: Window | null = null;

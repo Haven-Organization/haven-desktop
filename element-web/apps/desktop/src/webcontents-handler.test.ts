@@ -54,6 +54,9 @@ vi.mock("electron", () => ({
         on: vi.fn((channel: string, cb: (...args: unknown[]) => unknown) => {
             ipcHandlers[channel] = cb;
         }),
+        handle: vi.fn((channel: string, cb: (...args: unknown[]) => unknown) => {
+            ipcHandlers[channel] = cb;
+        }),
     },
 }));
 vi.mock("./language-helper.js", () => ({ _t: (key: string): string => key }));
@@ -61,7 +64,7 @@ vi.mock("./config.js", () => ({ getConfig: (): Record<string, never> => ({}) }))
 vi.mock("./save-image.js", () => ({ saveImageToFile: vi.fn() }));
 
 const { saveImageToFile } = await import("./save-image.js");
-const registerWebContentsHandlers = (await import("./webcontents-handler.js")).default;
+const { default: registerWebContentsHandlers, OpenLimit } = await import("./webcontents-handler.js");
 
 interface MockWebContents {
     setWindowOpenHandler: Mock;
@@ -268,8 +271,36 @@ describe("save dialog filters", () => {
     });
 });
 
+function popoutToken(origin = "vector://vector"): unknown {
+    return ipcHandlers["getPopoutToken"]({ senderFrame: { origin } });
+}
+
+describe("limit on opening links", () => {
+    it("allows a few at once, then one a second", () => {
+        let now = 0;
+        const limit = new OpenLimit(() => now);
+        for (let i = 0; i < 10; i++) expect(limit.take()).toBe(true);
+        expect(limit.take()).toBe(false);
+        now += 1000;
+        expect(limit.take()).toBe(true);
+        expect(limit.take()).toBe(false);
+    });
+});
+
 describe("widget pop-out windows", () => {
-    const POPOUT = { url: "vector://vector/webapp/widget_popout.html", frameName: "haven_widget_popout_game" };
+    it("opens only windows named by Haven's own pages", () => {
+        const wc = makeWebContents();
+        registerWebContentsHandlers(wc as unknown as WebContents);
+        expect(popoutToken("https://widget.example")).toBe("");
+        for (const frameName of ["haven_widget_popout_game", "haven_widget_popout__game"]) {
+            expect(wc.setWindowOpenHandler.mock.calls[0][0]({ ...POPOUT, frameName })).toEqual({ action: "deny" });
+        }
+    });
+
+    const POPOUT = {
+        url: "vector://vector/webapp/widget_popout.html",
+        frameName: `haven_widget_popout_${popoutToken()}_game`,
+    };
 
     function openHandler(wc: MockWebContents): (details: { url: string; frameName: string }) => unknown {
         return wc.setWindowOpenHandler.mock.calls[0][0];
