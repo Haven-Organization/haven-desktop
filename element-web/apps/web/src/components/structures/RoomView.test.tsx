@@ -19,6 +19,7 @@ import {
     type MatrixClient,
     MatrixError,
     MatrixEvent,
+    type Thread,
     PushRuleActionName,
     Room,
     RoomEvent,
@@ -336,6 +337,41 @@ describe("RoomView", () => {
             // Used to fall back to the old event here, re-anchoring the timeline to it so the
             // button only worked on a second click.
             expect(instance.state.initialEventId).toBeUndefined();
+        });
+
+        it("opens a thread message's thread once, not again over a thread the user opens after", async () => {
+            const rootEvent = new MatrixEvent({ event_id: "$root", room_id: room.roomId });
+            const reply = new MatrixEvent({
+                event_id: "$reply",
+                room_id: room.roomId,
+                type: "m.room.message",
+                content: { "body": "hi", "m.relates_to": { rel_type: "m.thread", event_id: "$root" } },
+            });
+            vi.spyOn(reply, "getThread").mockReturnValue({ rootEvent } as unknown as Thread);
+            vi.spyOn(room, "findEventById").mockImplementation((id) => (id === "$reply" ? reply : undefined));
+            await getRoomViewInstance();
+            const dispatch = vi.spyOn(defaultDispatcher, "dispatch");
+            const shownThreads = (): unknown[] =>
+                dispatch.mock.calls.map(([payload]) => payload).filter((p) => p.action === Action.ShowThread);
+
+            await viewEvent("$reply");
+            expect(shownThreads()).toEqual([expect.objectContaining({ rootEvent, initialEvent: reply })]);
+
+            // The thread view says which thread it shows, which updates the store.
+            act(() => defaultDispatcher.dispatch({ action: Action.ViewThread, thread_id: "$root" }, true));
+            await flushPromises();
+            expect(stores.roomViewStore.getInitialEventId()).toBe("$reply");
+
+            // Then the user opens another thread.
+            const count = shownThreads().length;
+            act(() => defaultDispatcher.dispatch({ action: Action.ViewThread, thread_id: "$other" }, true));
+            await flushPromises();
+            expect(shownThreads()).toHaveLength(count);
+            expect(stores.roomViewStore.getInitialEventId()).toBeNull();
+
+            // Going to the message again does open its thread again.
+            await viewEvent("$reply");
+            expect(shownThreads()).toHaveLength(count + 1);
         });
 
         it("still keeps an event the view chose itself across an unrelated store update", async () => {

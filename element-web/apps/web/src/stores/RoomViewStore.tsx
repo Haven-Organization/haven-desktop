@@ -530,8 +530,18 @@ export class RoomViewStore extends EventEmitter {
     }
 
     private viewThread(payload: ThreadPayload): void {
+        // Haven: a message in a thread that the room was opened at (a link or notification to it) is
+        // done with once another thread is opened. RoomView opens that message's thread whenever this
+        // store changes, so keeping it brought its thread straight back over the one just opened.
+        const { roomId, initialEventId } = this.state;
+        const initialThreadId =
+            payload.thread_id && roomId && initialEventId
+                ? MatrixClientPeg.get()?.getRoom(roomId)?.findEventById(initialEventId)?.threadRootId
+                : undefined;
+        const leftInitialThread = !!initialThreadId && initialThreadId !== payload.thread_id;
         this.setState({
             threadId: payload.thread_id,
+            ...(leftInitialThread ? { initialEventId: null, isInitialEventHighlighted: false } : {}),
         });
     }
 
