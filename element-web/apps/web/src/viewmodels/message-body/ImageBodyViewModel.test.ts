@@ -1236,6 +1236,46 @@ describe("ImageBodyViewModel", () => {
         });
     });
 
+    it.each([
+        ["blurhash", { "xyz.amorgan.blurhash": "LEHV6nWB2yk8pyo0adR*.7kCMdnj" }],
+        ["spinner", {}],
+    ])("does not bring the %s back when a new event shows the image already loaded", (_name, info) => {
+        vi.useFakeTimers();
+        try {
+            const vm = createVm({ mediaVisible: true, mxEvent: createEvent({ content: { info } }) });
+            vm.loadInitialMediaIfVisible();
+            vm.onImageLoad();
+
+            // The URL is the same, so the image element will not report loading again.
+            vm.setEvent(createEvent({ content: { info } }));
+            vi.advanceTimersByTime(1000);
+
+            expect(vm.getSnapshot()).toMatchObject({
+                thumbnailSrc: "https://server/thumb.png",
+                placeholder: ImageBodyViewPlaceholder.NONE,
+            });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("shows the placeholder when a new event shows a different image", () => {
+        const vm = createVm({ mediaVisible: true });
+        vm.loadInitialMediaIfVisible();
+        vm.onImageLoad();
+
+        mockedMediaFromContent.mockReturnValue({
+            ...createMockMedia({}),
+            getThumbnailOfSourceHttp: vi.fn().mockReturnValue("https://server/other.png"),
+        } as unknown as Media);
+        vm.setEvent(createEvent({ content: { url: "mxc://server/other" } }));
+
+        expect(vm.getSnapshot()).toMatchObject({
+            thumbnailSrc: "https://server/other.png",
+            placeholder: ImageBodyViewPlaceholder.SPINNER,
+        });
+    });
+
     it("updates dimensions when the image size setting changes", () => {
         const vm = createVm({ mediaVisible: true });
         vm.loadInitialMediaIfVisible();

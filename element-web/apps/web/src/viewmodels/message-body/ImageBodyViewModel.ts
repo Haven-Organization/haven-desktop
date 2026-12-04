@@ -132,6 +132,8 @@ export class ImageBodyViewModel
     private probeInterval?: number;
     private probeCount = 0;
     private probeImage?: HTMLImageElement;
+    /** The last image that finished loading, see restoreLoadedImage. */
+    private loadedImage?: { src: string; dimensions?: LoadedImageDimensions };
 
     private readonly reconnectedListener = createReconnectedListener((): void => {
         if (!this.state.imgError) {
@@ -664,7 +666,28 @@ export class ImageBodyViewModel
             error: null,
             generatedThumbnailUrl,
         };
+        this.restoreLoadedImage();
         this.updateSnapshotFromState();
+    }
+
+    /**
+     * A new event can show the very image the previous one did, as in the forward preview when its
+     * sender's profile arrives. The <img> element then keeps its src and never reports loading
+     * again, which would leave the placeholder over the picture for good.
+     */
+    private restoreLoadedImage(): void {
+        const { thumbnailSrc } = ImageBodyViewModel.computeSnapshot(this.props, this.state);
+        if (!this.loadedImage || thumbnailSrc !== this.loadedImage.src) {
+            return;
+        }
+
+        this.clearBlurhashTimeout();
+        this.state = {
+            ...this.state,
+            imgLoaded: true,
+            loadedImageDimensions: this.loadedImage.dimensions,
+            placeholder: ImageBodyViewPlaceholder.NONE,
+        };
     }
 
     private openImageViewer(event: MouseEvent<HTMLAnchorElement>): void {
@@ -785,6 +808,9 @@ export class ImageBodyViewModel
             const { naturalWidth, naturalHeight } = this.props.imageRef.current;
             loadedImageDimensions = { naturalWidth, naturalHeight };
         }
+
+        const { thumbnailSrc } = this.snapshot.current;
+        this.loadedImage = thumbnailSrc ? { src: thumbnailSrc, dimensions: loadedImageDimensions } : undefined;
 
         this.state = {
             ...this.state,
