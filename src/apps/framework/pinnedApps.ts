@@ -55,9 +55,17 @@ function waitForPinnedAppsState(client: MatrixClient, appId: string, pinned: boo
     });
 }
 
-export async function setAppPinned(client: MatrixClient, appId: string, pinned: boolean): Promise<void> {
+/** Pins or unpins an app. Unpinning also unpins `alsoUnpin`: apps shown as this one. */
+export async function setAppPinned(
+    client: MatrixClient,
+    appId: string,
+    pinned: boolean,
+    alsoUnpin: string[] = [],
+): Promise<void> {
     const current = getPinnedAppIds(client);
-    const next = pinned ? [...current.filter((id) => id !== appId), appId] : current.filter((id) => id !== appId);
+    const next = pinned
+        ? [...current.filter((id) => id !== appId), appId]
+        : current.filter((id) => id !== appId && !alsoUnpin.includes(id));
     await asUntyped(client).setAccountData(PINNED_APPS_EVENT_TYPE, { pinned: next });
     await waitForPinnedAppsState(client, appId, pinned);
 }

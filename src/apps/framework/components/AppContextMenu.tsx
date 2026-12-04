@@ -23,6 +23,7 @@ import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/d
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
 import { setAppPinned } from "../pinnedApps";
+import { idsShownAs } from "../registry";
 import { findWidgetApp, goToRoomLabel, widgetAppRoomId } from "../widgetApps/widgetApps";
 import { type HavenApp } from "../types";
 import { canPopOutApp, popOutApp } from "../appPopout/popOutApp";
@@ -82,7 +83,7 @@ export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ..
                     active={pinned}
                     onClick={() => {
                         onFinished();
-                        void setAppPinned(client, app.id, !pinned);
+                        void setAppPinned(client, app.id, !pinned, idsShownAs(app.id));
                     }}
                 >
                     {/* Only drawn: the menu item is what's clicked and read out. */}

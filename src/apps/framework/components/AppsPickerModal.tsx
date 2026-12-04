@@ -18,7 +18,7 @@ import ContextMenu, {
     useContextMenu,
     toRightOf,
 } from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
-import { getLaunchableApps } from "../registry";
+import { getLaunchableApps, shownPinnedIds } from "../registry";
 import { useAppPreferences } from "../appPreferences";
 import { usePinnedAppIds } from "../pinnedApps";
 import { useWidgetAppEntries } from "../widgetApps/widgetApps";
@@ -77,7 +77,7 @@ interface Props extends IContextMenuProps {
 }
 
 export function AppsPickerModal({ client, onFinished, ...props }: Props): JSX.Element {
-    const pinnedIds = usePinnedAppIds(client);
+    const pinnedIds = shownPinnedIds(usePinnedAppIds(client));
     useWidgetAppEntries(client); // re-render when the user's widget apps change
     useGameAppEntries(client); // and their game apps
     useAppPreferences(client); // and when the user hides apps or turns them off

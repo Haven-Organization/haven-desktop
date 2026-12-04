@@ -22,7 +22,7 @@ import {
     WIDGET_TYPE,
     widgetAppRoomId,
 } from "./widgetApps";
-import { needsRoom, typeWithoutRoom, widgetTemplate } from "./widgetTemplate";
+import { needsRoom, typeWithoutRoom, widgetIdentity, widgetTemplate } from "./widgetTemplate";
 import { acceptWidgetUpdate, followWidgetUpdate, ignoreWidgetUpdate, widgetUpdateToAsk } from "./widgetUpdates";
 import { getWidgetAppStatus } from "./widgetAppStatus";
 import { findOwnRemovals, isOwnRemoval } from "./useWidgetAppsWatcher";
@@ -115,6 +115,19 @@ describe("widgetTemplate", () => {
         ["https://w.example/?myWidgetId=1", "https://w.example/?myWidgetId=1"],
     ])("of %s", (url, template) => {
         expect(widgetTemplate(url)).toBe(template);
+    });
+
+    it("is the same widget whatever placeholders a copy asks for", () => {
+        const bundled = "https://w.example/widget?matrix_user_id=$matrix_user_id&theme=$theme";
+        const roomCopy =
+            "https://w.example/widget?matrix_user_id=$matrix_user_id&matrix_room_id=$matrix_room_id&theme=$theme&widgetId=x";
+        expect(widgetIdentity(roomCopy)).toBe(widgetIdentity(bundled));
+        expect(widgetIdentity("https://w.example/widget?b=2&a=1")).toBe(
+            widgetIdentity("https://w.example/widget?a=1&b=2"),
+        );
+        expect(widgetIdentity("https://w.example/widget?a=1")).not.toBe(widgetIdentity("https://w.example/widget?a=2"));
+        expect(widgetIdentity("https://w.example/widget")).not.toBe(widgetIdentity("https://w.example/other"));
+        expect(widgetIdentity("https://w.example/widget#/a")).not.toBe(widgetIdentity("https://w.example/widget#/b"));
     });
 
     it("knows which widgets need a room, and what others run as without one", () => {

@@ -24,6 +24,28 @@ export function widgetTemplate(url: string): string {
     return base.slice(0, queryAt) + (params.length ? `?${params.join("&")}` : "") + hash;
 }
 
+/**
+ * What a widget's URL says about which widget it is: the URL without the parameters Element fills
+ * in when it's loaded ("$matrix_user_id" and such) or the widget id. Copies of one widget can ask
+ * for different ones, as a room's copy may ask for the room and the host's bundled one not.
+ */
+export function widgetIdentity(url: string): string {
+    const hashAt = url.indexOf("#");
+    const hash = hashAt >= 0 ? url.slice(hashAt) : "";
+    const base = hashAt >= 0 ? url.slice(0, hashAt) : url;
+    const queryAt = base.indexOf("?");
+    if (queryAt < 0) return url;
+    const params = base
+        .slice(queryAt + 1)
+        .split("&")
+        .filter((param) => {
+            const [name, value = ""] = param.split("=");
+            return param && name !== "widgetId" && !value.includes("$");
+        })
+        .sort();
+    return base.slice(0, queryAt) + (params.length ? `?${params.join("&")}` : "") + hash;
+}
+
 /** Whether the widget's URL says which room it's in. */
 export function usesRoomId(content: Record<string, unknown>): boolean {
     return typeof content.url === "string" && content.url.includes("$matrix_room_id");

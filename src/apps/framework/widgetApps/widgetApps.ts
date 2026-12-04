@@ -22,7 +22,7 @@ import { setAppPinned } from "../pinnedApps";
 import { changeAccountData, readAccountData, useAccountData } from "../accountData";
 import { clearAppSettings, getAppSettings } from "../appSettings";
 import { getBundledWidgets } from "../bundledApps";
-import { usesRoomId, widgetTemplate } from "./widgetTemplate";
+import { usesRoomId, widgetIdentity, widgetTemplate } from "./widgetTemplate";
 
 export const WIDGET_APPS_EVENT_TYPE = "software.haven.apps.widgets";
 export const OLD_WIDGET_APPS_EVENT_TYPE = "software.haven.widget_apps";
@@ -152,11 +152,16 @@ export function findWidgetAppFor(
     entries: WidgetAppEntry[],
     widget: { roomId: string; widgetId: string; url: string },
 ): WidgetAppEntry | undefined {
-    const template = widgetTemplate(widget.url);
+    const identity = widgetIdentity(widget.url);
     return entries.find(
         (e) =>
-            e.content.url === template || (e.linked?.roomId === widget.roomId && e.linked.widgetId === widget.widgetId),
+            isSameWidget(e, identity) || (e.linked?.roomId === widget.roomId && e.linked.widgetId === widget.widgetId),
     );
+}
+
+/** Whether the app is the widget with this identity (widgetIdentity). */
+export function isSameWidget(entry: WidgetAppEntry, identity: string): boolean {
+    return typeof entry.content.url === "string" && widgetIdentity(entry.content.url) === identity;
 }
 
 /** The room a widget app runs in, or null when it runs without one. */

@@ -15,7 +15,8 @@ import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { mediaFromMxc } from "../../../../element-web/apps/web/src/customisations/Media";
 import { type HavenApp } from "../types";
 import { getBundledWidgets } from "../bundledApps";
-import { getWidgetAppEntries, widgetAppHomeAction, type WidgetAppEntry } from "./widgetApps";
+import { getWidgetAppEntries, isSameWidget, widgetAppHomeAction, type WidgetAppEntry } from "./widgetApps";
+import { widgetIdentity } from "./widgetTemplate";
 import { widgetAppName } from "./widgetAppName";
 
 // Lazy for the same reason as Social's view (see social/app.ts): this file is imported at boot by
@@ -65,6 +66,23 @@ function appFor(client: MatrixClient, entry: WidgetAppEntry): HavenApp {
     };
     apps.set(id, app);
     return app;
+}
+
+/**
+ * The user's widget apps that are a widget the host also bundles, each with the bundled app's id.
+ * Adding it from a room on a device whose Haven doesn't bundle it (another host, or Haven Android)
+ * would otherwise show it twice.
+ */
+export function getBundledDuplicates(client: MatrixClient | null | undefined): Map<string, string> {
+    const duplicates = new Map<string, string>();
+    if (!client) return duplicates;
+    const bundled = getBundledWidgets();
+    for (const entry of getWidgetAppEntries(client)) {
+        const identity = widgetIdentity(entry.content.url as string);
+        const match = bundled.find((b) => isSameWidget(b, identity));
+        if (match) duplicates.set(entry.id, match.id);
+    }
+    return duplicates;
 }
 
 /** The widgets the host bundles, then the user's own, in the order they added them. */

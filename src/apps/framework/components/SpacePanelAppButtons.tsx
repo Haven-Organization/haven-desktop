@@ -15,7 +15,7 @@ import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { useContextMenu, toRightOf } from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
-import { getLaunchableApps } from "../registry";
+import { getLaunchableApps, shownAppId, shownPinnedIds } from "../registry";
 import { useAppPreferences } from "../appPreferences";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { usePinnedAppIds } from "../pinnedApps";
@@ -85,8 +85,10 @@ interface Props {
 }
 
 export function SpacePanelAppButtons({ client, isPanelCollapsed }: Props): JSX.Element {
-    const pinnedIds = usePinnedAppIds(client);
-    const activeAppId = useActiveAppId();
+    const pinnedIds = shownPinnedIds(usePinnedAppIds(client));
+    const openAppId = useActiveAppId();
+    // A merged app's page (see getMergedAppIds) shows as the app it's merged into.
+    const activeAppId = openAppId && shownAppId(openAppId);
     // Re-render when the user's widget apps change: they're part of getLaunchableApps.
     useWidgetAppEntries(client);
     useGameAppEntries(client); // and their game apps
@@ -96,7 +98,7 @@ export function SpacePanelAppButtons({ client, isPanelCollapsed }: Props): JSX.E
     useWidgetAppsWatcher(client);
 
     // An app the user hides or turns off while it's open (here or on another device) closes.
-    const activeAppHidden = !!activeAppId && (appPrefs.disabled || appPrefs.hidden.includes(activeAppId));
+    const activeAppHidden = !!openAppId && (appPrefs.disabled || appPrefs.hidden.includes(openAppId));
     useEffect(() => {
         if (activeAppHidden) defaultDispatcher.dispatch({ action: Action.ViewHomePage });
     }, [activeAppHidden]);
