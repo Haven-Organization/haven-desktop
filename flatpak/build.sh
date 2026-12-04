@@ -32,6 +32,18 @@ ln -sfn "$ROOT/flatpak-node/cache/node-gyp" "$HOME/.electron-gyp"
 # Flash games: Ruffle from the vendored npm package (see the manifest), packaged where webpack finds it.
 HAVEN_RUFFLE="$ROOT/ruffle-0.7.1.tgz" node scripts/fetch-ruffle.mjs
 
+# The Fediverse, Bluesky and Nostr widgets, exported from their bridges' sources, which Flathub's
+# manifest puts in bridge-widgets-src/<name> at the commits pinned in scripts/bridge-widgets.json.
+# Without them (a build of a local checkout), the checkout's own res/bridge-widgets/ is used, from
+# scripts/fetch-bridge-widgets.sh.
+if [ -d "$ROOT/bridge-widgets-src" ]; then
+    HAVEN_BRIDGE_WIDGETS_OFFLINE=1 \
+        HAVEN_BRIDGE_WIDGET_SRC_FEDIVERSE="$ROOT/bridge-widgets-src/fediverse" \
+        HAVEN_BRIDGE_WIDGET_SRC_BLUESKY="$ROOT/bridge-widgets-src/bluesky" \
+        HAVEN_BRIDGE_WIDGET_SRC_NOSTR="$ROOT/bridge-widgets-src/nostr" \
+        ./scripts/fetch-bridge-widgets.sh
+fi
+
 (cd element-web/apps/web && HAVEN_INCLUDE_OLD_ROOM_LIST=1 pnpm build)
 
 cp element-web/apps/web/config.sample.json element-web/apps/web/webapp/config.json

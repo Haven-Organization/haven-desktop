@@ -31,6 +31,13 @@ interface HavenConfig {
      */
     webxdc_sandbox_url?: string;
     /**
+     * Where the web app's bridge widgets (bundled apps with a "bundle") are served from: a site of
+     * its own (not Haven's) serving the files in webapp/bridge-widgets/. "{name}" in it is replaced by
+     * the widget's name, to give each a hostname of its own. Without it, the web app opens those
+     * apps' "url" (the bridge's own page) instead. The desktop app serves them itself and ignores this.
+     */
+    bridge_widgets_url?: string;
+    /**
      * "Translate with <site>" on messages in other languages (see translation/). `enabled: false`
      * turns it off for everyone, removing its buttons and settings. `default_service` is the site
      * used until a user picks one (a built-in id such as "google", a `services` id, or "off").
@@ -66,6 +73,12 @@ export function getBundledAppsConfig(): unknown[] {
 /** Per the "haven.webxdc_sandbox_url" config value, or undefined when it isn't set. */
 export function getWebxdcSandboxUrl(): string | undefined {
     const url = getHavenConfig().webxdc_sandbox_url;
+    return typeof url === "string" && url ? url : undefined;
+}
+
+/** Per the "haven.bridge_widgets_url" config value, or undefined when it isn't set. */
+export function getBridgeWidgetsUrl(): string | undefined {
+    const url = getHavenConfig().bridge_widgets_url;
     return typeof url === "string" && url ? url : undefined;
 }
 

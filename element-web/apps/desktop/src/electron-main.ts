@@ -43,6 +43,7 @@ import { setDisplayMediaCallback } from "./displayMediaCallback.js";
 import { setupMacosTitleBar } from "./macos-titlebar.js";
 import { setupMediaAuth } from "./media-auth.js";
 import { isWebxdcNavigationBlocked, WEBXDC_SCHEME, webxdcSandboxFile } from "./webxdc-sandbox.js";
+import { BRIDGE_WIDGET_SCHEME, bridgeWidgetFile } from "./bridge-widgets.js";
 import { EmbedPermissions } from "./embed-permissions.js";
 import { handleWindowClose, revealMainWindow } from "./window-close.js";
 import { type RendererRecovery, setupRendererRecovery } from "./renderer-recovery.js";
@@ -130,6 +131,17 @@ protocol.registerSchemesAsPrivileged([
             secure: true,
             supportFetchAPI: true,
             allowServiceWorkers: true,
+        },
+    },
+    // Haven: the bridge widgets built into the app, each on an origin of its own - see bridge-widgets.ts.
+    {
+        scheme: BRIDGE_WIDGET_SCHEME,
+        privileges: {
+            standard: true,
+            secure: true,
+            supportFetchAPI: true,
+            corsEnabled: true,
+            stream: true,
         },
     },
 ]);
@@ -240,6 +252,11 @@ app.on("ready", async () => {
 
     protocol.registerFileProtocol(WEBXDC_SCHEME, (request, callback) => {
         const file = request.method === "GET" ? webxdcSandboxFile(request.url, asarPath) : undefined;
+        callback(file ? { path: file } : { error: -6 }); // FILE_NOT_FOUND
+    });
+
+    protocol.registerFileProtocol(BRIDGE_WIDGET_SCHEME, (request, callback) => {
+        const file = request.method === "GET" ? bridgeWidgetFile(request.url, asarPath) : undefined;
         callback(file ? { path: file } : { error: -6 }); // FILE_NOT_FOUND
     });
 

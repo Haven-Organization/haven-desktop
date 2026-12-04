@@ -9,7 +9,7 @@
 import { logger } from "matrix-js-sdk/src/logger";
 
 import { mediaFromMxc } from "../../../element-web/apps/web/src/customisations/Media";
-import { getBundledAppsConfig, isAppEnabled } from "./config";
+import { getBridgeWidgetsUrl, getBundledAppsConfig, isAppEnabled } from "./config";
 import { type GameAppEntry } from "./gameApps/gameApps";
 import { type WidgetAppEntry } from "./widgetApps/widgetApps";
 import { widgetTemplate } from "./widgetApps/widgetTemplate";
@@ -60,22 +60,57 @@ function gameFrom(id: string, e: Record<string, unknown>): GameAppEntry | undefi
     };
 }
 
+const BRIDGE_WIDGET_NAME = /^[a-z0-9]{1,32}$/;
+
+/**
+ * The page of a bridge widget built into Haven (scripts/fetch-bridge-widgets.sh), on an origin of
+ * its own, or undefined when this app has none to give. Widgets are given allow-same-origin, so on
+ * Haven's own origin one could reach the user's session.
+ */
+export function bridgeWidgetPage(name: string): string | undefined {
+    if (!BRIDGE_WIDGET_NAME.test(name)) return undefined;
+    if (window.electron) return `haven-widget://${name}/index.html`;
+    const configured = getBridgeWidgetsUrl();
+    if (!configured) return undefined;
+    let url: URL;
+    try {
+        url = new URL(configured.replaceAll("{name}", name), window.location.href);
+    } catch {
+        logger.warn("haven.bridge_widgets_url isn't a URL; using the bridges' own pages");
+        return undefined;
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
+    if (url.origin === window.location.origin) {
+        logger.warn("haven.bridge_widgets_url must be on another origin; using the bridges' own pages");
+        return undefined;
+    }
+    url.search = "";
+    url.hash = "";
+    if (!url.pathname.endsWith("/")) url.pathname += "/";
+    return url.href + "index.html";
+}
+
 function widgetFrom(id: string, e: Record<string, unknown>): WidgetAppEntry | undefined {
     const name = str(e.name);
     const url = str(e.url);
     if (!name || !url || !/^https?:\/\//i.test(url)) return undefined;
     const data = e.data && typeof e.data === "object" && !Array.isArray(e.data) ? (e.data as object) : undefined;
+    const bundle = str(e.bundle);
+    const page = bundle ? bridgeWidgetPage(bundle) : undefined;
+    if (bundle && !BRIDGE_WIDGET_NAME.test(bundle)) logger.warn(`Ignoring the bundle of ${id}: not a widget name`);
     return {
         id: bundledAppId(id),
         content: {
             type: str(e.widget_type) ?? "m.custom",
-            url: widgetTemplate(url),
+            // A bridge widget's copy takes the parameters the bridge's own page does.
+            url: page ? `${page}?user=$matrix_user_id&theme=$theme` : widgetTemplate(url),
             name,
             ...(data ? { data } : {}),
             ...(str(e.avatar) ? { avatar_url: str(e.avatar) } : {}),
         },
         bundled: true,
         ...(e.world_relay === true && relayOrigin(url) ? { worldRelay: true as const } : {}),
+        ...(page ? { bridgeWidget: bundle, hostedUrl: widgetTemplate(url) } : {}),
     };
 }
 

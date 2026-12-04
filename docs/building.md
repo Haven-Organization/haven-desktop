@@ -47,6 +47,73 @@ Flash games run in the same sandbox as webxdc games. On the web, that's the sand
 Haven unless `haven.webxdc_sandbox_url` is set in `config.json` (see
 [configure.md](configure.md#game-sandbox)).
 
+## Bridge widgets
+
+The Fediverse, Bluesky and Nostr apps are widgets made by Haven's bridges
+([matrix-appservice-activitypub](https://github.com/Haven-Organization/matrix-appservice-activitypub),
+[matrix-appservice-atproto](https://github.com/Haven-Organization/matrix-appservice-atproto) and
+[matrix-appservice-nostr](https://github.com/Haven-Organization/matrix-appservice-nostr)). Their
+code isn't kept in this repo: `./scripts/setup.sh` gets it from those repos, through
+`scripts/fetch-bridge-widgets.sh`. For each widget listed in `scripts/bridge-widgets.json`, that
+script:
+
+1. checks out the bridge at the commit pinned there (`commit`);
+2. installs the bridge's Python dependencies (its `requirements.txt`) in a virtualenv of its own;
+3. runs the bridge's own export, `python -m bridge.widget_export <out> --live <origin> ...`, with
+   the origins in `live`;
+4. puts the result in `element-web/apps/web/res/bridge-widgets/<name>/` (not tracked by git), with a
+   `config.json` written from that widget's `config` in the same file, and a `SOURCE.txt` saying
+   what it was made from.
+
+The build copies that folder to `bridge-widgets/` in the web app, which the desktop app wraps.
+This needs `git` and Python 3 (`python3`, or set `HAVEN_PYTHON`), and network access the first time
+a commit is fetched. Exports are cached by commit in `~/.cache/haven/bridge-widgets` (or under
+`$XDG_CACHE_HOME`), so after that, `setup.sh` only copies them.
+
+Each export is a page (`index.html`), the code it runs (`page/loader.js` and files named by a hash
+of their content), its fonts, and a `README.txt` from the bridge that explains its `config.json`
+in full. What Haven sets there:
+
+- `live`: users of these homeservers run their bridge's current page in the bundled one, so fixes
+  to the widget reach them without a new Haven release. If the bridge doesn't answer within 3
+  seconds, or its page fails to load or start, they get the bundled page. Only the origins given to
+  the export with `--live` can ever be loaded live: they're baked into the page's
+  Content-Security-Policy. To add a bridge here, add it to both `live` lists in
+  `scripts/bridge-widgets.json`.
+- `bridges`: which bridge the page signs in to, by the user's homeserver. Users of the homeservers
+  with a bridge of their own sign in to it straight away. Everyone else (`"servers": ["*"]`, with
+  `"sign_in": "ask"`) starts without a bridge, browsing the networks directly, and is offered
+  haven.software's bridge with a Sign In button.
+- `instances` (Fediverse only): the instances Home lists to start with.
+
+The widget signs in with the same OpenID token the bridge's own widget asks for. Haven gives it
+without asking the user, as it's part of Haven.
+
+To update a widget to a newer version of its bridge, change its `commit` in
+`scripts/bridge-widgets.json` to the new commit (its full hash) and run
+`./scripts/fetch-bridge-widgets.sh` (or `setup.sh`) again. The new export's files have new names,
+since they're named by their content. To try changes to a bridge before pinning them, point the
+script at your own checkout: `HAVEN_BRIDGE_WIDGET_SRC_FEDIVERSE=/path/to/matrix-appservice-activitypub`
+(or `_BLUESKY`, `_NOSTR`) exports that widget from it as it is, without the cache.
+
+The Flatpak build (`flatpak/build.sh`) doesn't run `setup.sh`. Flathub builds without network
+access, so its manifest lists each bridge's repo as a source, at the commits pinned in
+`scripts/bridge-widgets.json` (update both together), and `build.sh` exports them with
+`HAVEN_BRIDGE_WIDGETS_OFFLINE=1`: from those checkouts, with the SDK's Python as it is. A build of
+a local checkout with `flatpak/software.haven.HavenDesktop.yml` has no such sources and uses the
+checkout's own `res/bridge-widgets/`, so run `./scripts/fetch-bridge-widgets.sh` first.
+
+`HAVEN_BRIDGE_WIDGETS=off ./scripts/setup.sh` builds without them, removing any an earlier run
+left. Then leave `bundle` out of the apps in `config.json` (see below), or the desktop app has
+nothing to open for them.
+
+**Each widget has to run on an origin other than Haven's.** Widgets are given
+`allow-same-origin`, so on Haven's own origin one could read Haven's storage, the user's session
+included. The desktop app serves each from an origin of its own, `haven-widget://<name>/`. The web
+app needs them served from another site, given as `haven.bridge_widgets_url` in `config.json`;
+without it, the web app opens the bridges' own hosted pages instead. See
+[configure.md](configure.md#bridge-widgets) for the config.
+
 ## Build options
 
 ### Web (and shared by desktop, since desktop wraps the web build)
@@ -83,6 +150,10 @@ Set these as environment variables before `./scripts/setup.sh`. All are optional
   Without it, `setup.sh` removes any copy an earlier run left, so the build doesn't play Flash and
   shows `.swf` files as plain files. The copy lives in `element-web/apps/web/res/ruffle/`
   (not tracked by git); see `scripts/fetch-ruffle.mjs`.
+
+- `HAVEN_BRIDGE_WIDGETS=off`: build without the Fediverse, Bluesky and Nostr widgets, which are
+  otherwise exported from their bridges' repos. See [Bridge widgets](#bridge-widgets).
+- `HAVEN_PYTHON`: the Python 3 used to export the bridge widgets (default `python3`).
 
 There's no build-time option for the login/register footer links (customizing or removing them
 entirely) or for disabling apps - both are `config.json` options instead, see

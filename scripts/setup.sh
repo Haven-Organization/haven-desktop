@@ -38,6 +38,9 @@
 # ruffle.js in it, Ruffle's "web-selfhosted" .zip, or an npm package .tgz). Off by default: Ruffle
 # adds about 29 MB to the build. See scripts/fetch-ruffle.mjs.
 #
+# Set HAVEN_BRIDGE_WIDGETS=off to build without the Fediverse, Bluesky and Nostr widgets, which are
+# otherwise exported from their bridges' repos (see scripts/fetch-bridge-widgets.sh).
+#
 # Unlike HAVEN_NO_BRANDING, HAVEN_LOGIN_BACKGROUND/HAVEN_NOTIFICATION_SOUND/HAVEN_RUFFLE aren't meant
 # to be hidden - a host running their own build is expected to reach for them.
 
@@ -255,6 +258,10 @@ pnpm install
 # After the install: it reads .zip copies with a dependency of Haven's. Unset, it removes any copy
 # an earlier run left, so the build has no Flash support.
 node "$ROOT_DIR/scripts/fetch-ruffle.mjs"
+
+# The Fediverse, Bluesky and Nostr widgets, from their bridges' repos at the commits pinned in
+# scripts/bridge-widgets.json. HAVEN_BRIDGE_WIDGETS=off leaves them out.
+"$ROOT_DIR/scripts/fetch-bridge-widgets.sh"
 
 echo ""
 echo "Done. See the README for how to build and run the web and desktop apps."

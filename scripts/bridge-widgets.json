@@ -1,0 +1,52 @@
+{
+    "//": "The Fediverse, Bluesky and Nostr widgets built into Haven, fetched from their bridges' repos by scripts/fetch-bridge-widgets.sh. See \"Bridge widgets\" in docs/building.md.",
+    "fediverse": {
+        "repo": "https://github.com/Haven-Organization/matrix-appservice-activitypub",
+        "commit": "f7bc40b96b8219e447fd57ce2e2b6993911a6c1b",
+        "live": ["https://glowers.club", "https://haven.software"],
+        "config": {
+            "live": [
+                { "url": "https://glowers.club", "servers": ["glowers.club"] },
+                { "url": "https://haven.software", "servers": ["haven.software"] }
+            ],
+            "bridges": [
+                { "url": "https://glowers.club", "servers": ["glowers.club"] },
+                { "url": "https://haven.software", "servers": ["haven.software"] },
+                { "url": "https://haven.software", "servers": ["*"], "sign_in": "ask" }
+            ],
+            "instances": ["fosstodon.org", "mas.to"]
+        }
+    },
+    "bluesky": {
+        "repo": "https://github.com/Haven-Organization/matrix-appservice-atproto",
+        "commit": "e152eea313a6909425d67a3b06fcd30a44260b27",
+        "live": ["https://pds.glowers.club", "https://pds.haven.software"],
+        "config": {
+            "live": [
+                { "url": "https://pds.glowers.club", "servers": ["glowers.club"] },
+                { "url": "https://pds.haven.software", "servers": ["haven.software"] }
+            ],
+            "bridges": [
+                { "url": "https://pds.glowers.club", "servers": ["glowers.club"] },
+                { "url": "https://pds.haven.software", "servers": ["haven.software"] },
+                { "url": "https://pds.haven.software", "servers": ["*"], "sign_in": "ask" }
+            ]
+        }
+    },
+    "nostr": {
+        "repo": "https://github.com/Haven-Organization/matrix-appservice-nostr",
+        "commit": "78def390ab46d33794a3fda56f9c95812e1741cd",
+        "live": ["https://nostr.glowers.club", "https://nostr.haven.software"],
+        "config": {
+            "live": [
+                { "url": "https://nostr.glowers.club", "servers": ["glowers.club"] },
+                { "url": "https://nostr.haven.software", "servers": ["haven.software"] }
+            ],
+            "bridges": [
+                { "url": "https://nostr.glowers.club", "servers": ["glowers.club"] },
+                { "url": "https://nostr.haven.software", "servers": ["haven.software"] },
+                { "url": "https://nostr.haven.software", "servers": ["*"], "sign_in": "ask" }
+            ]
+        }
+    }
+}

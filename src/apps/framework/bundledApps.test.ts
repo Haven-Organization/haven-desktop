@@ -2,9 +2,12 @@
 // Haven: widgets and games the host bundles, from config.json.
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { config } = vi.hoisted(() => ({ config: { list: [] as unknown[], off: "" } }));
+const { config } = vi.hoisted(() => ({
+    config: { list: [] as unknown[], off: "", bridgeWidgetsUrl: undefined as string | undefined },
+}));
 vi.mock("./config", () => ({
     getBundledAppsConfig: () => config.list,
+    getBridgeWidgetsUrl: () => config.bridgeWidgetsUrl,
     isAppEnabled: (id: string) => id !== config.off,
 }));
 vi.mock("../../../element-web/apps/web/src/customisations/Media", () => ({
@@ -12,11 +15,15 @@ vi.mock("../../../element-web/apps/web/src/customisations/Media", () => ({
 }));
 
 import { getBundledGames, getBundledWidgets } from "./bundledApps";
+import { isSameWidget } from "./widgetApps/widgetApps";
+import { widgetIdentity } from "./widgetApps/widgetTemplate";
 
 describe("bundled apps", () => {
     beforeEach(() => {
         config.off = "";
         config.list = [];
+        config.bridgeWidgetsUrl = undefined;
+        delete (window as { electron?: unknown }).electron;
     });
 
     it("takes games from the build, the web or an mxc", () => {
@@ -56,6 +63,53 @@ describe("bundled apps", () => {
         ];
         expect(getBundledGames().map((game) => game.name)).toEqual(["E"]);
         expect(getBundledWidgets()).toEqual([]);
+    });
+
+    describe("bridge widgets", () => {
+        const hosted = "https://pds.example/widget?matrix_user_id=$matrix_user_id&theme=$theme";
+        const entry = { id: "bluesky", type: "widget", name: "Bluesky", url: hosted, bundle: "bluesky" };
+
+        it("open Haven's own copy in the desktop app, on an origin of its own", () => {
+            (window as { electron?: unknown }).electron = {};
+            config.list = [entry];
+            const [widget] = getBundledWidgets();
+            expect(widget.content.url).toBe("haven-widget://bluesky/index.html?user=$matrix_user_id&theme=$theme");
+            expect(widget).toMatchObject({ bridgeWidget: "bluesky", hostedUrl: hosted });
+        });
+
+        it("open the copy at haven.bridge_widgets_url on the web", () => {
+            config.bridgeWidgetsUrl = "https://{name}.widgets.example/bridge-widgets/{name}";
+            config.list = [entry];
+            expect(getBundledWidgets()[0].content.url).toBe(
+                "https://bluesky.widgets.example/bridge-widgets/bluesky/index.html?user=$matrix_user_id&theme=$theme",
+            );
+        });
+
+        it("open the bridge's own page without a copy on another origin", () => {
+            config.list = [entry];
+            expect(getBundledWidgets()[0].content.url).toBe(hosted);
+            expect(getBundledWidgets()[0].bridgeWidget).toBeUndefined();
+
+            config.bridgeWidgetsUrl = "/bridge-widgets/{name}/";
+            config.list = [{ ...entry }];
+            expect(getBundledWidgets()[0].content.url).toBe(hosted);
+        });
+
+        it("ignore a bundle that isn't a widget name", () => {
+            (window as { electron?: unknown }).electron = {};
+            config.list = [{ ...entry, bundle: "../bluesky" }];
+            expect(getBundledWidgets()[0].content.url).toBe(hosted);
+        });
+
+        it("are the same widget as a room's copy of the bridge's page", () => {
+            (window as { electron?: unknown }).electron = {};
+            config.list = [entry];
+            const [widget] = getBundledWidgets();
+            const roomCopy =
+                "https://pds.example/widget?theme=$theme&matrix_user_id=$matrix_user_id&matrix_room_id=$matrix_room_id";
+            expect(isSameWidget(widget, widgetIdentity(roomCopy))).toBe(true);
+            expect(isSameWidget(widget, widgetIdentity("https://other.example/widget"))).toBe(false);
+        });
     });
 
     it("has none of a kind the host turned off", () => {

@@ -101,6 +101,42 @@ A game's save and moves are kept by a hash of its file, so a new version of the 
 `flash` says what kind of file it is when its url doesn't end in `.swf`; `icon` is an image served
 with Haven, an https URL or an `mxc://` URI.
 
+### Bridge widgets
+
+The Fediverse, Bluesky and Nostr widgets are built into Haven (see
+[building.md](building.md#bridge-widgets)). A widget entry with `bundle` opens Haven's copy of one
+instead of its `url`:
+
+```json
+{
+    "id": "bluesky",
+    "type": "widget",
+    "name": "Bluesky",
+    "bundle": "bluesky",
+    "url": "https://pds.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
+    "avatar": "mxc://example.org/abcdef"
+}
+```
+
+`bundle` is the widget's name in the build: `fediverse`, `bluesky` or `nostr`. `url` is still
+needed: it's the bridge's own page, opened where Haven's copy can't be (see below), and copies of
+that page in rooms count as this app, showing once in the user's apps. Which bridges the copy uses
+is set when it's built, not here.
+
+The desktop app serves each copy from an origin of its own. The web app needs them on a site other
+than Haven's, as widgets can reach the storage of the site they're on. Serve the build's
+`bridge-widgets/` folder from one and point Haven at it:
+
+```json
+"haven": {
+    "bridge_widgets_url": "https://{name}.widgets.example.org/bridge-widgets/{name}/"
+}
+```
+
+`{name}` is replaced by the widget's name, so with a wildcard DNS record and certificate each widget
+gets a hostname of its own; a single hostname without `{name}` works too. On Haven's own origin it's
+ignored. Without it, the web app opens each app's `url`.
+
 ## Blockquote style
 
 A message line starting with `> ` renders as stock Element's normal blockquote (a bordered,

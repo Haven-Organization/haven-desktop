@@ -45,5 +45,34 @@
         "brand": "Element Call",
         "disable": false,
         "use_exclusively": false
+    },
+    "haven": {
+        "apps": {
+            "bundled": [
+                {
+                    "id": "fediverse",
+                    "type": "widget",
+                    "name": "Fediverse",
+                    "bundle": "fediverse",
+                    "url": "https://haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
+                    "avatar": "https://haven.software/widget/icon"
+                },
+                {
+                    "id": "bluesky",
+                    "type": "widget",
+                    "name": "Bluesky",
+                    "bundle": "bluesky",
+                    "url": "https://pds.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
+                    "avatar": "https://pds.haven.software/widget/icon"
+                },
+                {
+                    "id": "nostr",
+                    "type": "widget",
+                    "name": "Nostr",
+                    "bundle": "nostr",
+                    "url": "https://nostr.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme"
+                }
+            ]
+        }
     }
 }

@@ -50,6 +50,13 @@ export interface WidgetAppEntry {
     bundled?: boolean;
     /** Bundled, and may ask to act as the user in worlds (worldRelay/relay.ts). Only ever from the host's config. */
     worldRelay?: true;
+    /**
+     * Bundled, and served from Haven's own copy of a bridge's widget (bundledApps.ts): the widget's
+     * name. Only ever from the host's config.
+     */
+    bridgeWidget?: string;
+    /** The bridge's own page for a bridge widget, which copies of it in rooms are. */
+    hostedUrl?: string;
 }
 
 const str = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -161,7 +168,8 @@ export function findWidgetAppFor(
 
 /** Whether the app is the widget with this identity (widgetIdentity). */
 export function isSameWidget(entry: WidgetAppEntry, identity: string): boolean {
-    return typeof entry.content.url === "string" && widgetIdentity(entry.content.url) === identity;
+    const urls = [entry.content.url, entry.hostedUrl];
+    return urls.some((url) => typeof url === "string" && widgetIdentity(url) === identity);
 }
 
 /** The room a widget app runs in, or null when it runs without one. */

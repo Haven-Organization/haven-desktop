@@ -71,6 +71,11 @@ jobs:
             - name: Enable corepack
               run: corepack enable
 
+            # setup.sh exports the bridge widgets with each bridge's own Python dependencies.
+            - uses: actions/setup-python@v5
+              with:
+                  python-version: "3.12"
+
             - name: Install dependencies
               run: ./scripts/setup.sh
 

@@ -694,6 +694,13 @@ export class ElementWidgetDriver extends WidgetDriver {
     public async askOpenID(observer: SimpleObservable<IOpenIDUpdate>): Promise<void> {
         // haven patch: an app with a world relay never gets a token
         if (this.havenApp?.relayOrigin) return observer.update({ state: OpenIDRequestState.Blocked });
+        // haven patch: a bridge widget built into Haven signs in to its bridge as the hosted one would
+        if (this.havenApp?.bridgeWidget) {
+            return observer.update({
+                state: OpenIDRequestState.Allowed,
+                token: await MatrixClientPeg.safeGet().getOpenIdToken(),
+            });
+        }
 
         // Try the new module API first, then fall back to legacy path
         const approved = await ModuleApi.instance.widgetLifecycle.preapproveIdentity(

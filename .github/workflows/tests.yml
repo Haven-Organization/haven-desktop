@@ -187,6 +187,8 @@ jobs:
                   PNPM_CONFIG_PM_ON_FAIL: ignore
                   npm_config_pm_on_fail: ignore
                   HAVEN_NO_BRANDING: "1"
+                  # Only type-checked here: the bridge widgets aren't needed.
+                  HAVEN_BRIDGE_WIDGETS: "off"
               # The checkout is shallow, so fetch just the branding commit and its parent, which is
               # all the revert reads. Without them setup.sh stops (it used to revert nothing and pass).
               run: |
