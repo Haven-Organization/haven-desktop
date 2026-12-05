@@ -8,17 +8,16 @@
  * shelf only ever holds a single pending file.
  */
 
-import React, { type JSX, useEffect, useState } from "react";
+import React, { type JSX } from "react";
 import CloseIcon from "@vector-im/compound-design-tokens/assets/web/icons/close";
 import DocumentIcon from "@vector-im/compound-design-tokens/assets/web/icons/document";
 import LocationPinIcon from "@vector-im/compound-design-tokens/assets/web/icons/location-pin";
 import MicOnIcon from "@vector-im/compound-design-tokens/assets/web/icons/mic-on";
 
 import Spinner from "../../../../element-web/apps/web/src/components/views/elements/Spinner";
-import { mediaFromMxc } from "../../../../element-web/apps/web/src/customisations/Media";
-import { decryptFile } from "../../../../element-web/apps/web/src/utils/DecryptFile";
 import { type PendingAttachment } from "../utils/postAttachment";
 import { type StagedMedia } from "../utils/postEdit";
+import { useMediaPreviewUrl } from "../utils/mediaPreview";
 
 interface Props {
     /** A newly picked file, or media the post already has (see postEdit.ts). */
@@ -28,38 +27,10 @@ interface Props {
     onRemove: () => void;
 }
 
-/**
- * A preview image for media that's already uploaded: its thumbnail, or the image itself, decrypted
- * first in an encrypted room. Null while loading, and for anything without one.
- */
+/** A preview image for media that's already uploaded (see mediaPreview.ts). */
 function useStagedMediaPreview(media: StagedMedia | null): string | null {
-    const [url, setUrl] = useState<string | null>(null);
-    useEffect(() => {
-        setUrl(null);
-        if (!media || (media.kind !== "image" && media.kind !== "video")) return;
-        const content = media.content as Record<string, any>;
-        const info = content.info ?? {};
-        const encrypted = info.thumbnail_file ?? (media.kind === "image" ? content.file : undefined);
-        if (!encrypted) {
-            const mxc = info.thumbnail_url ?? (media.kind === "image" ? content.url : undefined);
-            if (mxc) setUrl(mediaFromMxc(mxc).getThumbnailOfSourceHttp(192, 192, "scale"));
-            return;
-        }
-        let objectUrl: string | null = null;
-        let canceled = false;
-        decryptFile(encrypted, info.thumbnail_info ?? info)
-            .then((blob) => {
-                if (canceled) return;
-                objectUrl = URL.createObjectURL(blob);
-                setUrl(objectUrl);
-            })
-            .catch(() => {});
-        return () => {
-            canceled = true;
-            if (objectUrl) URL.revokeObjectURL(objectUrl);
-        };
-    }, [media]);
-    return url;
+    const kind = media?.kind === "image" || media?.kind === "video" ? media.kind : undefined;
+    return useMediaPreviewUrl(media?.content as Record<string, any> | undefined, kind);
 }
 
 function isStagedMedia(attachment: PendingAttachment | StagedMedia): attachment is StagedMedia {
