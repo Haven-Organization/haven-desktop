@@ -107,6 +107,10 @@ function widgetFrom(id: string, e: Record<string, unknown>): WidgetAppEntry | un
             name,
             ...(data ? { data } : {}),
             ...(str(e.avatar) ? { avatar_url: str(e.avatar) } : {}),
+            // The copy's code is loaded after its page (from the bridge, or the copy's own), so it
+            // isn't listening yet when the page has loaded: what it may do is asked once it says
+            // it's ready (content_loaded), or it never gets anything, such as opening Matrix links.
+            ...(page ? { waitForIframeLoad: false } : {}),
         },
         bundled: true,
         ...(e.world_relay === true && relayOrigin(url) ? { worldRelay: true as const } : {}),

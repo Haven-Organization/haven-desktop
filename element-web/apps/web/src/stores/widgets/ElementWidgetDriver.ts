@@ -270,6 +270,10 @@ export class ElementWidgetDriver extends WidgetDriver {
                 OIDCState.Allowed,
             );
         }
+
+        // haven patch: the Fediverse, Bluesky and Nostr widgets built into Haven open Matrix links
+        // in Haven without asking, as part of it (as they're given an OpenID token, see askOpenID)
+        if (this.havenApp?.bridgeWidget) this.allowedCapabilities.add(MatrixCapabilities.MSC2931Navigate);
     }
 
     public async validateCapabilities(requested: Set<Capability>): Promise<Set<Capability>> {

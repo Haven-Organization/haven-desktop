@@ -75,6 +75,8 @@ describe("bundled apps", () => {
             const [widget] = getBundledWidgets();
             expect(widget.content.url).toBe("haven-widget://bluesky/index.html?user=$matrix_user_id&theme=$theme");
             expect(widget).toMatchObject({ bridgeWidget: "bluesky", hostedUrl: hosted });
+            // Its code loads after the page, so it's asked what it may do once it says it's ready.
+            expect(widget.content.waitForIframeLoad).toBe(false);
         });
 
         it("open the copy at haven.bridge_widgets_url on the web", () => {
@@ -89,6 +91,7 @@ describe("bundled apps", () => {
             config.list = [entry];
             expect(getBundledWidgets()[0].content.url).toBe(hosted);
             expect(getBundledWidgets()[0].bridgeWidget).toBeUndefined();
+            expect(getBundledWidgets()[0].content.waitForIframeLoad).toBeUndefined();
 
             config.bridgeWidgetsUrl = "/bridge-widgets/{name}/";
             config.list = [{ ...entry }];

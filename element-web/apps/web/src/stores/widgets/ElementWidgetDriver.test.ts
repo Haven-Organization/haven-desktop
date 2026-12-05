@@ -106,6 +106,21 @@ describe("ElementWidgetDriver", () => {
         expect(dialog).not.toHaveBeenCalled();
     });
 
+    it("lets a bridge widget built into Haven open Matrix links in Haven without asking", async () => {
+        const widget = new Widget({
+            id: "haven_bundled:bluesky",
+            creatorUserId: "@alice:example.org",
+            type: "m.custom",
+            url: "haven-widget://bluesky/index.html",
+        });
+        const navigate = new Set(["org.matrix.msc2931.navigate"]);
+        const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: true as const };
+        const dialog = vi.mocked(Modal.createDialog).mockClear();
+        const driver = new ElementWidgetDriver(widget, WidgetKind.Account, true, undefined, true, app);
+        expect(await driver.validateCapabilities(navigate)).toEqual(navigate);
+        expect(dialog).not.toHaveBeenCalled();
+    });
+
     it("keeps what apps were allowed apart from room widgets with their ids", async () => {
         const widget = (url: string): Widget =>
             new Widget({ id: "haven_notes", creatorUserId: "@alice:example.org", type: "example", url });
