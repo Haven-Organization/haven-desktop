@@ -21,7 +21,7 @@ import {
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
-import { calculateRoomVia } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
+import { calculateRoomVia, parsePermalink } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import {
     uploadFile,
     infoForImageFile,
@@ -41,6 +41,13 @@ import { markPendingLeave } from "./pendingRoomLeave";
 import { resolveThreadRootId } from "./thread-relations";
 import { applyMarkdownAndEmote } from "./socialSlashCommands";
 import { attachMentions } from "./mentionPills";
+import {
+    addQuoteFallback,
+    addReplyFallback,
+    canRepostInline,
+    plainRepostContent,
+    type RelatedPost,
+} from "./postFallback";
 
 /** Dispatched whenever the user's MSC4501 profile_room_id link is set or cleared, so any mounted
  *  component with its own cached copy (e.g. useProfileRoomLink) knows to re-fetch it — needed
@@ -170,7 +177,10 @@ export async function clearProfileRoomLink(client: MatrixClient): Promise<void> 
  *  single-field one Synapse apparently doesn't extend to arbitrary keys. */
 export async function getProfileRoomLink(client: MatrixClient, userId: string): Promise<string | null> {
     try {
-        const profile = (await withTimeout(client.getProfileInfo(userId), 15_000)) as unknown as Record<string, unknown>;
+        const profile = (await withTimeout(client.getProfileInfo(userId), 15_000)) as unknown as Record<
+            string,
+            unknown
+        >;
         const value = profile[MSC4501_PROFILE_ROOM_KEY];
         if (value && typeof value === "object" && typeof (value as ProfileRoomLinkValue).room_id === "string") {
             return (value as ProfileRoomLinkValue).room_id || null;
@@ -421,6 +431,14 @@ function currentPostEventType(): string {
 }
 
 /**
+ * Whether posts go out as m.room.message, which clients without MSC4501 show: then a repost, quote
+ * post or cross-posted reply carries a header line for them, as the bridges' do (postFallback.ts).
+ */
+function postsAreRoomMessages(): boolean {
+    return currentPostEventType() === "m.room.message";
+}
+
+/**
  * Haven: whether you can post in a room - you've joined it and its power levels let you send the
  * event type a post goes out as. Following someone joins their profile room, which usually only
  * its owner can post in, so being a member isn't enough.
@@ -537,9 +555,9 @@ export async function sendComment(
     // Only here, not on the profile cross-post below, so a mentioned user is notified once.
     attachMentions(content, client.getUserId());
     content["m.relates_to"] = {
-        rel_type: "m.thread",
-        event_id: rootEventId,
-        is_falling_back: false,
+        "rel_type": "m.thread",
+        "event_id": rootEventId,
+        "is_falling_back": false,
         "m.in_reply_to": {
             event_id: parentEventId,
         },
@@ -642,19 +660,35 @@ export async function sendRepost(
     reposted: RepostContent,
     file?: File,
 ): Promise<{ reactionSent: boolean }> {
-    const content: Record<string, unknown> = file
-        ? await buildMediaMessageContent(client, targetRoomId, file, body)
-        : { body, msgtype: "m.text", format: "plain" };
     const via = roomViaFor(client, reposted.room_id);
-    content[MSC4501_RELATES_TO_KEY] = {
+    const related: RelatedPost = { ...reposted, via };
+    const relation: Record<string, unknown> = {
         rel_type: MSC4501_REL_TYPE_REPOST,
         event_id: reposted.event_id,
         room_id: reposted.room_id,
         ...(via.length ? { via } : {}),
         sender: reposted.sender,
         ...(reposted.displayname ? { displayname: reposted.displayname } : {}),
-        content: reposted.content,
     };
+    // A plain repost: no words of the reposter's own, the body only a link to the post.
+    const trimmed = body.trim();
+    const isPlainRepost = !file && (!trimmed || parsePermalink(trimmed)?.eventId === reposted.event_id);
+    let content: Record<string, unknown>;
+    if (isPlainRepost && postsAreRoomMessages()) {
+        // As the bridges send theirs: a copy of the post where it can be one (content_inline), so
+        // a client without MSC4501 shows its media too, under a "🔁 reposted X's post:" line.
+        const inline = canRepostInline(reposted.content);
+        content = plainRepostContent(related, inline);
+        content[MSC4501_RELATES_TO_KEY] = inline
+            ? { ...relation, content_inline: true }
+            : { ...relation, content: reposted.content };
+    } else {
+        content = file
+            ? await buildMediaMessageContent(client, targetRoomId, file, body)
+            : { body, msgtype: "m.text", format: "plain" };
+        content[MSC4501_RELATES_TO_KEY] = { ...relation, content: reposted.content };
+        if (!isPlainRepost && postsAreRoomMessages()) addQuoteFallback(content, related);
+    }
     await sendPostEvent(client, targetRoomId, content);
     void sendPostReadReceipt(client, reposted.room_id, reposted.event_id);
 
@@ -709,32 +743,29 @@ export async function crossPostReplyToProfile(
     formattedBody?: string,
 ): Promise<void> {
     const via = roomViaFor(client, repliedTo.room_id);
-    await sendPostEvent(client, profileRoomId, {
+    const content: Record<string, unknown> = {
         body,
         msgtype: "m.text",
-        ...(formattedBody
-            ? { format: "org.matrix.custom.html", formatted_body: formattedBody }
-            : { format: "plain" }),
-        [MSC4501_RELATES_TO_KEY]: {
-            rel_type: MSC4501_REL_TYPE_REPLY,
-            event_id: repliedTo.event_id,
-            room_id: repliedTo.room_id,
-            ...(via.length ? { via } : {}),
-            sender: repliedTo.sender,
-            ...(repliedTo.displayname ? { displayname: repliedTo.displayname } : {}),
-            content: repliedTo.content,
-        },
-    });
+        ...(formattedBody ? { format: "org.matrix.custom.html", formatted_body: formattedBody } : { format: "plain" }),
+    };
+    // A "⤵️ Reply to X's post:" line for clients without MSC4501, as the bridges' cross-posted replies have.
+    if (postsAreRoomMessages()) addReplyFallback(content, { ...repliedTo, via });
+    content[MSC4501_RELATES_TO_KEY] = {
+        rel_type: MSC4501_REL_TYPE_REPLY,
+        event_id: repliedTo.event_id,
+        room_id: repliedTo.room_id,
+        ...(via.length ? { via } : {}),
+        sender: repliedTo.sender,
+        ...(repliedTo.displayname ? { displayname: repliedTo.displayname } : {}),
+        content: repliedTo.content,
+    };
+    await sendPostEvent(client, profileRoomId, content);
 }
 
 /**
  * Sends a 👍 reaction (m.reaction / m.annotation) to the given event.
  */
-export async function sendLike(
-    client: MatrixClient,
-    roomId: string,
-    eventId: string,
-): Promise<void> {
+export async function sendLike(client: MatrixClient, roomId: string, eventId: string): Promise<void> {
     await client.sendEvent(roomId, "m.reaction" as any, {
         "m.relates_to": {
             rel_type: "m.annotation",

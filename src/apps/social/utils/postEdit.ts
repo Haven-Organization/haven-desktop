@@ -9,16 +9,11 @@
  *
  * Fields that describe what the post is rather than what it says - a quote post's repost
  * relation, a cross-posted reply's link to the reply - are kept from the original as they are.
+ * The editor opens with a quote post's or cross-posted reply's own words (social.body), and an
+ * m.room.message one gets its header line for clients without MSC4501 again (postFallback.ts).
  */
 
-import {
-    type MatrixClient,
-    MatrixEvent,
-    type Room,
-    EventType,
-    MsgType,
-    RelationType,
-} from "matrix-js-sdk/src/matrix";
+import { type MatrixClient, MatrixEvent, type Room, EventType, MsgType, RelationType } from "matrix-js-sdk/src/matrix";
 
 import { parseEvent } from "../../../../element-web/apps/web/src/editor/deserialize";
 import { PartCreator, Type, type Part } from "../../../../element-web/apps/web/src/editor/parts";
@@ -28,9 +23,12 @@ import {
     MSC4501_EVENT_POST,
     MSC4501_FORMATTED_BODY_KEY,
     MSC4501_RELATES_TO_KEY,
+    MSC4501_REL_TYPE_REPLY,
     MSC4501_REL_TYPE_REPOST,
 } from "./room-classifier";
 import { attachMentions } from "./mentionPills";
+import { resolvePostBody } from "./postBody";
+import { addQuoteFallback, addReplyFallback, type RelatedPost } from "./postFallback";
 import { applyMarkdownAndEmote } from "./socialSlashCommands";
 
 export type StagedMediaKind = "image" | "video" | "audio" | "voice" | "file" | "location";
@@ -182,7 +180,8 @@ export function editDraftFor(
     room: Room,
     event: MatrixEvent,
 ): { body: string; media: StagedMedia | null } {
-    const content = event.getContent();
+    // Its own words, without a header line for clients without MSC4501 (social.body).
+    const content = resolvePostBody(event.getContent());
     if (!MEDIA_MSGTYPES.has(content.msgtype ?? "")) {
         return { body: composerTextFor(client, room, content), media: null };
     }
@@ -237,6 +236,12 @@ export async function buildEditedContent(
     attachMentions(content, client.getUserId());
     for (const [key, value] of Object.entries(original.getContent())) {
         if (isPreservedKey(key)) content[key] = value;
+    }
+    // After the mentions: the header line's link to the related post's author isn't a mention.
+    const relation = content[MSC4501_RELATES_TO_KEY] as RelatedPost & { rel_type?: string };
+    if (original.getType() === EventType.RoomMessage && relation?.event_id && relation.room_id && relation.sender) {
+        if (relation.rel_type === MSC4501_REL_TYPE_REPOST) addQuoteFallback(content, relation);
+        else if (relation.rel_type === MSC4501_REL_TYPE_REPLY) addReplyFallback(content, relation);
     }
     return content;
 }

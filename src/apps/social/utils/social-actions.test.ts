@@ -7,7 +7,15 @@ import { describe, it, expect, vi } from "vitest";
 import { type MatrixClient, EventStatus, KnownMembership, MatrixError, MatrixEvent } from "matrix-js-sdk/src/matrix";
 import { mkStubRoom, createTestClient } from "test-utils";
 
-import { canPostIn, getProfileRoomLink, sendPost, sendRepost, type RepostContent } from "./social-actions";
+import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
+import {
+    canPostIn,
+    crossPostReplyToProfile,
+    getProfileRoomLink,
+    sendPost,
+    sendRepost,
+    type RepostContent,
+} from "./social-actions";
 import { MSC4501_PROFILE_ROOM_KEY, MSC4501_PROFILE_ROOM_ID_KEY_LEGACY } from "./room-classifier";
 
 function fakeClient(profile: Record<string, unknown>): MatrixClient {
@@ -16,7 +24,9 @@ function fakeClient(profile: Record<string, unknown>): MatrixClient {
 
 describe("getProfileRoomLink", () => {
     it("reads the current block-shaped profile_room key", async () => {
-        const client = fakeClient({ [MSC4501_PROFILE_ROOM_KEY]: { room_id: "!new:example.org", via: ["example.org"] } });
+        const client = fakeClient({
+            [MSC4501_PROFILE_ROOM_KEY]: { room_id: "!new:example.org", via: ["example.org"] },
+        });
         expect(await getProfileRoomLink(client, "@q:example.org")).toBe("!new:example.org");
     });
 
@@ -80,7 +90,12 @@ describe("sendRepost", () => {
         client.getRoom = vi.fn().mockReturnValue(originalRoom);
         client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
 
-        const result = await sendRepost(client, "!myProfile:example.org", "check this out", repost(originalRoom.roomId));
+        const result = await sendRepost(
+            client,
+            "!myProfile:example.org",
+            "check this out",
+            repost(originalRoom.roomId),
+        );
 
         expect(result).toEqual({ reactionSent: false });
         expect(reactionCallsOf(client)).toHaveLength(0);
@@ -90,7 +105,7 @@ describe("sendRepost", () => {
         expect(client.sendEvent).toHaveBeenCalledWith(
             "!myProfile:example.org",
             expect.any(String),
-            expect.objectContaining({ body: "check this out" }),
+            expect.objectContaining({ "org.matrix.msc4501.social.body": "check this out" }),
             expect.any(String),
         );
     });
@@ -102,7 +117,12 @@ describe("sendRepost", () => {
         client.getRoom = vi.fn().mockReturnValue(originalRoom);
         client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
 
-        const result = await sendRepost(client, "!myProfile:example.org", "check this out", repost(originalRoom.roomId));
+        const result = await sendRepost(
+            client,
+            "!myProfile:example.org",
+            "check this out",
+            repost(originalRoom.roomId),
+        );
 
         expect(result).toEqual({ reactionSent: true });
         expect(reactionCallsOf(client)).toHaveLength(1);
@@ -186,5 +206,82 @@ describe("sendPost when the server refuses it", () => {
         client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
         await sendPost(client, "!profile:example.org", "hi");
         expect(client.cancelPendingEvent).not.toHaveBeenCalled();
+    });
+});
+
+// Reposts, quote posts and cross-posted replies sent as m.room.message read in clients without
+// MSC4501 the way the bridges' do (see postFallback.test.ts for the exact text).
+describe("what clients without MSC4501 see", () => {
+    const original: RepostContent = {
+        event_id: "$original",
+        room_id: "!original:example.org",
+        sender: "@bob:example.org",
+        displayname: "Bob",
+        content: { msgtype: "m.image", body: "cat.jpg", url: "mxc://example.org/cat", info: { w: 1 } },
+    };
+
+    function setup(nativePostType: boolean): { client: MatrixClient; sent: () => [string, Record<string, any>] } {
+        const client = createTestClient();
+        const room = mkStubRoom("!original:example.org", "Original", client);
+        room.getMyMembership = vi.fn().mockReturnValue(KnownMembership.Leave);
+        client.getRoom = vi.fn().mockReturnValue(room);
+        client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
+        vi.spyOn(SettingsStore, "getValue").mockImplementation(
+            (name: string) => (name === "feature_msc4501_native_post_type" ? nativePostType : undefined) as any,
+        );
+        const sent = (): [string, Record<string, any>] => {
+            const call = (client.sendEvent as ReturnType<typeof vi.fn>).mock.calls.find(
+                ([, type]) => type !== "m.reaction",
+            )!;
+            return [call[1], call[2]];
+        };
+        return { client, sent };
+    }
+
+    it("sends a plain repost as a copy of the post, under a header line", async () => {
+        const { client, sent } = setup(false);
+        await sendRepost(client, "!me:example.org", "https://matrix.to/#/!original:example.org/$original", original);
+        const [type, content] = sent();
+        expect(type).toBe("m.room.message");
+        expect(content).toMatchObject({ msgtype: "m.image", url: "mxc://example.org/cat", filename: "cat.jpg" });
+        expect(content.body).toMatch(/^https:\/\/matrix\.to\/#\/!original:example\.org\/\$original/);
+        expect(content.formatted_body).toContain("🔁 reposted ");
+        expect(content["org.matrix.msc4501.social.relates_to"]).toMatchObject({
+            content_inline: true,
+            sender: "@bob:example.org",
+        });
+        expect(content["org.matrix.msc4501.social.relates_to"].content).toBeUndefined();
+    });
+
+    it("keeps a quote post's own words as social.body", async () => {
+        const { client, sent } = setup(false);
+        await sendRepost(client, "!me:example.org", "so true", original);
+        const [, content] = sent();
+        expect(content["org.matrix.msc4501.social.body"]).toBe("so true");
+        expect(content.body).toMatch(/^so true\n\n🔁 reposted Bob's post:\n/);
+        expect(content["org.matrix.msc4501.social.relates_to"].content).toEqual(original.content);
+    });
+
+    it("puts a header line on a cross-posted reply", async () => {
+        const { client, sent } = setup(false);
+        await crossPostReplyToProfile(client, "!me:example.org", "agreed", original);
+        const [, content] = sent();
+        expect(content.body).toMatch(/^⤵️ Reply to Bob's post:\n\nagreed\n\nhttps:\/\/matrix\.to\//);
+        expect(content["org.matrix.msc4501.social.body"]).toBe("agreed");
+    });
+
+    it("leaves MSC4501 social.post events as they were", async () => {
+        const { client, sent } = setup(true);
+        await sendRepost(client, "!me:example.org", "so true", original);
+        let [type, content] = sent();
+        expect(type).toBe("org.matrix.msc4501.social.post");
+        expect(content).toMatchObject({ body: "so true", format: "plain" });
+        expect(content["org.matrix.msc4501.social.body"]).toBeUndefined();
+
+        (client.sendEvent as ReturnType<typeof vi.fn>).mockClear();
+        await crossPostReplyToProfile(client, "!me:example.org", "agreed", original);
+        [type, content] = sent();
+        expect(content).toMatchObject({ body: "agreed", format: "plain" });
+        expect(content["org.matrix.msc4501.social.body"]).toBeUndefined();
     });
 });

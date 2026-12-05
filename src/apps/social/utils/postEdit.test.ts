@@ -75,8 +75,8 @@ describe("canEditPost", () => {
 
     it("refuses an edit itself", () => {
         const edit = post({
-            msgtype: "m.text",
-            body: "* hi",
+            "msgtype": "m.text",
+            "body": "* hi",
             "m.relates_to": { rel_type: "m.replace", event_id: "$x" },
         });
         expect(canEditPost(client, edit)).toBe(false);
@@ -127,12 +127,32 @@ describe("editDraftFor", () => {
     });
 });
 
+describe("editDraftFor with a header line", () => {
+    it("opens a quote post with its own words, not the header line clients without MSC4501 get", () => {
+        const client = createTestClient();
+        const room = new Room(ROOM_ID, client, ME);
+        const draft = editDraftFor(
+            client,
+            room,
+            post({
+                "msgtype": "m.text",
+                "body": "my take\n\n🔁 reposted Bob's post:\n> original\nhttps://matrix.to/#/!o:example.org/$o",
+                "format": "org.matrix.custom.html",
+                "formatted_body": "my take<p>🔁 reposted Bob's post</p>",
+                [MSC4501_BODY_KEY]: "my take",
+                "org.matrix.msc4501.social.formatted_body": "my take",
+            }),
+        );
+        expect(draft.body).toBe("my take");
+    });
+});
+
 describe("splitMedia", () => {
     it("treats stock's location body as no caption", () => {
         const { media, caption } = splitMedia({
-            msgtype: "m.location",
-            body: "Location geo:1,2 at 2026-10-23",
-            geo_uri: "geo:1,2",
+            "msgtype": "m.location",
+            "body": "Location geo:1,2 at 2026-10-23",
+            "geo_uri": "geo:1,2",
             "org.matrix.msc1767.text": "Location geo:1,2 at 2026-10-23",
         });
         expect(caption).toBeNull();
@@ -143,9 +163,9 @@ describe("splitMedia", () => {
 
     it("recognizes a voice message", () => {
         const { media, caption } = splitMedia({
-            msgtype: "m.audio",
-            body: "Voice message",
-            url: "mxc://example.org/voice",
+            "msgtype": "m.audio",
+            "body": "Voice message",
+            "url": "mxc://example.org/voice",
             "org.matrix.msc3245.voice": {},
         });
         expect(caption).toBeNull();
@@ -186,6 +206,42 @@ describe("buildEditedContent", () => {
         const original = post({ msgtype: "m.text", body: "my take", [MSC4501_RELATES_TO_KEY]: relation });
         const content = await buildEditedContent(client, ROOM_ID, original, { body: "better take" }, upload);
         expect(content[MSC4501_RELATES_TO_KEY]).toEqual(relation);
+    });
+
+    it("gives an edited quote post or cross-posted reply its header line again", async () => {
+        const relation = {
+            rel_type: MSC4501_REL_TYPE_REPOST,
+            event_id: "$orig",
+            room_id: "!other:example.org",
+            sender: BOB,
+            displayname: "Bob",
+            content: { msgtype: "m.text", body: "original" },
+        };
+        const quote = post({ msgtype: "m.text", body: "my take", [MSC4501_RELATES_TO_KEY]: relation });
+        const edited = await buildEditedContent(client, ROOM_ID, quote, { body: "better take" }, upload);
+        expect(edited.body).toBe(
+            "better take\n\n🔁 reposted Bob's post:\n> original\nhttps://matrix.to/#/!other:example.org/$orig",
+        );
+        expect(edited[MSC4501_BODY_KEY]).toBe("better take");
+        // The header's link to Bob isn't a mention of him.
+        expect(edited["m.mentions"]).toBeUndefined();
+
+        const reply = post({
+            msgtype: "m.text",
+            body: "old",
+            [MSC4501_RELATES_TO_KEY]: { ...relation, rel_type: "org.matrix.msc4501.social.reply" },
+        });
+        const editedReply = await buildEditedContent(client, ROOM_ID, reply, { body: "new" }, upload);
+        expect(editedReply.body).toMatch(/^⤵️ Reply to Bob's post:\n\nnew\n\n/);
+
+        // An MSC4501 social.post has no header line.
+        const native = post(
+            { msgtype: "m.text", body: "my take", [MSC4501_RELATES_TO_KEY]: relation },
+            { type: "org.matrix.msc4501.social.post" },
+        );
+        const editedNative = await buildEditedContent(client, ROOM_ID, native, { body: "better take" }, upload);
+        expect(editedNative.body).toBe("better take");
+        expect(editedNative).not.toHaveProperty(MSC4501_BODY_KEY);
     });
 
     it("turns a text post into a media post with a newly picked file", async () => {
