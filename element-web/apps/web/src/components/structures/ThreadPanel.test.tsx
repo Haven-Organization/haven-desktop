@@ -257,6 +257,48 @@ describe("ThreadPanel", () => {
             });
         });
 
+        // haven patch
+        it("leaves out threads whose first message was deleted unless asked to show them", async () => {
+            localStorage.removeItem("haven_threads_show_deleted");
+            const kept = mkThread({ room, client: mockClient, authorId: SENDER, participantUserIds: [SENDER] });
+            const deleted = mkThread({ room, client: mockClient, authorId: SENDER, participantUserIds: [SENDER] });
+            deleted.rootEvent.event.unsigned = {
+                redacted_because: {
+                    type: "m.room.redaction",
+                    sender: SENDER,
+                    event_id: "$redaction",
+                    room_id: ROOM_ID,
+                    origin_server_ts: 1,
+                    content: {},
+                    unsigned: {},
+                },
+            };
+            expect(deleted.rootEvent.isRedacted()).toBe(true);
+            const roots = [kept.rootEvent, deleted.rootEvent];
+            vi.spyOn(mockClient, "fetchRoomEvent").mockImplementation((_, eventId) => {
+                const event = roots.find((it) => it.getId() === eventId)?.event;
+                return event ? Promise.resolve(event) : Promise.reject();
+            });
+            const [allThreads] = room.threadsTimelineSets;
+            allThreads!.addLiveEvent(kept.rootEvent, { addToState: true });
+            allThreads!.addLiveEvent(deleted.rootEvent, { addToState: true });
+
+            const { container } = render(
+                <TestThreadPanel />,
+                clientAndSDKContextRenderOptions(createTestClient(), SDKContextClass.instance),
+            );
+            await waitFor(() => expect(findEvents(container)).toHaveLength(1));
+            expect(findEvents(container)[0]).toEqual(toEventData(kept.rootEvent));
+
+            fireEvent.click(container.querySelector(".mx_ThreadPanel_dropdown")!);
+            const checkbox = screen.getByRole("menuitemcheckbox", { name: _t("threads|show_deleted_threads") });
+            expect(checkbox).toHaveAttribute("aria-checked", "false");
+            fireEvent.click(checkbox);
+            await waitFor(() => expect(findEvents(container)).toHaveLength(2));
+            expect(localStorage.getItem("haven_threads_show_deleted")).toBe("true");
+            localStorage.removeItem("haven_threads_show_deleted");
+        });
+
         it("correctly filters Thread List with a single, unparticipated thread", async () => {
             const otherThread = mkThread({
                 room,

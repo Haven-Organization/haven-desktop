@@ -192,6 +192,9 @@ interface IProps {
 
     hideThreadedMessages?: boolean;
     disableGrouping?: boolean;
+    // haven patch: hides events this returns false for, even with hidden events shown (the threads
+    // list uses it to leave out threads whose first message was deleted)
+    eventFilter?: (event: MatrixEvent) => boolean;
 
     callEventGroupers: Map<string, LegacyCallEventGrouper>;
 }
@@ -468,6 +471,8 @@ export default class MessagePanel extends React.Component<IProps, IState> {
                 return false;
             }
         }
+
+        if (this.props.eventFilter && !this.props.eventFilter(ev.event)) return false; // haven patch
 
         if (MatrixClientPeg.safeGet().isUserIgnored(ev.event.getSender()!)) {
             return false; // ignored = no show (only happens if the ignore happens after an event was received)

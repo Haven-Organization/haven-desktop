@@ -144,6 +144,8 @@ interface IProps {
 
     hideThreadedMessages?: boolean;
     disableGrouping?: boolean;
+    // haven patch: see MessagePanel's eventFilter
+    eventFilter?: (event: MatrixEvent) => boolean;
 
     /**
      * Enable updating the read receipts and markers on user activity.
@@ -1899,6 +1901,7 @@ class TimelinePanel extends React.Component<IProps, IState> {
                 shape={this.props.shape}
                 hideThreadedMessages={this.props.hideThreadedMessages}
                 disableGrouping={this.props.disableGrouping}
+                eventFilter={this.props.eventFilter}
                 callEventGroupers={this.callEventGroupers}
             />
         );

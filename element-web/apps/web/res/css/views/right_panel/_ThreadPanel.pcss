@@ -176,4 +176,46 @@ Please see LICENSE files in the repository root for full details.
             color: $secondary-content;
         }
     }
+
+    /* haven patch: the "Show deleted threads" checkbox under the filter options */
+    .mx_ThreadPanel_Header_ShowDeleted {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 20px 10px 10px;
+        border-top: 1px solid $quinary-content;
+        /* Like the options above: the menu's full-window background otherwise sits over it */
+        position: relative;
+
+        &:hover {
+            background-color: $event-selected-color;
+        }
+
+        .mx_ThreadPanel_Header_ShowDeleted_box {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            width: 16px;
+            height: 16px;
+            border: 1px solid $secondary-content;
+            border-radius: 4px;
+
+            svg {
+                width: 12px;
+                height: 12px;
+                color: $primary-content;
+            }
+        }
+
+        &[aria-checked="true"] .mx_ThreadPanel_Header_ShowDeleted_box {
+            border-color: $accent;
+            background-color: $accent;
+
+            svg {
+                color: $background;
+            }
+        }
+    }
 }

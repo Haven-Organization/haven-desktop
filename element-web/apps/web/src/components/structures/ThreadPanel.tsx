@@ -6,8 +6,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useContext, useEffect, useRef, useState } from "react";
-import { type EventTimelineSet, type Room, Thread } from "matrix-js-sdk/src/matrix";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { type EventTimelineSet, type MatrixEvent, type Room, Thread } from "matrix-js-sdk/src/matrix";
 import { IconButton, Tooltip } from "@vector-im/compound-web";
 import { logger } from "matrix-js-sdk/src/logger";
 import { ThreadsIcon, CheckIcon, ChevronDownIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
@@ -18,7 +18,7 @@ import type ResizeNotifier from "../../utils/ResizeNotifier";
 import MatrixClientContext, { useMatrixClientContext } from "../../contexts/MatrixClientContext";
 import { _t } from "../../languageHandler";
 import { ContextMenuButton } from "../../accessibility/context_menu/ContextMenuButton";
-import ContextMenu, { ChevronFace, MenuItemRadio, useContextMenu } from "./ContextMenu";
+import ContextMenu, { ChevronFace, MenuItemCheckbox, MenuItemRadio, useContextMenu } from "./ContextMenu";
 import RoomContext, { TimelineRenderingType } from "../../contexts/RoomContext";
 import TimelinePanel from "./TimelinePanel";
 import { Layout } from "../../settings/enums/Layout";
@@ -65,10 +65,42 @@ export const ThreadPanelHeaderFilterOptionItem: React.FC<
     );
 };
 
+// haven patch: threads whose first message was deleted are left out of the list unless the user
+// turns on "Show deleted threads" in the Show menu (remembered on this device)
+const SHOW_DELETED_THREADS_KEY = "haven_threads_show_deleted";
+
+function readShowDeletedThreads(): boolean {
+    try {
+        return localStorage.getItem(SHOW_DELETED_THREADS_KEY) === "true";
+    } catch {
+        return false;
+    }
+}
+
+function useShowDeletedThreads(): [boolean, (show: boolean) => void] {
+    const [show, setShow] = useState(readShowDeletedThreads);
+    const update = useCallback((next: boolean) => {
+        setShow(next);
+        try {
+            localStorage.setItem(SHOW_DELETED_THREADS_KEY, String(next));
+        } catch {
+            // Only for this session, then.
+        }
+    }, []);
+    return [show, update];
+}
+
+/** Whether a thread's root can be listed: one whose first message was deleted only when asked for. */
+function threadRootIsListed(event: MatrixEvent): boolean {
+    return !event.isRedacted();
+}
+
 export const ThreadPanelHeader: React.FC<{
     filterOption: ThreadFilterType;
     setFilterOption: (filterOption: ThreadFilterType) => void;
-}> = ({ filterOption, setFilterOption }) => {
+    showDeleted?: boolean;
+    setShowDeleted?: (show: boolean) => void;
+}> = ({ filterOption, setFilterOption, showDeleted, setShowDeleted }) => {
     const mxClient = useMatrixClientContext();
     const roomContext = useScopedRoomContext("room");
     const [menuDisplayed, button, openMenu, closeMenu] = useContextMenu();
@@ -107,6 +139,18 @@ export const ThreadPanelHeader: React.FC<{
             wrapperClassName="mx_BaseCard_header_title"
         >
             {contextMenuOptions}
+            {setShowDeleted && (
+                <MenuItemCheckbox
+                    active={!!showDeleted}
+                    className="mx_ThreadPanel_Header_ShowDeleted"
+                    onClick={() => setShowDeleted(!showDeleted)}
+                >
+                    <span className="mx_ThreadPanel_Header_ShowDeleted_box" aria-hidden="true">
+                        {showDeleted ? <CheckIcon /> : null}
+                    </span>
+                    <span>{_t("threads|show_deleted_threads")}</span>
+                </MenuItemCheckbox>
+            )}
         </ContextMenu>
     ) : null;
 
@@ -162,6 +206,7 @@ const ThreadPanel: React.FC<IProps> = ({ roomId, onClose, permalinkCreator }) =>
     const closeButonRef = useRef<HTMLButtonElement | null>(null);
 
     const [filterOption, setFilterOption] = useState<ThreadFilterType>(ThreadFilterType.All);
+    const [showDeleted, setShowDeleted] = useShowDeletedThreads();
     const [room, setRoom] = useState<Room | null>(null);
     const [narrow, setNarrow] = useState<boolean>(false);
 
@@ -204,7 +249,14 @@ const ThreadPanel: React.FC<IProps> = ({ roomId, onClose, permalinkCreator }) =>
                 ref={card}
                 closeButtonRef={closeButonRef}
             >
-                {hasThreads && <ThreadPanelHeader filterOption={filterOption} setFilterOption={setFilterOption} />}
+                {hasThreads && (
+                    <ThreadPanelHeader
+                        filterOption={filterOption}
+                        setFilterOption={setFilterOption}
+                        showDeleted={showDeleted}
+                        setShowDeleted={setShowDeleted}
+                    />
+                )}
                 <Measured sensor={card} onMeasurement={setNarrow} />
                 {timelineSet ? (
                     <EventPresentationContextProvider layout={Layout.Group}>
@@ -235,6 +287,7 @@ const ThreadPanel: React.FC<IProps> = ({ roomId, onClose, permalinkCreator }) =>
                             membersLoaded={true}
                             permalinkCreator={permalinkCreator}
                             disableGrouping={true}
+                            eventFilter={showDeleted ? undefined : threadRootIsListed}
                         />
                     </EventPresentationContextProvider>
                 ) : (
