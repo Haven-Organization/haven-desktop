@@ -37,10 +37,11 @@ export function roomContextDetails(room: Room): RoomContextDetails | null {
         };
     } else if (parent) {
         const spaceName = room.client.getRoom(parent)?.name ?? "";
-        const count = otherParents.length;
+        // Haven: the second space counts too; upstream left it out, so three spaces read "X and one other".
+        const count = otherParents.length + (secondParent ? 1 : 0);
         if (count > 0) {
             return {
-                details: formatList([spaceName, ...otherParents], 1),
+                details: formatList([spaceName, secondParent, ...otherParents], 1),
                 ariaLabel: _t("in_space_and_n_other_spaces", { spaceName, count }),
             };
         }
