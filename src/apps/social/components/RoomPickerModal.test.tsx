@@ -42,4 +42,45 @@ describe("RoomPickerModal", () => {
         expect(screen.getByText("My profile")).toBeInTheDocument();
         expect(screen.queryByText("Someone I follow")).not.toBeInTheDocument();
     });
+
+    it("lists only the rooms given, under its own title and notice, without the Social Rooms filter", () => {
+        const client = createTestClient();
+        const marked = profileRoom("!marked:example.org", "Bridged profile", false);
+        const other = profileRoom("!other:example.org", "Other room", true);
+        client.getVisibleRooms = vi.fn().mockReturnValue([marked, other]);
+        const onFinished = vi.fn();
+
+        render(
+            <RoomPickerModal
+                client={client}
+                onFinished={onFinished}
+                title="Use existing room"
+                notice="Others will see this"
+                onlyRooms={(room) => room.roomId === marked.roomId}
+            />,
+        );
+
+        expect(screen.getByText("Use existing room")).toBeInTheDocument();
+        expect(screen.getByText("Others will see this")).toBeInTheDocument();
+        expect(screen.queryByText("Social Rooms")).not.toBeInTheDocument();
+        expect(screen.queryByText("Other room")).not.toBeInTheDocument();
+        screen.getByText("Bridged profile").click();
+        expect(onFinished).toHaveBeenCalledWith("!marked:example.org");
+    });
+
+    it("says why the list is empty", () => {
+        const client = createTestClient();
+        client.getVisibleRooms = vi.fn().mockReturnValue([]);
+
+        render(
+            <RoomPickerModal
+                client={client}
+                onFinished={vi.fn()}
+                onlyRooms={() => true}
+                emptyText="None of your rooms are set up as your profile."
+            />,
+        );
+
+        expect(screen.getByText("None of your rooms are set up as your profile.")).toBeInTheDocument();
+    });
 });

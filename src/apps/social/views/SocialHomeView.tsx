@@ -39,6 +39,7 @@ import {
     ComposeIcon,
     PopOutIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
+import { Tooltip } from "@vector-im/compound-web";
 import { Resizable } from "re-resizable";
 import { Virtuoso, type VirtuosoHandle, type StateSnapshot } from "react-virtuoso";
 import { useSetUserMenuPortalTarget } from "../../framework/UserMenuPortalContext";
@@ -97,7 +98,14 @@ import { FEED_COMPOSER_DRAFT_KEY, useComposerDraft } from "../utils/composerDraf
 import { writeSocialScreen } from "../utils/socialScreen";
 import { clearPendingSocialScreen } from "../utils/pendingSocialScreen";
 import { consumePendingPostModal } from "../utils/pendingPostModal";
-import { isGroupRoom, isProfileRoom, getProfileOwnerUserId, isSocialPostEventType } from "../utils/room-classifier";
+import {
+    isGroupRoom,
+    isProfileRoom,
+    getProfileOwnerUserId,
+    isSocialPostEventType,
+    isMarkedProfileRoomOf,
+    MSC4501_PROFILE_USER_ID_KEY,
+} from "../utils/room-classifier";
 import {
     type SocialFeedFilter,
     loadSocialFeedFilter,
@@ -115,7 +123,10 @@ import {
     getProfileRoomLink,
     resolveProfileRoom,
     withTimeout,
+    linkExistingProfileRoom,
 } from "../utils/social-actions";
+import { RoomPickerModal } from "../components/RoomPickerModal";
+import ErrorDialog from "../../../../element-web/apps/web/src/components/views/dialogs/ErrorDialog";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { openCreateGroupDialog, openCreateProfileDialog } from "../utils/createSocialRoom";
 import { SocialRoomView } from "./SocialRoomView";
@@ -2282,6 +2293,11 @@ function GroupsPane({
 // Profile pane
 // ---------------------------------------------------------------------------
 
+/** Haven: which rooms "Use Existing Room" lists, for its tooltip and its empty list. */
+const ELIGIBLE_PROFILE_ROOM =
+    `A room is eligible only if it has a state event (${MSC4501_PROFILE_USER_ID_KEY}) ` +
+    "saying it can be used as your profile.";
+
 function ProfilePane({
     rooms,
     profileRoomId,
@@ -2356,6 +2372,54 @@ function ProfilePane({
         }
     };
 
+    // Haven: makes a room already marked as your profile room (its MSC4501 profile_user_id names you)
+    // your profile, for one a bridge made for you or one you were using before.
+    const handleUseExistingRoom = async (): Promise<void> => {
+        const userId = client.getSafeUserId();
+        const { finished } = Modal.createDialog(
+            RoomPickerModal,
+            {
+                client,
+                title: "Use existing room",
+                onlyRooms: (room: Room) => isMarkedProfileRoomOf(room, userId),
+                emptyText: `You have no eligible rooms. ${ELIGIBLE_PROFILE_ROOM}`,
+                notice: (
+                    <>
+                        <p>Anyone who looks at your user card will see that this room is your profile.</p>
+                        <p>
+                            It will also be the main room you post and repost in, so don't pick a room you use for
+                            anything else.
+                        </p>
+                        <p>
+                            Only{" "}
+                            <Tooltip label={ELIGIBLE_PROFILE_ROOM}>
+                                <span className="social_HasTooltip" tabIndex={0}>
+                                    eligible
+                                </span>
+                            </Tooltip>{" "}
+                            rooms are listed here.
+                        </p>
+                    </>
+                ),
+            },
+            "social_RoomPickerModal_wrapper",
+        );
+        const [roomId] = (await finished) as [string?];
+        const room = roomId ? client.getRoom(roomId) : null;
+        if (!room) return;
+        try {
+            await linkExistingProfileRoom(client, room);
+        } catch (err) {
+            Modal.createDialog(ErrorDialog, {
+                title: "Couldn't set your profile",
+                description: err instanceof Error ? err.message : "Your server didn't save it.",
+            });
+            return;
+        }
+        onRefresh();
+        onViewRoom(room.roomId);
+    };
+
     return (
         <div className="social_Pane">
             <h2 className="social_Pane_header">Profile</h2>
@@ -2368,6 +2432,12 @@ function ProfilePane({
                     onClick={() => void handleCreateProfile()}
                 >
                     Create Profile
+                </button>
+                <button
+                    className="social_ActionBtn social_CreateProfilePrompt_secondary"
+                    onClick={() => void handleUseExistingRoom()}
+                >
+                    Use Existing Room
                 </button>
             </div>
         </div>

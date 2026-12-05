@@ -10,11 +10,15 @@
  *  - The search box carries a removable "Social Rooms" pill (styled like SpotlightDialog's own
  *    "Public rooms" filter chip) that scopes the list to isSocialRoom() rooms by default; removing
  *    it broadens the search to every joined, non-space room, same room source as ForwardDialog.
+ *
+ * Given `onlyRooms`, it instead lists just those rooms, under its own title and notice, with no
+ * Social Rooms filter: "Use Existing Room" on the Profile page picks your profile room this way.
  */
 
-import React, { type JSX, useCallback, useMemo, useState } from "react";
+import React, { type JSX, type ReactNode, useCallback, useMemo, useState } from "react";
 import classnames from "classnames";
 import { type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import { KnownMembership } from "matrix-js-sdk/src/types";
 import { CloseIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 import { AutoHideScrollbar } from "@element-hq/web-shared-components";
 
@@ -44,6 +48,15 @@ import socialIcon from "../assets/social-icon.png";
 interface Props {
     client: MatrixClient;
     onFinished: (roomId?: string) => void;
+    /** Lists only the rooms this accepts, without the Social Rooms filter. The room picked then goes
+     *  only to onFinished, not to a post composer (pendingRoomPick.ts). */
+    onlyRooms?: (room: Room) => boolean;
+    /** The dialog's title; "Post to" by default. */
+    title?: string;
+    /** Shown above the search box. */
+    notice?: ReactNode;
+    /** Shown when there are no rooms to list and nothing has been searched for. */
+    emptyText?: string;
 }
 
 const Entry: React.FC<{ room: Room; onSelect: (room: Room) => void }> = ({ room, onSelect }) => {
@@ -73,10 +86,17 @@ const Entry: React.FC<{ room: Room; onSelect: (room: Room) => void }> = ({ room,
     );
 };
 
-export function RoomPickerModal({ client: cli, onFinished }: Props): JSX.Element {
+export function RoomPickerModal({
+    client: cli,
+    onFinished,
+    onlyRooms,
+    title = "Post to",
+    notice,
+    emptyText,
+}: Props): JSX.Element {
     const [query, setQuery] = useState("");
     const lcQuery = query.toLowerCase();
-    const [scopedToSocial, setScopedToSocial] = useState(true);
+    const [scopedToSocial, setScopedToSocial] = useState(!onlyRooms);
     let rooms = useMemo(
         () =>
             sortRoomsByRecency(
@@ -84,10 +104,15 @@ export function RoomPickerModal({ client: cli, onFinished }: Props): JSX.Element
                     .getVisibleRooms()
                     // Haven: only rooms you can post in - following someone joins their profile
                     // room, which usually only they can post in.
-                    .filter((room) => !room.isSpaceRoom() && canPostIn(room, cli.getSafeUserId())),
+                    .filter(
+                        (room) =>
+                            !room.isSpaceRoom() &&
+                            room.getMyMembership() === KnownMembership.Join &&
+                            (onlyRooms ? onlyRooms(room) : canPostIn(room, cli.getSafeUserId())),
+                    ),
                 cli.getSafeUserId(),
             ),
-        [cli],
+        [cli, onlyRooms],
     );
 
     if (scopedToSocial) {
@@ -113,10 +138,10 @@ export function RoomPickerModal({ client: cli, onFinished }: Props): JSX.Element
             // dialog this picker was opened on top of - see pendingRoomPick.ts for why a plain
             // onChange callback alone isn't enough when the caller is itself a Modal.createDialog
             // (e.g. PostComposerDialog), not a plain page component (e.g. FeedPane).
-            setPendingRoomPick(room.roomId);
+            if (!onlyRooms) setPendingRoomPick(room.roomId);
             onFinished(room.roomId);
         },
-        [onFinished],
+        [onFinished, onlyRooms],
     );
 
     const onKeyDown = (ev: React.KeyboardEvent, state: IState): void => {
@@ -138,7 +163,7 @@ export function RoomPickerModal({ client: cli, onFinished }: Props): JSX.Element
     return (
         <MatrixClientContext.Provider value={cli}>
             <BaseDialog
-                title="Post to"
+                title={title}
                 className="social_RoomPickerModal"
                 contentId="social_RoomPickerModal_list"
                 onFinished={() => onFinished(undefined)}
@@ -152,6 +177,7 @@ export function RoomPickerModal({ client: cli, onFinished }: Props): JSX.Element
                 >
                     {({ onKeyDownHandler }: { onKeyDownHandler(ev: React.KeyboardEvent): void }) => (
                         <div className="social_RoomPickerModal_list" id="social_RoomPickerModal_list">
+                            {notice && <div className="social_RoomPickerModal_notice">{notice}</div>}
                             <RovingTabIndexContext.Consumer>
                                 {(context: { state: IState }) => (
                                     <div className="social_RoomPickerModal_searchBox">
@@ -206,7 +232,9 @@ export function RoomPickerModal({ client: cli, onFinished }: Props): JSX.Element
                                         />
                                     </div>
                                 ) : (
-                                    <span className="social_RoomPickerModal_noResults">No results</span>
+                                    <span className="social_RoomPickerModal_noResults">
+                                        {(!lcQuery && emptyText) || "No results"}
+                                    </span>
                                 )}
                             </AutoHideScrollbar>
                         </div>

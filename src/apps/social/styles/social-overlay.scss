@@ -937,6 +937,19 @@ $social-card-media-max-height: 420px;
     padding: var(--cpd-space-3x) var(--cpd-space-8x);
 }
 
+// "Use Existing Room": quieter than Create Profile, right under it.
+.social_CreateProfilePrompt_secondary {
+    margin-top: calc(-1 * var(--cpd-space-2x));
+    border-color: transparent;
+    background: transparent;
+    color: $secondary-content;
+    font: var(--cpd-font-body-md-regular);
+
+    &:hover:not(:disabled) {
+        color: $primary-content;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Notifications bell — persistent, top-right of the whole Social layout regardless of which
 // pane/room is active. See NotificationsButton.tsx.
@@ -2560,6 +2573,31 @@ $social-card-media-max-height: 420px;
     flex-direction: column;
     min-height: 0;
     height: 70vh;
+}
+
+// Haven: a word with a tooltip explaining it, underlined with dots to show there's one.
+.social_HasTooltip {
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+    cursor: help;
+}
+
+// Haven: a warning above the list, e.g. "Use Existing Room"'s about what making a room your profile means.
+.social_RoomPickerModal_notice {
+    margin-bottom: var(--cpd-space-3x);
+    padding: var(--cpd-space-3x) var(--cpd-space-4x);
+    border-radius: 8px;
+    background: var(--cpd-color-bg-critical-subtle);
+    color: $primary-content;
+    font: var(--cpd-font-body-sm-regular);
+
+    p {
+        margin: 0;
+    }
+
+    p + p {
+        margin-top: var(--cpd-space-2x);
+    }
 }
 
 .social_RoomPickerModal_list {

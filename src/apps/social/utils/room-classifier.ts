@@ -155,6 +155,12 @@ export function getVerifiedProfileUserId(room: Room): string | undefined {
     return userId && PROFILE_USER_ID_PATTERN.test(userId) ? userId : undefined;
 }
 
+/** Haven: whether a room is marked as `userId`'s profile room by its own MSC4501_PROFILE_USER_ID_KEY
+ *  state, the rooms "Use Existing Room" offers to make your profile. */
+export function isMarkedProfileRoomOf(room: Room, userId: string): boolean {
+    return getVerifiedProfileUserId(room) === userId;
+}
+
 /** The profile room's true owner user id: the verified MSC4501_PROFILE_USER_ID_KEY owner if
  *  present, falling back to m.room.create's creator otherwise. Use this instead of the room
  *  creator alone anywhere "is this the profile owner" matters (Edit Profile visibility, hiding the

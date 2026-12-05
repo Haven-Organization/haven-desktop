@@ -120,6 +120,13 @@ export async function setProfileRoomLink(client: MatrixClient, roomId: string): 
     defaultDispatcher.dispatch({ action: PROFILE_ROOM_LINK_CHANGED });
 }
 
+/** Haven: makes an existing room your profile ("Use Existing Room"). Unlike setProfileRoomLink, a
+ *  failure is rethrown so the user can be told it didn't work. */
+export async function linkExistingProfileRoom(client: MatrixClient, room: Room): Promise<void> {
+    await putProfileRoomLink(client, room.roomId, calculateRoomVia(room));
+    defaultDispatcher.dispatch({ action: PROFILE_ROOM_LINK_CHANGED });
+}
+
 /** Removes the MSC4501 profile_room pointer from the user's own profile — no SDK wrapper exists
  *  for DELETE on a per-key profile field, so this calls the endpoint directly via client.http.
  *  Also deletes the legacy MSC4501_PROFILE_ROOM_ID_KEY_LEGACY value if present, so an old link

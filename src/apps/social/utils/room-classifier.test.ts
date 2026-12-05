@@ -18,6 +18,7 @@ import {
     socialRoomKind,
     getVerifiedProfileUserId,
     getProfileOwnerUserId,
+    isMarkedProfileRoomOf,
     MSC4501_ROOM_TYPE_PROFILE,
     MSC4501_ROOM_TYPE_GROUP,
     MSC4501_EVENT_POST,
@@ -155,6 +156,32 @@ describe("room-classifier", () => {
             });
 
             expect(getVerifiedProfileUserId(room)).toBeUndefined();
+        });
+    });
+
+    describe("isMarkedProfileRoomOf", () => {
+        it("is true only for the user its profile_user_id names", () => {
+            const room = mkStubRoom("!room:example.org");
+            stubState(room, {
+                [MSC4501_PROFILE_USER_ID_KEY]: mkEvent({
+                    event: true,
+                    type: MSC4501_PROFILE_USER_ID_KEY,
+                    user: "@bridge:example.org",
+                    room: "!room:example.org",
+                    skey: "",
+                    content: { user_id: "@owner:example.org" },
+                }),
+            });
+
+            expect(isMarkedProfileRoomOf(room, "@owner:example.org")).toBe(true);
+            expect(isMarkedProfileRoomOf(room, "@someone:example.org")).toBe(false);
+        });
+
+        it("is false for a room without profile_user_id", () => {
+            const room = mkStubRoom("!room:example.org");
+            stubState(room, {});
+
+            expect(isMarkedProfileRoomOf(room, "@owner:example.org")).toBe(false);
         });
     });
 
