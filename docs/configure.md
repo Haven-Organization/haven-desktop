@@ -18,7 +18,22 @@ For build-time options (branding, login background, notification sound), see
 }
 ```
 
-turns off every Haven app. To turn off just specific ones instead, use their app id (the same id
+turns off every Haven app. To leave them available but off until each user turns them on, use
+`off_by_default` instead:
+
+```json
+"haven": {
+    "apps": {
+        "off_by_default": true
+    }
+}
+```
+
+Users then start with apps turned off in Settings > Apps, and can turn them on there. It's only a
+default: once a user turns apps on or off, their choice stands, and a user who hasn't chosen follows
+any later change to it.
+
+To turn off just specific ones instead, use their app id (the same id
 each app already uses internally — matches its directory name under `src/apps/`):
 
 | App | id |

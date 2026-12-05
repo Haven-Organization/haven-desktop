@@ -12,10 +12,15 @@
 import { useEffect, useState } from "react";
 import { ClientEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
 
+import { appsOffByDefault } from "./config";
+
 export const APP_PREFERENCES_EVENT_TYPE = "software.haven.app_preferences";
 
 export interface AppPreferences {
-    /** Every app turned off, as when the host turns them off in config. */
+    /**
+     * Every app turned off, as when the host turns them off in config. Until the user chooses, the
+     * host's default ("haven.apps.off_by_default"), so the host can change it for those who haven't.
+     */
     disabled: boolean;
     /** Ids of apps the user has hidden. */
     hidden: string[];
@@ -34,11 +39,12 @@ function preferencesFrom(ev: MatrixEvent | undefined): AppPreferences {
     const hidden = Array.isArray(content.hidden)
         ? content.hidden.filter((id): id is string => typeof id === "string")
         : [];
-    return { disabled: content.disabled === true, hidden };
+    const disabled = typeof content.disabled === "boolean" ? content.disabled : appsOffByDefault();
+    return { disabled, hidden };
 }
 
 export function getAppPreferences(client: MatrixClient | null | undefined): AppPreferences {
-    if (!client) return { disabled: false, hidden: [] };
+    if (!client) return { disabled: appsOffByDefault(), hidden: [] };
     return preferencesFrom(asUntyped(client).getAccountData(APP_PREFERENCES_EVENT_TYPE));
 }
 
@@ -48,20 +54,21 @@ export function isAppShownByUser(client: MatrixClient | null | undefined, appId:
     return !prefs.disabled && !prefs.hidden.includes(appId);
 }
 
-async function writePreferences(client: MatrixClient, next: AppPreferences): Promise<void> {
+async function writePreferences(client: MatrixClient, next: Partial<AppPreferences>): Promise<void> {
     // Keeps any fields a newer version of Haven added.
     const current = asUntyped(client).getAccountData(APP_PREFERENCES_EVENT_TYPE)?.getContent() ?? {};
     await asUntyped(client).setAccountData(APP_PREFERENCES_EVENT_TYPE, { ...current, ...next });
 }
 
 export function setAppsDisabled(client: MatrixClient, disabled: boolean): Promise<void> {
-    return writePreferences(client, { ...getAppPreferences(client), disabled });
+    return writePreferences(client, { hidden: getAppPreferences(client).hidden, disabled });
 }
 
 export function setAppHidden(client: MatrixClient, appId: string, hidden: boolean): Promise<void> {
     const prefs = getAppPreferences(client);
     const others = prefs.hidden.filter((id) => id !== appId);
-    return writePreferences(client, { ...prefs, hidden: hidden ? [...others, appId] : others });
+    // Only the hidden list: writing `disabled` too would fix the host's default as the user's choice.
+    return writePreferences(client, { hidden: hidden ? [...others, appId] : others });
 }
 
 /** Live-updating {@link getAppPreferences}, kept in sync with account data across devices. */

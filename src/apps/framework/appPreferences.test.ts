@@ -5,9 +5,10 @@ import { EventEmitter } from "events";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ClientEvent, type MatrixClient, MatrixEvent } from "matrix-js-sdk/src/matrix";
 
-const { peg, bundled } = vi.hoisted(() => ({
+const { peg, bundled, host } = vi.hoisted(() => ({
     peg: { client: null as unknown },
     bundled: { list: [] as unknown[] },
+    host: { offByDefault: false },
 }));
 vi.mock("../../../element-web/apps/web/src/MatrixClientPeg", () => ({ MatrixClientPeg: { get: () => peg.client } }));
 // A host config allowing everything.
@@ -15,6 +16,7 @@ vi.mock("./config", async (original) => ({
     ...(await original<object>()),
     isAppEnabled: () => true,
     getBundledAppsConfig: () => bundled.list,
+    appsOffByDefault: () => host.offByDefault,
 }));
 
 import {
@@ -68,6 +70,7 @@ describe("app preferences", () => {
     beforeEach(() => {
         client = makeClient();
         peg.client = client;
+        host.offByDefault = false;
     });
 
     it("shows everything until the user says otherwise", () => {
@@ -88,6 +91,23 @@ describe("app preferences", () => {
         expect(isAppShownByUser(client, "other")).toBe(false);
         await setAppsDisabled(client, false);
         expect(getAppPreferences(client)).toEqual({ disabled: false, hidden: ["social"] });
+    });
+
+    it("starts with apps off when the host says so, until the user turns them on", async () => {
+        host.offByDefault = true;
+        expect(getAppPreferences(client).disabled).toBe(true);
+        expect(isAppShownByUser(client, "social")).toBe(false);
+
+        // Hiding an app isn't a choice about apps being on: the host's default still applies.
+        await setAppHidden(client, "social", true);
+        expect(client.getAccountData(APP_PREFERENCES_EVENT_TYPE as never)?.getContent()).toEqual({
+            hidden: ["social"],
+        });
+        expect(getAppPreferences(client).disabled).toBe(true);
+
+        await setAppsDisabled(client, false);
+        expect(getAppPreferences(client)).toEqual({ disabled: false, hidden: ["social"] });
+        expect(isAppShownByUser(client, "other")).toBe(true);
     });
 
     it("keeps fields it doesn't know about", async () => {

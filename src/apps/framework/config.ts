@@ -9,6 +9,11 @@ import SettingsStore from "../../../element-web/apps/web/src/settings/SettingsSt
 interface HavenAppsConfig {
     /** Master switch: false disables every app regardless of any per-app entry below. */
     enabled?: boolean;
+    /**
+     * true starts every user with apps turned off in Settings > Apps, until they turn them on.
+     * Unlike `enabled: false`, it's only a default: apps stay in the build, for anyone who wants them.
+     */
+    off_by_default?: boolean;
     /** Widgets and games the host gives everyone (see bundledApps.ts). */
     bundled?: unknown[];
     /** Per-app override, keyed by the app's own stable id (HavenApp.id, e.g. "social"). */
@@ -62,6 +67,11 @@ export function isAppEnabled(appId: string): boolean {
         return perApp.enabled !== false;
     }
     return true;
+}
+
+/** Whether users start with apps turned off in Settings > Apps, per "haven.apps.off_by_default". */
+export function appsOffByDefault(): boolean {
+    return getHavenConfig().apps?.off_by_default === true;
 }
 
 /** The "haven.apps.bundled" config list, as written. */
