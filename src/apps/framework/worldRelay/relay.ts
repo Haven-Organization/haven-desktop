@@ -183,6 +183,8 @@ const DOWNLOAD_MAX = 128 * 1024 * 1024;
 const THUMBNAIL_MAX = 16 * 1024 * 1024;
 const DOWNLOADS_HELD_MAX = 384 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000;
+/** How often at most an app is told how a download is going (downloadProgress). */
+const DOWNLOAD_PROGRESS_INTERVAL_MS = 200;
 const REPLY_MAX = 64 * 1024;
 const TIMELINE_LENGTH = 30;
 const SFU_TIMEOUT_MS = 15_000;
@@ -1226,15 +1228,37 @@ export class WorldRelay {
         try {
             this.live();
             const response = await this.fetchMedia(url);
+            const progress = thumbnail ? undefined : this.downloadProgress(params.mxc, response);
             const data = await readLimited(response, thumbnail ? THUMBNAIL_MAX : DOWNLOAD_MAX, (bytes) => {
                 this.record.countDownload(bytes);
                 held += bytes;
+                progress?.(held);
             });
+            progress?.(data.byteLength, true);
             return { data, type: response.headers.get("Content-Type") ?? "" };
         } finally {
             this.record.countDownload(-held);
             this.record.downloadDone();
         }
+    }
+
+    /**
+     * Tells the app how much of a file it asked for has come so far, a few times a second and once
+     * when it's all come, so it can show how far along it is: { kind: "download", mxc, loaded, total }.
+     * `total` is the file's size, or 0 when the homeserver doesn't say it. A compressed reply's
+     * Content-Length is less than what's read, so that counts as not saying it.
+     */
+    private downloadProgress(mxc: unknown, response: Response): (loaded: number, done?: boolean) => void {
+        const encoding = response.headers.get("Content-Encoding");
+        const length = Number(response.headers.get("Content-Length"));
+        const total = (!encoding || encoding === "identity") && length > 0 ? length : 0;
+        let last = 0;
+        return (loaded, done = false) => {
+            const now = Date.now();
+            if (!done && now - last < DOWNLOAD_PROGRESS_INTERVAL_MS) return;
+            last = now;
+            this.options.push({ kind: "download", mxc, loaded, total: done ? loaded : total });
+        };
     }
 
     /** Not by the SDK, which takes in a whole file before its size can be looked at. */

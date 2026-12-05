@@ -505,6 +505,46 @@ describe("world relay", () => {
         expect(signal.aborted).toBe(true);
     });
 
+    it("tells the app how a download is going, a few times a second, and not for thumbnails", async () => {
+        const chunks = (): ReadableStream =>
+            new ReadableStream({
+                start(controller): void {
+                    for (const size of [2, 3, 5]) controller.enqueue(new Uint8Array(size));
+                    controller.close();
+                },
+            });
+        let now = 1_000;
+        vi.spyOn(Date, "now").mockImplementation(() => (now += 150));
+        vi.mocked(fetch).mockImplementation(
+            async () => new Response(chunks(), { headers: { "Content-Length": "10" } }),
+        );
+        pushed = [];
+        await run("media.download", { mxc: "mxc://example.org/a" });
+        // The first chunk, then the third (the second came 150 ms after it), then the end.
+        expect(pushed).toEqual([
+            { kind: "download", mxc: "mxc://example.org/a", loaded: 2, total: 10 },
+            { kind: "download", mxc: "mxc://example.org/a", loaded: 10, total: 10 },
+            { kind: "download", mxc: "mxc://example.org/a", loaded: 10, total: 10 },
+        ]);
+
+        pushed = [];
+        vi.mocked(fetch).mockImplementation(async () => new Response(chunks()));
+        await run("media.download", { mxc: "mxc://example.org/a" });
+        expect(pushed[0]).toMatchObject({ loaded: 2, total: 0 });
+        expect(pushed.at(-1)).toMatchObject({ loaded: 10, total: 10 });
+
+        pushed = [];
+        const compressed = { "Content-Length": "4", "Content-Encoding": "gzip" };
+        vi.mocked(fetch).mockImplementation(async () => new Response(chunks(), { headers: compressed }));
+        await run("media.download", { mxc: "mxc://example.org/a" });
+        expect(pushed[0]).toMatchObject({ total: 0 });
+
+        pushed = [];
+        vi.mocked(fetch).mockImplementation(async () => new Response(chunks()));
+        await run("media.thumbnail", { mxc: "mxc://example.org/a" });
+        expect(pushed).toEqual([]);
+    });
+
     it("asks for a new access token when the old one has run out", async () => {
         vi.mocked(fetch)
             .mockImplementationOnce(async () => new Response("{}", { status: 401 }))
