@@ -119,7 +119,8 @@ export function translationLink(
     target: string,
     source?: string,
 ): TranslationLink {
-    const chars = Array.from(text.trim());
+    // Without the marks mentionNames.ts sets names apart with.
+    const chars = Array.from(text.replace(/[\u2068\u2069]/g, "").trim());
     const linkFor = (length: number): string => {
         if (length >= chars.length) return fill(service, chars.join(""), target, source);
         let cut = chars.slice(0, length).join("");

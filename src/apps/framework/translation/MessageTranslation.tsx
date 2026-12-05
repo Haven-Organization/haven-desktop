@@ -130,5 +130,10 @@ export function getTranslatableText(event: MatrixEvent): string | undefined {
     // As the timeline shows it (TextualBodyFactory's stripReply).
     const stripReply = !event.replacingEvent() && !!getParentEventId(event);
     const body = stripReply ? stripPlainReply(content.body) : content.body;
-    return mentionsAsNames(body, MatrixClientPeg.get()?.getRoom(event.getRoomId()));
+    const html = content.format === "org.matrix.custom.html" ? content.formatted_body : undefined;
+    return mentionsAsNames(
+        body,
+        MatrixClientPeg.get()?.getRoom(event.getRoomId()),
+        typeof html === "string" ? html : undefined,
+    );
 }

@@ -2240,6 +2240,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         ? mentionsAsNames(
               inReplyToId && displayedBody.startsWith("> ") ? stripReplyFallback(displayedBody) : displayedBody,
               room,
+              typeof displayContent?.formatted_body === "string" ? displayContent.formatted_body : undefined,
           )
         : "";
     const fileMime =

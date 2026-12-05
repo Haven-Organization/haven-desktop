@@ -5,6 +5,12 @@ import { BUILT_IN_SERVICES, parseHostService, translationLink, type TranslationS
 const service = (id: string): TranslationService => BUILT_IN_SERVICES.find((s) => s.id === id)!;
 
 describe("translationLink", () => {
+    it("sends names without the marks mentionNames.ts sets them apart with", () => {
+        expect(translationLink(service("libretranslate"), "\u2068Ann\u2069 hola", "en").url).toBe(
+            "https://libretranslate.com/?source=auto&target=en&q=Ann%20hola",
+        );
+    });
+
     it("fills in LibreTranslate's link", () => {
         expect(translationLink(service("libretranslate"), "断罪", "en")).toEqual({
             url: "https://libretranslate.com/?source=auto&target=en&q=%E6%96%AD%E7%BD%AA",

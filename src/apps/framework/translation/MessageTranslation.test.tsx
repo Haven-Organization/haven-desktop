@@ -108,6 +108,28 @@ describe("getTranslatableText", () => {
         expect(getTranslatableText(event)).toBe(GERMAN);
     });
 
+    it("sets mention pills' names apart, so an English message with one isn't offered for translation", async () => {
+        await loadDetector();
+        mockSettings({});
+        const event = mkEvent({
+            event: true,
+            type: "m.room.message",
+            user: "@mayoi:gemtoo.men",
+            room: "!room:example.org",
+            content: {
+                msgtype: "m.text",
+                body: "paeko: you're blue pilled cel",
+                format: "org.matrix.custom.html",
+                formatted_body: '<a href="https://matrix.to/#/@kelinci:midov.pl">paeko</a>: you\'re blue pilled cel',
+            },
+        });
+        const text = getTranslatableText(event)!;
+        expect(text).toBe("\u2068paeko\u2069: you're blue pilled cel");
+        const { container } = render(<MessageTranslation text={text} />);
+        expect(container).toBeEmptyDOMElement();
+        expect(getMenuTranslationService(text)).toBeUndefined();
+    });
+
     it("leaves out the quoted text of the message replied to", () => {
         const event = mkEvent({
             event: true,

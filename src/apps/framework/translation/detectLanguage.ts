@@ -307,12 +307,14 @@ const CONFIDENT_SINGLE_SCRIPT_LETTERS = 4;
 const CONFIDENT_FRANC_MARGIN = 0.04;
 
 /**
- * The message's words, without a leading bot command, links, code, user and room IDs, @mentions or
- * :shortcodes:.
+ * The message's words, without a leading bot command, links, code, user and room IDs, @mentions,
+ * mention names (mentionNames.ts) or :shortcodes:.
  */
 export function textForDetection(text: string): string {
     return (
         text
+            // Names set apart in mentionNames.ts, which aren't in the message's language.
+            .replace(/\u2068[^\u2069]*\u2069/g, " ")
             .replace(/^\s*[!/.][\p{L}\p{N}_-]+(?=\s|$)/u, " ")
             .replace(/```[\s\S]*?```/g, " ")
             .replace(/`[^`\n]*`/g, " ")

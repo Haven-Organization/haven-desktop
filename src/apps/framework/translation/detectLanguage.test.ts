@@ -129,6 +129,16 @@ describe("textForDetection", () => {
 });
 
 // Haven: a message mostly in a language the user reads, with a line or two in another one.
+describe("mention names", () => {
+    it("leaves them out, so a name doesn't make an English message look foreign", () => {
+        // As mentionsAsNames marks "paeko", a pill's name.
+        const text = "\u2068paeko\u2069: you're blue pilled cel";
+        expect(textForDetection(text).trim()).toBe(": you're blue pilled cel");
+        expect(detect(text)?.language).toBe("en");
+        expect(detectForeignText(text, english, francAll)).toBeUndefined();
+    });
+});
+
 describe("detectForeignText", () => {
     const MIXED =
         "久しぶりですね！👋✨ 我が名はめぐみん！紅魔族随一の魔法の使い手にして、爆裂魔法を操りし者！💥🔥\n\n" +
