@@ -53,22 +53,23 @@ The Fediverse, Bluesky and Nostr apps are widgets made by Haven's bridges
 ([matrix-appservice-activitypub](https://github.com/Haven-Organization/matrix-appservice-activitypub),
 [matrix-appservice-atproto](https://github.com/Haven-Organization/matrix-appservice-atproto) and
 [matrix-appservice-nostr](https://github.com/Haven-Organization/matrix-appservice-nostr)). Their
-code isn't kept in this repo: `./scripts/setup.sh` gets it from those repos, through
-`scripts/fetch-bridge-widgets.sh`. For each widget listed in `scripts/bridge-widgets.json`, that
-script:
+code isn't kept in this repo: `scripts/fetch-bridge-widgets.sh` gets the latest of each from those
+repos, every time `./scripts/setup.sh` or `pnpm dist` runs, so a build always has the newest
+widgets. For each widget listed in `scripts/bridge-widgets.json`, that script:
 
-1. checks out the bridge at the commit pinned there (`commit`);
-2. installs the bridge's Python dependencies (its `requirements.txt`) in a virtualenv of its own;
-3. runs the bridge's own export, `python -m bridge.widget_export <out> --live <origin> ...`, with
-   the origins in `live`;
-4. puts the result in `element-web/apps/web/res/bridge-widgets/<name>/` (not tracked by git), with a
+1. asks the bridge's repo (`repo`) for the latest commit on its default branch, and checks it out;
+2. runs the bridge's own export, `python -m bridge.widget_export <out> --live <origin> ...`, with
+   the origins in `live` (it needs only Python's standard library);
+3. puts the result in `element-web/apps/web/res/bridge-widgets/<name>/` (not tracked by git), with a
    `config.json` written from that widget's `config` in the same file, and a `SOURCE.txt` saying
    what it was made from.
 
 The build copies that folder to `bridge-widgets/` in the web app, which the desktop app wraps.
-This needs `git` and Python 3 (`python3`, or set `HAVEN_PYTHON`), and network access the first time
-a commit is fetched. Exports are cached by commit in `~/.cache/haven/bridge-widgets` (or under
-`$XDG_CACHE_HOME`), so after that, `setup.sh` only copies them.
+This needs `git`, Python 3 (`python3`, or set `HAVEN_PYTHON`) and network access. If a bridge's repo
+can't be reached, the build stops rather than use an older widget. Exports are cached by commit in
+`~/.cache/haven/bridge-widgets` (or under `$XDG_CACHE_HOME`), so a bridge with no new commits
+since the last build is only checked, not exported again. `SOURCE.txt` and the build's output say
+which commit each widget came from.
 
 Each export is a page (`index.html`), the code it runs (`page/loader.js` and files named by a hash
 of their content), its fonts, and a `README.txt` from the bridge that explains its `config.json`
@@ -89,17 +90,17 @@ in full. What Haven sets there:
 The widget signs in with the same OpenID token the bridge's own widget asks for. Haven gives it
 without asking the user, as it's part of Haven.
 
-To update a widget to a newer version of its bridge, change its `commit` in
-`scripts/bridge-widgets.json` to the new commit (its full hash) and run
-`./scripts/fetch-bridge-widgets.sh` (or `setup.sh`) again. The new export's files have new names,
-since they're named by their content. To try changes to a bridge before pinning them, point the
+To update the widgets in a checkout without a full build, run `./scripts/fetch-bridge-widgets.sh`.
+The new export's files have new names, since they're named by their content. To try changes to a
+bridge before pushing them, point the
 script at your own checkout: `HAVEN_BRIDGE_WIDGET_SRC_FEDIVERSE=/path/to/matrix-appservice-activitypub`
 (or `_BLUESKY`, `_NOSTR`) exports that widget from it as it is, without the cache.
 
 The Flatpak build (`flatpak/build.sh`) doesn't run `setup.sh`. Flathub builds without network
-access, so its manifest lists each bridge's repo as a source, at the commits pinned in
-`scripts/bridge-widgets.json` (update both together), and `build.sh` exports them with
-`HAVEN_BRIDGE_WIDGETS_OFFLINE=1`: from those checkouts, with the SDK's Python as it is. A build of
+access, so it can't get the latest itself: its manifest lists each bridge's repo as a source at a
+commit it names, and `build.sh` exports them with `HAVEN_BRIDGE_WIDGETS_OFFLINE=1`, from those
+checkouts, with the SDK's Python. For each Flathub release, set those commits to the bridges'
+latest (`git ls-remote <repo> HEAD`). A build of
 a local checkout with `flatpak/software.haven.HavenDesktop.yml` has no such sources and uses the
 checkout's own `res/bridge-widgets/`, so run `./scripts/fetch-bridge-widgets.sh` first.
 

@@ -806,8 +806,15 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     { from: "ruffle/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
                     // Haven: games the host bakes into the build (see docs/configure.md, Bundled apps)
                     { from: "games/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
-                    // Haven: the Fediverse, Bluesky and Nostr widgets (scripts/fetch-bridge-widgets.sh)
-                    { from: "bridge-widgets/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
+                    // Haven: the Fediverse, Bluesky and Nostr widgets (scripts/fetch-bridge-widgets.sh),
+                    // copied as the bridges export them: `minimized` keeps webpack's minifiers off
+                    // them, so their files stay what their content-hash names say.
+                    {
+                        from: "bridge-widgets/**",
+                        context: path.resolve(__dirname, "res"),
+                        noErrorOnMissing: true,
+                        info: { minimized: true },
+                    },
                     { from: "media/**", context: path.resolve(__dirname, "res/") },
                     { from: "config.json", noErrorOnMissing: true },
                     // Element Call embedded widget

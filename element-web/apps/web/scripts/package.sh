@@ -21,6 +21,10 @@ fi
 # its own output.
 rm -rf webapp
 
+# haven: the latest Fediverse, Bluesky and Nostr widgets from their bridges' repos, checked on every
+# build rather than only when setup.sh last ran. HAVEN_BRIDGE_WIDGETS=off leaves them out.
+../../../scripts/fetch-bridge-widgets.sh
+
 VERSION=$version pnpm build
 
 # include the sample config in the tarball. Arguably this should be done by

@@ -259,8 +259,8 @@ pnpm install
 # an earlier run left, so the build has no Flash support.
 node "$ROOT_DIR/scripts/fetch-ruffle.mjs"
 
-# The Fediverse, Bluesky and Nostr widgets, from their bridges' repos at the commits pinned in
-# scripts/bridge-widgets.json. HAVEN_BRIDGE_WIDGETS=off leaves them out.
+# The Fediverse, Bluesky and Nostr widgets, the latest of each from its bridge's repo (listed in
+# scripts/bridge-widgets.json). HAVEN_BRIDGE_WIDGETS=off leaves them out.
 "$ROOT_DIR/scripts/fetch-bridge-widgets.sh"
 
 echo ""

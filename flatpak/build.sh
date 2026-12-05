@@ -33,7 +33,7 @@ ln -sfn "$ROOT/flatpak-node/cache/node-gyp" "$HOME/.electron-gyp"
 HAVEN_RUFFLE="$ROOT/ruffle-0.7.1.tgz" node scripts/fetch-ruffle.mjs
 
 # The Fediverse, Bluesky and Nostr widgets, exported from their bridges' sources, which Flathub's
-# manifest puts in bridge-widgets-src/<name> at the commits pinned in scripts/bridge-widgets.json.
+# manifest puts in bridge-widgets-src/<name> (at the commits it names, as Flathub builds offline).
 # Without them (a build of a local checkout), the checkout's own res/bridge-widgets/ is used, from
 # scripts/fetch-bridge-widgets.sh.
 if [ -d "$ROOT/bridge-widgets-src" ]; then

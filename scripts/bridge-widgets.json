@@ -2,7 +2,6 @@
     "//": "The Fediverse, Bluesky and Nostr widgets built into Haven, fetched from their bridges' repos by scripts/fetch-bridge-widgets.sh. See \"Bridge widgets\" in docs/building.md.",
     "fediverse": {
         "repo": "https://github.com/Haven-Organization/matrix-appservice-activitypub",
-        "commit": "f7bc40b96b8219e447fd57ce2e2b6993911a6c1b",
         "live": ["https://glowers.club", "https://haven.software"],
         "config": {
             "live": [
@@ -19,7 +18,6 @@
     },
     "bluesky": {
         "repo": "https://github.com/Haven-Organization/matrix-appservice-atproto",
-        "commit": "e152eea313a6909425d67a3b06fcd30a44260b27",
         "live": ["https://pds.glowers.club", "https://pds.haven.software"],
         "config": {
             "live": [
@@ -35,7 +33,6 @@
     },
     "nostr": {
         "repo": "https://github.com/Haven-Organization/matrix-appservice-nostr",
-        "commit": "78def390ab46d33794a3fda56f9c95812e1741cd",
         "live": ["https://nostr.glowers.club", "https://nostr.haven.software"],
         "config": {
             "live": [
