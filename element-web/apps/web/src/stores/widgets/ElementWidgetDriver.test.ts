@@ -97,7 +97,7 @@ describe("ElementWidgetDriver", () => {
             type: "m.custom",
             url: "haven-widget://bluesky/index.html",
         });
-        const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: true as const };
+        const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: "bluesky" };
         const driver = new ElementWidgetDriver(widget, WidgetKind.Account, true, undefined, true, app);
         const dialog = vi.mocked(Modal.createDialog).mockClear();
         const updates: IOpenIDUpdate[] = [];
@@ -114,11 +114,64 @@ describe("ElementWidgetDriver", () => {
             url: "haven-widget://bluesky/index.html",
         });
         const navigate = new Set(["org.matrix.msc2931.navigate"]);
-        const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: true as const };
+        const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: "bluesky" };
         const dialog = vi.mocked(Modal.createDialog).mockClear();
         const driver = new ElementWidgetDriver(widget, WidgetKind.Account, true, undefined, true, app);
         expect(await driver.validateCapabilities(navigate)).toEqual(navigate);
         expect(dialog).not.toHaveBeenCalled();
+    });
+
+    describe("a bridge widget built into Haven's Create Profile window", () => {
+        const bridgeCaps = [
+            "org.matrix.msc2762.timeline:*",
+            "org.matrix.msc2762.receive.state_event:org.matrix.msc4501.social.profile_user_id",
+            "org.matrix.msc2762.receive.state_event:m.room.power_levels",
+            "org.matrix.msc2762.receive.state_event:m.room.member#@nostr:example.org",
+            "org.matrix.msc2762.send.state_event:m.room.member#@bluesky:example.org",
+            "org.matrix.msc4039.download_file",
+        ];
+        const bluesky = (): Widget =>
+            new Widget({
+                id: "haven_bundled:bluesky",
+                creatorUserId: "@alice:example.org",
+                type: "m.custom",
+                url: "haven-widget://bluesky/index.html",
+            });
+
+        it("gets what it needs without asking", async () => {
+            const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: "bluesky" };
+            const dialog = vi.mocked(Modal.createDialog).mockClear();
+            const driver = new ElementWidgetDriver(bluesky(), WidgetKind.Account, true, undefined, true, app);
+            const requested = new Set(bridgeCaps);
+            expect(await driver.validateCapabilities(requested)).toEqual(requested);
+            expect(dialog).not.toHaveBeenCalled();
+        });
+
+        it("still asks to change power levels or invite anyone but its own bot", async () => {
+            const app = { appId: "bundled:bluesky", roomId: null, bundled: true as const, bridgeWidget: "bluesky" };
+            const dialog = vi
+                .mocked(Modal.createDialog)
+                .mockClear()
+                .mockReturnValue({ finished: Promise.resolve([{ approved: [] }]) } as any);
+            const driver = new ElementWidgetDriver(bluesky(), WidgetKind.Account, true, undefined, true, app);
+            const asked = [
+                "org.matrix.msc2762.send.state_event:m.room.power_levels",
+                "org.matrix.msc2762.send.state_event:m.room.member#@bob:example.org",
+                "org.matrix.msc2762.send.state_event:m.room.member#@fediverse:example.org",
+            ];
+            expect(await driver.validateCapabilities(new Set(asked))).toEqual(new Set());
+            expect(dialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ requestedCapabilities: new Set(asked) }));
+        });
+
+        it("doesn't let a room widget with its id and URL have any of it", async () => {
+            const dialog = vi
+                .mocked(Modal.createDialog)
+                .mockClear()
+                .mockReturnValue({ finished: Promise.resolve([{ approved: [] }]) } as any);
+            const driver = new ElementWidgetDriver(bluesky(), WidgetKind.Room, false, "!room:example.org");
+            expect(await driver.validateCapabilities(new Set(bridgeCaps))).toEqual(new Set());
+            expect(dialog).toHaveBeenCalled();
+        });
     });
 
     it("keeps what apps were allowed apart from room widgets with their ids", async () => {

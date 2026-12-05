@@ -22,8 +22,12 @@ export interface RunningWidgetApp {
     bundled?: true;
     /** The site its world relay is for (worldRelay/host.tsx), if it has one. */
     relayOrigin?: string;
-    /** One of the bridge widgets built into Haven, which may know who the user is without asking. */
-    bridgeWidget?: true;
+    /**
+     * One of the bridge widgets built into Haven, by its bundle's name ("fediverse", "bluesky" or
+     * "nostr"): it may know who the user is, and do what bridgeWidgetCapabilities.ts lists, without
+     * asking. Only ever from the host's bundled list.
+     */
+    bridgeWidget?: string;
 }
 
 const running = new WeakMap<object, RunningWidgetApp>();
@@ -59,7 +63,7 @@ export function widgetToRun(entry: WidgetAppEntry, roomId: string | null, userId
         roomId,
         ...(entry.bundled ? { bundled: true } : {}),
         ...(origin ? { relayOrigin: origin } : {}),
-        ...(entry.bundled && entry.bridgeWidget ? { bridgeWidget: true as const } : {}),
+        ...(entry.bundled && entry.bridgeWidget ? { bridgeWidget: entry.bridgeWidget } : {}),
     });
     return widget;
 }

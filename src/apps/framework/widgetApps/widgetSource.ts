@@ -24,18 +24,25 @@ function isWithin(source: MessageEventSource | null, frame: Window): boolean {
 }
 
 /**
+ * With ownFrameOnly, frames inside the widget's are left out too: for a widget allowed more without
+ * asking (bridgeWidgetCapabilities.ts), so nothing it shows in a frame gets that.
+ *
  * Must be called right after the connection is made. Returns what stops it. A popped-out widget's
  * frame isn't in this window: its messages are handed over by WidgetPopoutStore, which knows whose
  * they are.
  */
-export function bindWidgetSource(widgetApi: ClientWidgetApi, iframe: HTMLIFrameElement | null): () => void {
+export function bindWidgetSource(
+    widgetApi: ClientWidgetApi,
+    iframe: HTMLIFrameElement | null,
+    { ownFrameOnly = false }: { ownFrameOnly?: boolean } = {},
+): () => void {
     const { handleMessage } = (widgetApi?.transport ?? {}) as Transport;
     const frame = iframe?.contentWindow;
     if (!handleMessage || !frame) return () => {};
     window.removeEventListener("message", handleMessage);
     if (!(iframe instanceof HTMLIFrameElement)) return () => {};
     const listener = (ev: MessageEvent): void => {
-        if (isWithin(ev.source, frame)) handleMessage(ev);
+        if (ownFrameOnly ? ev.source === frame : isWithin(ev.source, frame)) handleMessage(ev);
     };
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);

@@ -68,6 +68,7 @@ import { toWidgetDescriptor } from "../../modules/WidgetLifecycleApi";
 import { mediaFromMxc } from "../../customisations/Media";
 import SdkConfig from "../../SdkConfig.ts";
 import { type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
+import { isBridgeWidgetCapability } from "../../../../../../src/apps/framework/widgetApps/bridgeWidgetCapabilities";
 
 // haven patch: what the user lets one of their apps do is kept apart from room widgets', whose ids are
 // whatever their room says, and counts for the app's own site only.
@@ -300,6 +301,16 @@ export class ElementWidgetDriver extends WidgetDriver {
                 allowedSoFar.add(cap);
                 missing.delete(cap);
             });
+        }
+
+        // haven patch: what a bridge widget built into Haven needs for its Create Profile window
+        const bridge = this.havenApp?.bridgeWidget;
+        if (bridge) {
+            for (const cap of [...missing]) {
+                if (!isBridgeWidgetCapability(cap, bridge)) continue;
+                allowedSoFar.add(cap);
+                missing.delete(cap);
+            }
         }
 
         // TODO: Do something when the widget requests new capabilities not yet asked for

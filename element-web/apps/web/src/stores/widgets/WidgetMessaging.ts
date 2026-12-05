@@ -330,7 +330,10 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         );
 
         this.widgetApi = new ClientWidgetApi(this.widget, iframe, driver);
-        this.havenUnbindSource = bindWidgetSource(this.widgetApi, iframe); // haven patch
+        // haven patch: a bridge widget built into Haven, allowed more, hears only from its own frame
+        this.havenUnbindSource = bindWidgetSource(this.widgetApi, iframe, {
+            ownFrameOnly: !!this.havenApp?.bridgeWidget,
+        });
         this.widgetApi.once("ready", () => {
             this.themeWatcher.start();
             this.themeWatcher.on(ThemeWatcherEvent.Change, this.onThemeChange);
