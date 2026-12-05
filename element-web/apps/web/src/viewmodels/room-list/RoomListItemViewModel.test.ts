@@ -297,6 +297,26 @@ describe("RoomListItemViewModel", () => {
         });
     });
 
+    // Haven: Dev Tools in the room's menus.
+    it("offers Dev Tools as soon as developer mode is turned on", () => {
+        let developerMode = false;
+        let watchCallback: any;
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((setting) =>
+            setting === "developerMode" ? developerMode : false,
+        );
+        vi.spyOn(SettingsStore, "watchSetting").mockImplementation((setting, _room, callback) => {
+            if (setting === "developerMode") watchCallback = callback;
+            return "watcher-id";
+        });
+
+        viewModel = new RoomListItemViewModel({ room, client: matrixClient });
+        expect(viewModel.getSnapshot().canOpenDevtools).toBe(false);
+
+        developerMode = true;
+        watchCallback(null, "account", true);
+        expect(viewModel.getSnapshot().canOpenDevtools).toBe(true);
+    });
+
     describe("Room tags", () => {
         it("should reflect favorite tag", async () => {
             room.tags = { [DefaultTagID.Favourite]: { order: 0 } };

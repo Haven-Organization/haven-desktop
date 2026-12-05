@@ -161,6 +161,9 @@ export class RoomListItemViewModel
         this.disposables.trackListener(props.room, RoomEvent.AccountData, this.onRoomAccountData);
         const formattedNamesRef = SettingsStore.watchSetting(FORMATTED_NAMES_LAB, null, () => this.updateItem());
         this.disposables.track(() => SettingsStore.unwatchSetting(formattedNamesRef));
+        // Haven: Dev Tools shows in the room's menus as soon as developer mode is turned on (canOpenDevtools).
+        const developerModeRef = SettingsStore.watchSetting("developerMode", null, () => this.updateItem());
+        this.disposables.track(() => SettingsStore.unwatchSetting(developerModeRef));
 
         // Rebuild the available sections when their order changes or when one is created/renamed/removed
         const orderSectionsRef = SettingsStore.watchSetting("RoomList.OrderedCustomSections", null, () =>
