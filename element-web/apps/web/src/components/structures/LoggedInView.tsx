@@ -79,6 +79,7 @@ import {
     uninstallJKMenuNavigation,
 } from "../../../../../../src/apps/framework/jkMenuNavigation";
 import { startPostRelationMemory } from "../../../../../../src/apps/social/utils/postRelationMemory";
+import { startDmInviteRecording } from "../../../../../../src/apps/framework/dmInvites";
 
 // We need to fetch each pinned message individually (if we don't already have it)
 // so each pinned message may trigger a request. Limit the number per room for sanity.
@@ -142,6 +143,7 @@ class LoggedInView extends React.Component<IProps, IState> {
     protected readonly _matrixClient: MatrixClient;
     // haven: stops recording where Social posts sit (see postRelationMemory.ts).
     private stopPostRelationMemory?: () => void;
+    private stopDmInviteRecording?: () => void; // haven patch: dmInvites.ts
     protected readonly _roomView: React.RefObject<RoomView | null>;
     protected readonly _resizeContainer: React.RefObject<HTMLDivElement | null>;
     protected readonly resizeHandler: React.RefObject<HTMLDivElement | null>;
@@ -185,6 +187,7 @@ class LoggedInView extends React.Component<IProps, IState> {
         // haven apps-framework patch
         installJKMenuNavigation();
         this.stopPostRelationMemory = startPostRelationMemory(this._matrixClient);
+        this.stopDmInviteRecording = startDmInviteRecording(this._matrixClient);
         this.context.legacyCallHandler.addListener(LegacyCallHandlerEvent.CallState, this.onCallState);
 
         void this.updateServerNoticeEvents();
@@ -284,6 +287,7 @@ class LoggedInView extends React.Component<IProps, IState> {
         // haven apps-framework patch
         uninstallJKMenuNavigation();
         this.stopPostRelationMemory?.();
+        this.stopDmInviteRecording?.();
         this.context.legacyCallHandler.removeListener(LegacyCallHandlerEvent.CallState, this.onCallState);
         this._matrixClient.removeListener(ClientEvent.AccountData, this.onAccountData);
         this._matrixClient.removeListener(ClientEvent.Sync, this.onSync);
