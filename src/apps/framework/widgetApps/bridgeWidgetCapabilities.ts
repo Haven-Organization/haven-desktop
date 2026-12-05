@@ -11,7 +11,7 @@
 
 import { MatrixCapabilities, WidgetEventCapability, EventDirection, EventKind } from "matrix-widget-api";
 
-/** State a bridge widget may read in any room: what makes a room a profile, and how it looks. */
+/** State a bridge widget may read in any room: what makes a room a profile, how it looks, and its bridges. */
 const READABLE_STATE = new Set([
     "org.matrix.msc4501.social.profile_user_id",
     "m.room.create",
@@ -21,6 +21,9 @@ const READABLE_STATE = new Set([
     "page.codeberg.everypizza.room.banner",
     "m.room.power_levels",
     "m.room.member",
+    // Which networks a room is bridged to, for their icons next to it (as roomBridges.ts reads them).
+    "m.bridge",
+    "uk.half-shot.bridge",
 ]);
 
 const ALLOWED = new Set<string>(["org.matrix.msc2762.timeline:*", MatrixCapabilities.MSC4039DownloadFile]);

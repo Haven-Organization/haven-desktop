@@ -7,7 +7,7 @@ const receive = (type: string): string => `org.matrix.msc2762.receive.state_even
 const send = (type: string): string => `org.matrix.msc2762.send.state_event:${type}`;
 
 describe("isBridgeWidgetCapability", () => {
-    it("allows reading rooms, profile room state and members, and downloading files", () => {
+    it("allows reading rooms, profile room state, members and bridges, and downloading files", () => {
         for (const cap of [
             "org.matrix.msc2762.timeline:*",
             "org.matrix.msc4039.download_file",
@@ -20,6 +20,8 @@ describe("isBridgeWidgetCapability", () => {
             receive("m.room.power_levels"),
             receive("m.room.member#@alice:example.org"),
             receive("m.room.member#@nostr:example.org"),
+            receive("m.bridge"),
+            receive("uk.half-shot.bridge"),
         ]) {
             expect(isBridgeWidgetCapability(cap, "bluesky")).toBe(true);
         }
@@ -38,6 +40,7 @@ describe("isBridgeWidgetCapability", () => {
         for (const cap of [
             send("m.room.power_levels"),
             send("m.room.name"),
+            send("m.bridge"),
             receive("m.room.encryption"),
             "org.matrix.msc2762.send.event:m.room.message",
             "org.matrix.msc2762.receive.event:m.room.message",
