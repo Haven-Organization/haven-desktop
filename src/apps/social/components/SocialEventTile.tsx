@@ -56,7 +56,13 @@ import {
     resolvePerMessageAvatarUrl,
 } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
 import DialogButtons from "../../../../element-web/apps/web/src/components/views/elements/DialogButtons";
-import { useContextMenu, toRightOf } from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
+import {
+    useContextMenu,
+    toRightOf,
+    aboveRightOf,
+} from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
+import { inlineImageFromTarget } from "../../../../element-web/apps/web/src/utils/inlineImage";
+import { type AddToPackImage } from "../../../../element-web/apps/web/src/components/views/dialogs/AddToPackDialog";
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
@@ -1595,6 +1601,18 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         room.getMyMembership() === KnownMembership.Join && room.currentState.maySendEvent(EventType.Reaction, myUserId);
     const canSelfRedact = room.currentState.maySendEvent(EventType.RoomRedaction, myUserId);
     const [menuDisplayed, menuHandle, openMenu, closeMenu] = useContextMenu<HTMLButtonElement>();
+    // Haven: a custom emoji right-clicked in the post opens its menu there, with "Add to Pack" for it.
+    const [emojiMenu, setEmojiMenu] = useState<{ left: number; top: number; image: AddToPackImage } | null>(null);
+    const handleArticleContextMenu = useCallback(
+        (e: React.MouseEvent): void => {
+            const image = inlineImageFromTarget(e.target, event);
+            if (!image) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setEmojiMenu({ left: e.clientX, top: e.clientY, image });
+        },
+        [event],
+    );
 
     // An edit changes what event.getContent() returns without changing `event` itself, so this
     // re-renders when one lands - including the user's own, sent from the "..." menu's Edit.
@@ -2563,7 +2581,24 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         <article
             className={`social_EventTile${onViewThread && !isFocused ? " social_EventTile--clickable" : ""}${isHighlighted ? " social_EventTile--highlighted" : ""}${flat ? " social_EventTile--flat" : ""}${isFocused ? " social_EventTile--focused" : ""}`}
             onClick={handleArticleClick}
+            onContextMenu={handleArticleContextMenu}
         >
+            {emojiMenu && (
+                // Clicks in the menu, which React passes up to here, aren't clicks on the post.
+                <div onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
+                    <SocialMessageContextMenu
+                        {...aboveRightOf({ left: emojiMenu.left, top: emojiMenu.top, bottom: emojiMenu.top })}
+                        mxEvent={event}
+                        permalinkCreator={new RoomPermalinkCreator(room)}
+                        onFinished={() => setEmojiMenu(null)}
+                        rightClick={true}
+                        inlineImage={emojiMenu.image}
+                        reactions={reactions}
+                        onEdit={canEdit ? openEditDialog : undefined}
+                        translatableText={translatableText}
+                    />
+                </div>
+            )}
             {/* Room name badge — top-left, X/Twitter community style. Plain click's onRoomClick
                 jumps within Social to this event's own room's page - a no-op whenever that's
                 already the room being shown (e.g. every tile in SocialPostView, since thread

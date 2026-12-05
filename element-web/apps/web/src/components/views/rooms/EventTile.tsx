@@ -55,6 +55,7 @@ import type LegacyCallEventGrouper from "../../structures/LegacyCallEventGrouper
 import { type ComposerInsertPayload } from "../../../dispatcher/payloads/ComposerInsertPayload";
 import { Action } from "../../../dispatcher/actions";
 import PlatformPeg from "../../../PlatformPeg";
+import { inlineImageFromTarget } from "../../../utils/inlineImage";
 import { type IReadReceiptPosition } from "./ReadReceiptMarker";
 import RoomContext, { TimelineRenderingType } from "../../../contexts/RoomContext";
 import { MediaEventHelper } from "../../../utils/MediaEventHelper";
@@ -825,10 +826,14 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
         // Try to find an anchor element
         const anchorElement = clickTarget instanceof HTMLAnchorElement ? clickTarget : clickTarget.closest("a");
 
+        // Haven: a custom emoji in the message's text gets the message's menu, with "Add to Pack"
+        // for that emoji
+        const inlineImage = inlineImageFromTarget(clickTarget, this.props.mxEvent) ?? undefined;
+
         // There is no way to copy non-PNG images into clipboard, so we can't
         // have our own handling for copying images, so we leave it to the
         // Electron layer (webcontents-handler.ts)
-        if (clickTarget instanceof HTMLImageElement) return;
+        if (clickTarget instanceof HTMLImageElement && !inlineImage) return;
 
         // Return if we're in a browser and click either an a tag, as in those cases we want to use the native browser menu
         if (!PlatformPeg.get()?.allowOverridingNativeContextMenus() && anchorElement) return;
@@ -846,6 +851,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
                     bottom: ev.clientY,
                 },
                 link: anchorElement?.href || permalink,
+                inlineImage,
             }),
         }));
     }
@@ -1017,6 +1023,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
                 rightClick={true}
                 reactions={this.state.reactions}
                 link={this.state.interaction.contextMenu.link}
+                inlineImage={this.state.interaction.contextMenu.inlineImage}
                 getRelationsForEvent={this.props.getRelationsForEvent}
             />
         );

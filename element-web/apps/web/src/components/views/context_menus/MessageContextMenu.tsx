@@ -87,7 +87,7 @@ import {
 } from "../../../../../../../src/apps/framework/translation/MessageTranslation";
 import PosthogTrackers from "../../../PosthogTrackers.ts";
 import { getPackableImageFromEvent } from "../../../utils/ImagePacks";
-import AddToPackDialog from "../dialogs/AddToPackDialog";
+import AddToPackDialog, { type AddToPackImage } from "../dialogs/AddToPackDialog";
 import { getImageSourcePackRefs } from "../../../utils/imageSourcePacks";
 import FindPackDialog from "../dialogs/FindPackDialog";
 import ReactionsDialog from "../dialogs/ReactionsDialog";
@@ -141,6 +141,9 @@ interface IProps extends MenuProps {
     onFinished(): void;
     // If the menu is inside a dialog, we sometimes need to close that dialog after click (forwarding)
     onCloseDialog?(): void;
+    // Haven: a custom emoji (inline image) in the message that was right-clicked - "Add to Pack"
+    // adds that image instead of the message's own
+    inlineImage?: AddToPackImage;
     // True if the menu is being used as a right click menu
     rightClick?: boolean;
     // The Relations model from the JS SDK for reactions to `mxEvent`
@@ -285,7 +288,12 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
     };
 
     private onAddToPackClick = (): void => {
-        Modal.createDialog(AddToPackDialog, { mxEvent: this.props.mxEvent }, "mx_AddToPackDialog_wrapper");
+        const image = this.props.inlineImage;
+        Modal.createDialog(
+            AddToPackDialog,
+            image ? { image } : { mxEvent: this.props.mxEvent },
+            "mx_AddToPackDialog_wrapper",
+        );
         this.closeMenu();
     };
 
@@ -526,9 +534,10 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         }
 
         // Haven: MSC2545 image packs - only an unencrypted m.sticker or m.image message actually
-        // has anything addable (see getPackableImageFromEvent's own doc for exactly why).
+        // has anything addable (see getPackableImageFromEvent's own doc for exactly why), or a
+        // custom emoji in its text that was right-clicked (inlineImage).
         let addToPackButton: JSX.Element | undefined;
-        if (getPackableImageFromEvent(mxEvent)) {
+        if (this.props.inlineImage || getPackableImageFromEvent(mxEvent)) {
             addToPackButton = (
                 <IconizedContextMenuOption
                     icon={<StickerIcon />}
@@ -831,13 +840,15 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
 
         const commonItemsList = (
             <IconizedContextMenuOptionList>
+                {/* Haven: first for the emoji that was right-clicked */}
+                {this.props.inlineImage && addToPackButton}
                 {viewInRoomButton}
                 {openInMapSiteButton}
                 {endPollButton}
                 {translateButton}
                 {forwardButton}
                 {reactionsButton}
-                {addToPackButton}
+                {!this.props.inlineImage && addToPackButton}
                 {findPackButton}
                 {permalinkButton}
                 {reportEventButton}

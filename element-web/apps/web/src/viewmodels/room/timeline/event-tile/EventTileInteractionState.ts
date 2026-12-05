@@ -5,12 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
+import { type AddToPackImage } from "../../../../components/views/dialogs/AddToPackDialog";
+
 /** Context menu state owned by EventTile interaction handling. */
 export interface EventTileContextMenuState {
     /** Menu anchor position. */
     position: Pick<DOMRect, "top" | "left" | "bottom">;
     /** Optional link target captured from the context-menu target. */
     link?: string;
+    /** Haven: the custom emoji (inline image) right-clicked, to offer adding it to a pack. */
+    inlineImage?: AddToPackImage;
 }
 
 /** Interaction state owned by EventTile. */
