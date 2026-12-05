@@ -70,7 +70,16 @@
                     "type": "widget",
                     "name": "Nostr",
                     "bundle": "nostr",
-                    "url": "https://nostr.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme"
+                    "url": "https://nostr.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
+                    "avatar": "https://nostr.haven.software/widget/icon"
+                },
+                {
+                    "id": "buzzar",
+                    "type": "widget",
+                    "name": "Buzzar",
+                    "world_relay": true,
+                    "url": "https://buzzar.haven.software/?widget=1&user=$matrix_user_id&hs=$org.matrix.msc4039.matrix_base_url",
+                    "avatar": "mxc://matrix.org/PSeKhSoKusgZPweOPyTrQecV"
                 }
             ]
         }
