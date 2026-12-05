@@ -64,6 +64,9 @@ interface Props {
     fixedRoomId?: string;
     /** Media the post already has, shown in the shelf until it's removed or replaced. */
     initialMedia?: StagedMedia | null;
+    /** Lets it be sent with nothing written or attached (a quote post sent blank is a plain
+     *  repost), with this as the send button's title while it's blank. */
+    blankSendButtonTitle?: string;
     /** `media` is the shelf's already-uploaded media (only ever when editing), when there's no new `file`. */
     onSubmit: (body: string, targetRoomId: string, file?: File, media?: StagedMedia) => Promise<void>;
     onFinished: (sent?: boolean) => void;
@@ -74,6 +77,7 @@ export function PostComposerDialog({
     title,
     placeholder,
     sendButtonTitle,
+    blankSendButtonTitle,
     extraContent,
     initialBody,
     initialRoomId,
@@ -225,7 +229,8 @@ export function PostComposerDialog({
     const handleSubmit = useCallback(
         async (e?: React.SyntheticEvent): Promise<void> => {
             e?.preventDefault();
-            if ((!body.trim() && !attachment && !media) || !targetRoomId) return;
+            const blank = !body.trim() && !attachment && !media;
+            if ((blank && blankSendButtonTitle === undefined) || !targetRoomId) return;
             // Same guard as FeedPane's handleFeedPost in SocialHomeView.tsx: without an explicit
             // user choice, targetRoomId falls back to postableRooms[0] while the real
             // profile_room_id link is still resolving, not necessarily the user's own profile
@@ -242,10 +247,11 @@ export function PostComposerDialog({
                 setBusy(false);
             }
         },
-        [body, targetRoomId, explicitRoomId, profileRoomId, attachment, media, onSubmit, onFinished],
+        [body, targetRoomId, explicitRoomId, profileRoomId, attachment, media, blankSendButtonTitle, onSubmit, onFinished],
     );
 
     const targetRoom = targetRoomId ? client.getRoom(targetRoomId) : null;
+    const isBlank = !body.trim() && !attachment && !media;
 
     return (
         <MatrixClientContext.Provider value={client}>
@@ -345,12 +351,12 @@ export function PostComposerDialog({
                                     return true;
                                 }}
                                 canSubmit={
-                                    (!!body.trim() || !!attachment || !!media) &&
+                                    (!isBlank || blankSendButtonTitle !== undefined) &&
                                     (!!explicitRoomId || profileRoomId !== undefined)
                                 }
                                 editing={editing}
                                 onSubmit={() => void handleSubmit()}
-                                sendButtonTitle={sendButtonTitle}
+                                sendButtonTitle={(isBlank && blankSendButtonTitle) || sendButtonTitle}
                                 recorderSlot={recorderSlot}
                                 onFileSelected={setFile}
                             />
