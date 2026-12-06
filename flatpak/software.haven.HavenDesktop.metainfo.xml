@@ -33,6 +33,24 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.13.0" date="2026-12-06">
+      <description>
+        <p>Sync with upstream Element, built-in bridge apps, formatted names, and more sign-in options:</p>
+        <ul>
+          <li>Sync with the latest upstream Element (119 commits)</li>
+          <li>The Fediverse, Bluesky and Nostr apps and Buzzar come built in</li>
+          <li>Apps no longer need a room: hosts can bundle them, and you can hide, turn off or remove them from the Apps menu</li>
+          <li>Show formatted display names and room names, behind a lab</li>
+          <li>Turn a room's notifications on and off, and choose their alerts</li>
+          <li>Repost to a room you pick from the quote post dialog, and see media and formatting in its preview</li>
+          <li>Add custom emoji to a pack by right-clicking them</li>
+          <li>Translate the foreign lines of a mostly English message, with fewer Translate links on English ones</li>
+          <li>Skip verification when signing in on a new device</li>
+          <li>Pick a device name, turn on sliding sync, or hide device info from your server under Advanced when signing in</li>
+          <li>Emoji skin tones work again</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.12.0" date="2026-11-21">
       <description>
         <p>Sync with upstream Element, room widgets and games in your apps, pop-out apps, and translate links:</p>
