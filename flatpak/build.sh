@@ -47,6 +47,8 @@ fi
 (cd element-web/apps/web && HAVEN_INCLUDE_OLD_ROOM_LIST=1 pnpm build)
 
 cp element-web/apps/web/config.sample.json element-web/apps/web/webapp/config.json
+# Official builds let new sign-ins skip verification, though the sample itself forces it.
+node -e 'const fs = require("fs"); const f = process.argv[1]; const c = JSON.parse(fs.readFileSync(f, "utf8")); c.force_verification = false; fs.writeFileSync(f, JSON.stringify(c, null, 4) + "\n");' element-web/apps/web/webapp/config.json
 
 (cd element-web/apps/desktop && pnpm exec asar pack ../web/webapp webapp.asar)
 
