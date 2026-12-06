@@ -187,6 +187,8 @@ interface StoreData {
     safeStorageBackendMigrate?: boolean;
     /** whether to open the app at login minimised, only valid when app.openAtLogin is true */
     openAtLoginMinimised: boolean;
+    /** Haven: whether to hide device info (the User-Agent) from the server, see hide-device-info.ts */
+    hideDeviceInfo?: boolean;
 }
 
 /**

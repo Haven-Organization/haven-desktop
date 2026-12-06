@@ -26,6 +26,7 @@ import InlineSpinner from "../../views/elements/InlineSpinner";
 import Spinner from "../../views/elements/Spinner";
 import SSOButtons from "../../views/elements/SSOButtons";
 import ServerPicker from "../../views/elements/ServerPicker";
+import HideDeviceInfoOption from "../../views/auth/HideDeviceInfoOption";
 import AuthBody from "../../views/auth/AuthBody";
 import AuthHeader from "../../views/auth/AuthHeader";
 import AccessibleButton, { type ButtonEvent } from "../../views/elements/AccessibleButton";
@@ -541,6 +542,8 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
                         disabled={this.isBusy()}
                     />
                     {this.renderLoginComponentForFlows()}
+                    {/* Haven: "Hide device info from server" for this login */}
+                    {!this.props.isSyncing && <HideDeviceInfoOption disabled={this.isBusy()} />}
                     {this.props.children}
                     {footer}
                 </AuthBody>

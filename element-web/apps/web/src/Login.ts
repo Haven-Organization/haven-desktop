@@ -24,6 +24,7 @@ import { getOAuthClientId } from "./utils/oauth/registerClient";
 import { type IConfigOptions } from "./IConfigOptions";
 import SdkConfig from "./SdkConfig";
 import { isUserRegistrationSupported } from "./utils/oauth/isUserRegistrationSupported";
+import { deviceDisplayNameForLogin } from "./utils/hideDeviceInfo";
 
 /**
  * Login flows supported by this client
@@ -166,7 +167,8 @@ export default class Login {
         const loginParams = {
             password,
             identifier,
-            initial_device_display_name: this.defaultDeviceDisplayName,
+            // Haven: no device name when "Hide device info from server" is on
+            initial_device_display_name: deviceDisplayNameForLogin(this.defaultDeviceDisplayName),
         };
 
         const tryFallbackHs = (originalError: Error): Promise<IMatrixClientCreds> => {

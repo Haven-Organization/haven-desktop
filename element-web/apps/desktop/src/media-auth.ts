@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type BrowserWindow, ipcMain, session } from "electron";
+import { type BeforeSendResponse, type BrowserWindow, ipcMain, session } from "electron";
 
 import { embedRequestHeaders, embedResponseHeaders } from "./embed-headers.js";
 import { isWebxdcRequestBlocked } from "./webxdc-sandbox.js";
 import { isOwnFrame, takeInternalHeader } from "./internal-requests.js";
 import { getBuildConfig } from "./build-config.js";
+import { hideDeviceInfoHeaders, isDeviceInfoHidden } from "./hide-device-info.js";
 
 /**
  * Check for feature support from the server.
@@ -103,7 +104,18 @@ export function setupMediaAuth(window: BrowserWindow): void {
 
     // Haven: a session has only one onBeforeSendHeaders listener, so the embedded players' referrer
     // (embed-headers.ts) is set here too.
-    session.defaultSession.webRequest.onBeforeSendHeaders(async (req, callback) => {
+    session.defaultSession.webRequest.onBeforeSendHeaders(async (req, sendHeaders) => {
+        // Haven: "Hide device info from server" (hide-device-info.ts) applies to every request,
+        // whatever else changes its headers below
+        const callback = (response: BeforeSendResponse): void =>
+            sendHeaders(
+                isDeviceInfoHidden()
+                    ? {
+                          ...response,
+                          requestHeaders: hideDeviceInfoHeaders(req.url, response.requestHeaders ?? req.requestHeaders),
+                      }
+                    : response,
+            );
         try {
             // Haven: the main process's own requests
             const { isInternal, headers: requestHeaders } = takeInternalHeader(req.requestHeaders);

@@ -222,6 +222,12 @@ describe("ipcCall: clearStorage", () => {
         expect(clearData).toHaveBeenCalledExactlyOnceWith(session);
         expect(send).toHaveBeenCalledWith("ipcReply", { id: 15, reply: null });
     });
+
+    it("stops hiding device info, as the account that hid it has logged out", async () => {
+        await callIpc("clearStorage", 16, []);
+
+        expect(mockStore.set).toHaveBeenCalledWith("hideDeviceInfo", false);
+    });
 });
 
 describe("getMainProcessLogs", () => {

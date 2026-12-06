@@ -11,6 +11,7 @@ import IpcMainEvent = Electron.IpcMainEvent;
 import { randomArray } from "./utils.js";
 import { consumeDisplayMediaCallback } from "./displayMediaCallback.js";
 import Store, { clearData } from "./store.js";
+import { setDeviceInfoHidden } from "./hide-device-info.js";
 import { getConfig } from "./config.js";
 import { getBuildConfig } from "./build-config.js";
 import { mainProcessLog } from "./main-process-log.js";
@@ -178,6 +179,8 @@ ipcMain.on("ipcCall", async function (_ev: IpcMainEvent, payload) {
 
         case "clearStorage":
             await clearData(global.mainWindow.webContents.session);
+            // Haven: logged out, so the account that hid its device info is gone
+            setDeviceInfoHidden(false);
             ret = null;
             break;
 

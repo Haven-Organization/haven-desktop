@@ -70,6 +70,13 @@ import { clearUploadedMediaCache } from "./utils/UploadedMediaCache";
 import { CallStatusListener } from "./CallStatusListener.ts";
 import { CallStore } from "./stores/CallStore.ts";
 import { ModuleApi } from "./modules/Api.ts";
+import {
+    clearServerDeviceName,
+    deviceDisplayNameForLogin,
+    markDeviceInfoHidden,
+    syncPlatformForUser,
+    takeHideDeviceInfoForNextLogin,
+} from "./utils/hideDeviceInfo";
 
 const HOMESERVER_URL_KEY = "mx_hs_url";
 const ID_SERVER_URL_KEY = "mx_is_url";
@@ -398,7 +405,8 @@ export function attemptTokenLogin(
 
     return sendLoginRequest(homeserver, identityServer, "m.login.token", {
         token: urlParams.loginToken,
-        initial_device_display_name: defaultDeviceDisplayName,
+        // Haven: no device name when "Hide device info from server" is on
+        initial_device_display_name: deviceDisplayNameForLogin(defaultDeviceDisplayName),
     })
         .then(async function (creds) {
             logger.log("Logged in with token");
@@ -889,6 +897,9 @@ async function doSetLoggedIn(
     // A logout which is still clearing storage would wipe the session we are about to persist
     await waitForLogoutCleanup();
 
+    // Haven: read "Hide device info from server" before clearing storage below loses it
+    const hideDeviceInfo = isFreshLogin && !credentials.guest && takeHideDeviceInfoForNextLogin();
+
     if (clearStorageEnabled) {
         await clearStorage();
     }
@@ -934,6 +945,10 @@ async function doSetLoggedIn(
     } else {
         logger.warn("No local storage available: can't persist session!");
     }
+    // Haven: remember a login that hid its device info, and keep the desktop app's User-Agent
+    // hiding in line with this account
+    if (hideDeviceInfo) markDeviceInfoHidden(credentials.userId);
+    void syncPlatformForUser(credentials.userId);
     checkSessionLock();
 
     // We are now logged in, so fire this. We have yet to start the client but the client_started dispatch is for that.
@@ -962,6 +977,9 @@ async function doSetLoggedIn(
 
     // Run the migrations after the MatrixClientPeg has been assigned
     SettingsStore.runMigrations(isFreshLogin);
+
+    // Haven: an OAuth or SSO server may have named the device anyway
+    if (hideDeviceInfo) void clearServerDeviceName(client);
 
     if (isFreshLogin && !credentials.guest && SdkConfig.get("force_verification")) {
         // For newly registered users, set a flag so that we force them to verify,

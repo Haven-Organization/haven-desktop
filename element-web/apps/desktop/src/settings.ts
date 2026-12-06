@@ -10,6 +10,7 @@ import { ipcMain } from "electron";
 import * as tray from "./tray.js";
 import Store from "./store.js";
 import { AutoLaunch, type AutoLaunchState } from "./auto-launch.js";
+import { isDeviceInfoHidden, setDeviceInfoHidden } from "./hide-device-info.js";
 
 interface Setting {
     read(): Promise<any>;
@@ -86,6 +87,15 @@ const Settings: Record<string, Setting> = {
         async write(value: any): Promise<void> {
             global.mainWindow?.setContentProtection(value);
             Store.instance?.set("enableContentProtection", value);
+        },
+    },
+    // Haven: "Hide device info from server", set by the web app's login (hideDeviceInfo.ts)
+    "Electron.hideDeviceInfo": {
+        async read(): Promise<boolean> {
+            return isDeviceInfoHidden();
+        },
+        async write(value: unknown): Promise<void> {
+            setDeviceInfoHidden(value === true);
         },
     },
 };
