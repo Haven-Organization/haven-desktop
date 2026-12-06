@@ -62,4 +62,12 @@ describe("<HideDeviceInfoOption />", () => {
         render(<HideDeviceInfoOption />);
         expect(screen.getByText(/which app and system/)).toBeInTheDocument();
     });
+
+    it("says the browser still shows itself when signing in on a browser page (MAS, SSO)", () => {
+        setHideDeviceInfoForNextLogin(true);
+        setPlatform(true);
+        render(<HideDeviceInfoOption signInInBrowser />);
+
+        expect(screen.getByText(/Your browser still identifies itself on the sign-in page/)).toBeInTheDocument();
+    });
 });

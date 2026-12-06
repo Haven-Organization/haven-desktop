@@ -216,6 +216,7 @@
         "hide_device_info": "Hide device info from server",
         "hide_device_info_description": "For this sign-in only, don't tell your server this device's name.",
         "hide_device_info_description_desktop": "For this sign-in only, don't tell your server this device's name, or which app and system you're using.",
+        "hide_device_info_description_desktop_browser": "For this sign-in only, don't tell your server this device's name, or which app and system you're using once you're signed in. Your browser still identifies itself on the sign-in page.",
         "identifier_label": "Sign in with",
         "incorrect_credentials": "Incorrect username and/or password.",
         "incorrect_credentials_detail": "Please note you are logging into the %(hs)s server, not matrix.org.",

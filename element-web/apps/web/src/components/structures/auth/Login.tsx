@@ -542,8 +542,16 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
                         disabled={this.isBusy()}
                     />
                     {this.renderLoginComponentForFlows()}
-                    {/* Haven: "Hide device info from server" for this login */}
-                    {!this.props.isSyncing && <HideDeviceInfoOption disabled={this.isBusy()} />}
+                    {/* Haven: "Hide device info from server" for this login. Without a password form, signing
+                        in goes through a browser page (MAS/OAuth or SSO), which the option can't cover. */}
+                    {!this.props.isSyncing && (
+                        <HideDeviceInfoOption
+                            disabled={this.isBusy()}
+                            signInInBrowser={
+                                !!this.state.flows && !this.state.flows.some((flow) => flow.type === "m.login.password")
+                            }
+                        />
+                    )}
                     {this.props.children}
                     {footer}
                 </AuthBody>
