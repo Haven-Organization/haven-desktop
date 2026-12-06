@@ -8,12 +8,14 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, onTestFinished } from "vitest";
+import { getMockClientWithEventEmitter } from "test-utils";
 
 import { roomAliasEventListeners, transformTags, userIdEventListeners } from "./Linkify";
 import dispatcher from "./dispatcher/dispatcher";
 import { Action } from "./dispatcher/actions";
 import * as permalinkUtils from "./utils/permalinks/Permalinks";
+import SettingsStore from "./settings/SettingsStore";
 
 describe("linkify-matrix", () => {
     describe("roomalias plugin", () => {
@@ -68,4 +70,31 @@ describe("linkify-matrix", () => {
         });
         permalinkSpy.mockRestore();
     });
+
+    it.each([true, false])(
+        // Haven: custom emoticons go out as the full download, which keeps them animated whatever
+        // autoplayGifs says, rather than upstream's animated thumbnails.
+        "sends custom emoticons as full downloads when autoplayGifs is %s",
+        (autoplayGifs) => {
+            const getValue = vi
+                .spyOn(SettingsStore, "getValue")
+                .mockImplementation((name) => name === "autoplayGifs" && autoplayGifs);
+            onTestFinished(() => getValue.mockRestore());
+            const client = getMockClientWithEventEmitter({ baseUrl: "https://server" });
+            client.mxcUrlToHttp = vi.fn((mxc: string) => mxc.replace("mxc://", "https://server/_matrix/media/v3/download/"));
+
+            const emoticon = transformTags.img("img", {
+                "src": "mxc://server/emoticon",
+                "data-mx-emoticon": "",
+                "height": "32",
+            });
+            const image = transformTags.img("img", { src: "mxc://server/image" });
+
+            const emoticonUrl = new URL(emoticon.attribs.src!);
+            expect(emoticonUrl.pathname).toBe("/_matrix/media/v3/download/server/emoticon");
+            const imageUrl = new URL(image.attribs.src!);
+            expect(imageUrl.pathname).toBe("/_matrix/media/v3/thumbnail/server/image");
+            expect(imageUrl.searchParams.has("animated")).toBe(false);
+        },
+    );
 });

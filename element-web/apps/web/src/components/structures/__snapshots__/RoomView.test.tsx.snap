@@ -732,6 +732,8 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
               class="mx_MessageComposer_actions"
             >
               <div
+                aria-expanded="false"
+                aria-haspopup="true"
                 aria-label="Emoji"
                 class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                 role="button"
@@ -1178,6 +1180,8 @@ exports[`RoomView > for a local room > in state NEW > that is encrypted > should
               class="mx_MessageComposer_actions"
             >
               <div
+                aria-expanded="false"
+                aria-haspopup="true"
                 aria-label="Emoji"
                 class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                 role="button"
@@ -1405,7 +1409,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           </button>
           <button
             aria-disabled="false"
-            aria-label="Video call"
+            aria-labelledby="react-use-id-1"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -1417,7 +1421,6 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-1"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -1428,23 +1431,23 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
                   d="M6 4h10a2 2 0 0 1 2 2v4.286l3.35-2.871a1 1 0 0 1 1.65.76v7.65a1 1 0 0 1-1.65.76L18 13.715V18a2 2 0 0 1-2 2H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-1"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Video call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-1"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Video call
+            </span>
+          </span>
           <button
             aria-disabled="false"
-            aria-label="Voice call"
+            aria-labelledby="react-use-id-2"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -1456,7 +1459,6 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-2"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -1467,20 +1469,20 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
                   d="m20.958 16.374.039 3.527q0 .427-.33.756-.33.33-.756.33a16 16 0 0 1-6.57-1.105 16.2 16.2 0 0 1-5.563-3.663 16.1 16.1 0 0 1-3.653-5.573 16.3 16.3 0 0 1-1.115-6.56q0-.427.33-.757T4.095 3l3.528.039a1.07 1.07 0 0 1 1.085.93l.543 3.954q.039.271-.039.504a1.1 1.1 0 0 1-.271.426l-1.64 1.64q.505 1.008 1.154 1.909c.433.6 1.444 1.696 1.444 1.696s1.095 1.01 1.696 1.444q.9.65 1.909 1.153l1.64-1.64q.193-.193.426-.27t.504-.04l3.954.543q.406.059.668.359t.262.727"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-2"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Voice call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-2"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Voice call
+            </span>
+          </span>
           <button
             aria-label="Threads"
             aria-labelledby="react-use-id-3"
@@ -1888,6 +1890,8 @@ exports[`RoomView > should hide the header when hideHeader=true 1`] = `
                 class="mx_MessageComposer_actions"
               >
                 <div
+                  aria-expanded="false"
+                  aria-haspopup="true"
                   aria-label="Emoji"
                   class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                   role="button"
@@ -2043,7 +2047,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           </button>
           <button
             aria-disabled="false"
-            aria-label="Video call"
+            aria-labelledby="react-use-id-1"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -2055,7 +2059,6 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-1"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -2066,23 +2069,23 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                   d="M6 4h10a2 2 0 0 1 2 2v4.286l3.35-2.871a1 1 0 0 1 1.65.76v7.65a1 1 0 0 1-1.65.76L18 13.715V18a2 2 0 0 1-2 2H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-1"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Video call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-1"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Video call
+            </span>
+          </span>
           <button
             aria-disabled="false"
-            aria-label="Voice call"
+            aria-labelledby="react-use-id-2"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -2094,7 +2097,6 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-2"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -2105,20 +2107,20 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                   d="m20.958 16.374.039 3.527q0 .427-.33.756-.33.33-.756.33a16 16 0 0 1-6.57-1.105 16.2 16.2 0 0 1-5.563-3.663 16.1 16.1 0 0 1-3.653-5.573 16.3 16.3 0 0 1-1.115-6.56q0-.427.33-.757T4.095 3l3.528.039a1.07 1.07 0 0 1 1.085.93l.543 3.954q.039.271-.039.504a1.1 1.1 0 0 1-.271.426l-1.64 1.64q.505 1.008 1.154 1.909c.433.6 1.444 1.696 1.444 1.696s1.095 1.01 1.696 1.444q.9.65 1.909 1.153l1.64-1.64q.193-.193.426-.27t.504-.04l3.954.543q.406.059.668.359t.262.727"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-2"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Voice call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-2"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Voice call
+            </span>
+          </span>
           <button
             aria-label="Threads"
             aria-labelledby="react-use-id-3"
@@ -2456,6 +2458,8 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                 class="mx_MessageComposer_actions"
               >
                 <div
+                  aria-expanded="false"
+                  aria-haspopup="true"
                   aria-label="Emoji"
                   class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                   role="button"
@@ -2611,7 +2615,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           </button>
           <button
             aria-disabled="false"
-            aria-label="Video call"
+            aria-labelledby="react-use-id-1"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -2623,7 +2627,6 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-1"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -2634,23 +2637,23 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                   d="M6 4h10a2 2 0 0 1 2 2v4.286l3.35-2.871a1 1 0 0 1 1.65.76v7.65a1 1 0 0 1-1.65.76L18 13.715V18a2 2 0 0 1-2 2H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-1"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Video call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-1"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Video call
+            </span>
+          </span>
           <button
             aria-disabled="false"
-            aria-label="Voice call"
+            aria-labelledby="react-use-id-2"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -2662,7 +2665,6 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-2"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -2673,20 +2675,20 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                   d="m20.958 16.374.039 3.527q0 .427-.33.756-.33.33-.756.33a16 16 0 0 1-6.57-1.105 16.2 16.2 0 0 1-5.563-3.663 16.1 16.1 0 0 1-3.653-5.573 16.3 16.3 0 0 1-1.115-6.56q0-.427.33-.757T4.095 3l3.528.039a1.07 1.07 0 0 1 1.085.93l.543 3.954q.039.271-.039.504a1.1 1.1 0 0 1-.271.426l-1.64 1.64q.505 1.008 1.154 1.909c.433.6 1.444 1.696 1.444 1.696s1.095 1.01 1.696 1.444q.9.65 1.909 1.153l1.64-1.64q.193-.193.426-.27t.504-.04l3.954.543q.406.059.668.359t.262.727"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-2"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Voice call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-2"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Voice call
+            </span>
+          </span>
           <button
             aria-label="Threads"
             aria-labelledby="react-use-id-3"
@@ -3024,6 +3026,8 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                 class="mx_MessageComposer_actions"
               >
                 <div
+                  aria-expanded="false"
+                  aria-haspopup="true"
                   aria-label="Emoji"
                   class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                   role="button"
@@ -3179,7 +3183,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <button
             aria-disabled="false"
-            aria-label="Video call"
+            aria-labelledby="react-use-id-1"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -3191,7 +3195,6 @@ exports[`RoomView > should not display the timeline when the room encryption is 
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-1"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -3202,23 +3205,23 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                   d="M6 4h10a2 2 0 0 1 2 2v4.286l3.35-2.871a1 1 0 0 1 1.65.76v7.65a1 1 0 0 1-1.65.76L18 13.715V18a2 2 0 0 1-2 2H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-1"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Video call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-1"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Video call
+            </span>
+          </span>
           <button
             aria-disabled="false"
-            aria-label="Voice call"
+            aria-labelledby="react-use-id-2"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -3230,7 +3233,6 @@ exports[`RoomView > should not display the timeline when the room encryption is 
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-2"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -3241,20 +3243,20 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                   d="m20.958 16.374.039 3.527q0 .427-.33.756-.33.33-.756.33a16 16 0 0 1-6.57-1.105 16.2 16.2 0 0 1-5.563-3.663 16.1 16.1 0 0 1-3.653-5.573 16.3 16.3 0 0 1-1.115-6.56q0-.427.33-.757T4.095 3l3.528.039a1.07 1.07 0 0 1 1.085.93l.543 3.954q.039.271-.039.504a1.1 1.1 0 0 1-.271.426l-1.64 1.64q.505 1.008 1.154 1.909c.433.6 1.444 1.696 1.444 1.696s1.095 1.01 1.696 1.444q.9.65 1.909 1.153l1.64-1.64q.193-.193.426-.27t.504-.04l3.954.543q.406.059.668.359t.262.727"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-2"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Voice call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-2"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Voice call
+            </span>
+          </span>
           <button
             aria-label="Threads"
             aria-labelledby="react-use-id-3"
@@ -3490,7 +3492,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <button
             aria-disabled="false"
-            aria-label="Video call"
+            aria-labelledby="react-use-id-2"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -3502,7 +3504,6 @@ exports[`RoomView > should not display the timeline when the room encryption is 
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-2"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -3513,23 +3514,23 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                   d="M6 4h10a2 2 0 0 1 2 2v4.286l3.35-2.871a1 1 0 0 1 1.65.76v7.65a1 1 0 0 1-1.65.76L18 13.715V18a2 2 0 0 1-2 2H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-2"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Video call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-2"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Video call
+            </span>
+          </span>
           <button
             aria-disabled="false"
-            aria-label="Voice call"
+            aria-labelledby="react-use-id-3"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -3541,7 +3542,6 @@ exports[`RoomView > should not display the timeline when the room encryption is 
               style="--cpd-icon-button-size: 100%;"
             >
               <svg
-                aria-labelledby="react-use-id-3"
                 fill="currentColor"
                 height="1em"
                 viewBox="0 0 24 24"
@@ -3552,20 +3552,20 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                   d="m20.958 16.374.039 3.527q0 .427-.33.756-.33.33-.756.33a16 16 0 0 1-6.57-1.105 16.2 16.2 0 0 1-5.563-3.663 16.1 16.1 0 0 1-3.653-5.573 16.3 16.3 0 0 1-1.115-6.56q0-.427.33-.757T4.095 3l3.528.039a1.07 1.07 0 0 1 1.085.93l.543 3.954q.039.271-.039.504a1.1 1.1 0 0 1-.271.426l-1.64 1.64q.505 1.008 1.154 1.909c.433.6 1.444 1.696 1.444 1.696s1.095 1.01 1.696 1.444q.9.65 1.909 1.153l1.64-1.64q.193-.193.426-.27t.504-.04l3.954.543q.406.059.668.359t.262.727"
                 />
               </svg>
-              <span
-                class="_tooltip _invisible"
-                style="position: absolute;"
-              >
-                <span
-                  class="_clamp"
-                  id="react-use-id-3"
-                  style="--cpd-tooltip-max-lines: 2;"
-                >
-                  Voice call
-                </span>
-              </span>
             </div>
           </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-3"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Voice call
+            </span>
+          </span>
           <button
             aria-label="Threads"
             aria-labelledby="react-use-id-4"
@@ -3913,6 +3913,8 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 class="mx_MessageComposer_actions"
               >
                 <div
+                  aria-expanded="false"
+                  aria-haspopup="true"
                   aria-label="Emoji"
                   class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                   role="button"
@@ -4563,6 +4565,8 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                     class="mx_MessageComposer_actions"
                   >
                     <div
+                      aria-expanded="false"
+                      aria-haspopup="true"
                       aria-label="Emoji"
                       class="mx_AccessibleButton mx_EmojiButton mx_MessageComposer_button"
                       role="button"

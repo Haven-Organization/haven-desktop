@@ -1028,7 +1028,6 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_container"
                     >
                       <input
-                        checked=""
                         class="_input"
                         disabled=""
                         id="mx_SettingsFlag_bsSwicmKUiOB"
@@ -1046,6 +1045,39 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                     <label
                       class="_label"
                       for="mx_SettingsFlag_bsSwicmKUiOB"
+                    >
+                      Only show bundled previews in encrypted rooms
+                    </label>
+                  </div>
+                </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        checked=""
+                        class="_input"
+                        disabled=""
+                        id="mx_SettingsFlag_dvqsxEaZtl3A"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="mx_SettingsFlag_dvqsxEaZtl3A"
                     >
                       Enable rich URL embeds
                     </label>
@@ -1470,7 +1502,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       <input
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_dvqsxEaZtl3A"
+                        id="mx_SettingsFlag_NIiWzqsApP1c"
                         role="switch"
                         type="checkbox"
                       />
@@ -1484,7 +1516,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="mx_SettingsFlag_dvqsxEaZtl3A"
+                      for="mx_SettingsFlag_NIiWzqsApP1c"
                     >
                       Autoplay GIFs
                     </label>
@@ -1502,7 +1534,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       <input
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_NIiWzqsApP1c"
+                        id="mx_SettingsFlag_q1SIAPqLMVXh"
                         role="switch"
                         type="checkbox"
                       />
@@ -1516,7 +1548,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="mx_SettingsFlag_NIiWzqsApP1c"
+                      for="mx_SettingsFlag_q1SIAPqLMVXh"
                     >
                       Autoplay videos
                     </label>
@@ -1556,39 +1588,6 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                         checked=""
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_q1SIAPqLMVXh"
-                        role="switch"
-                        type="checkbox"
-                      />
-                      <div
-                        class="_ui"
-                      />
-                    </div>
-                  </div>
-                  <div
-                    class="_inline-field-body"
-                  >
-                    <label
-                      class="_label"
-                      for="mx_SettingsFlag_q1SIAPqLMVXh"
-                    >
-                      Show typing notifications
-                    </label>
-                  </div>
-                </div>
-                <div
-                  class="_inline-field"
-                >
-                  <div
-                    class="_inline-field-control"
-                  >
-                    <div
-                      class="_container"
-                    >
-                      <input
-                        checked=""
-                        class="_input"
-                        disabled=""
                         id="mx_SettingsFlag_dXFDGgBsKXay"
                         role="switch"
                         type="checkbox"
@@ -1605,7 +1604,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_dXFDGgBsKXay"
                     >
-                      Show a placeholder for removed messages
+                      Show typing notifications
                     </label>
                   </div>
                 </div>
@@ -1638,7 +1637,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_7Az0xw4Bs4Tt"
                     >
-                      Show read receipts sent by other users
+                      Show a placeholder for removed messages
                     </label>
                   </div>
                 </div>
@@ -1671,7 +1670,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_8jmzPIlPoBCv"
                     >
-                      Show join/leave messages (invites/removes/bans unaffected)
+                      Show read receipts sent by other users
                     </label>
                   </div>
                 </div>
@@ -1704,7 +1703,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_enFRaTjdsFou"
                     >
-                      Show display name changes
+                      Show join/leave messages (invites/removes/bans unaffected)
                     </label>
                   </div>
                 </div>
@@ -1737,7 +1736,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_bfwnd5rz4XNX"
                     >
-                      Show chat effects (animations when receiving e.g. confetti)
+                      Show display name changes
                     </label>
                   </div>
                 </div>
@@ -1770,7 +1769,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_gs5uWEzYzZrS"
                     >
-                      Show profile picture changes
+                      Show chat effects (animations when receiving e.g. confetti)
                     </label>
                   </div>
                 </div>
@@ -1803,7 +1802,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_qWg7OgID1yRR"
                     >
-                      Show avatars in user, room and event mentions
+                      Show profile picture changes
                     </label>
                   </div>
                 </div>
@@ -1836,7 +1835,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_pOPewl7rtMbV"
                     >
-                      Enable big emoji in chat
+                      Show avatars in user, room and event mentions
                     </label>
                   </div>
                 </div>
@@ -1869,7 +1868,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_cmt3PZSyNp3v"
                     >
-                      Jump to the bottom of the timeline when you send a message
+                      Enable big emoji in chat
                     </label>
                   </div>
                 </div>
@@ -1902,7 +1901,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_dJJz3lHUv9XX"
                     >
-                      Show current profile picture and name for users in message history
+                      Jump to the bottom of the timeline when you send a message
                     </label>
                   </div>
                 </div>
@@ -1934,6 +1933,39 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                     <label
                       class="_label"
                       for="mx_SettingsFlag_SBSSOZDRlzlA"
+                    >
+                      Show current profile picture and name for users in message history
+                    </label>
+                  </div>
+                </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        checked=""
+                        class="_input"
+                        disabled=""
+                        id="mx_SettingsFlag_FLEpLCb0jpp6"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="mx_SettingsFlag_FLEpLCb0jpp6"
                     >
                       Show pinned messages banner
                     </label>
@@ -2183,7 +2215,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       <input
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_FLEpLCb0jpp6"
+                        id="mx_SettingsFlag_NQFWldEwbV3q"
                         role="switch"
                         type="checkbox"
                       />
@@ -2197,7 +2229,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="mx_SettingsFlag_FLEpLCb0jpp6"
+                      for="mx_SettingsFlag_NQFWldEwbV3q"
                     >
                       Show NSFW content
                     </label>
@@ -2237,7 +2269,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                         checked=""
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_NQFWldEwbV3q"
+                        id="mx_SettingsFlag_5ZjibYJT2HFm"
                         role="switch"
                         type="checkbox"
                       />
@@ -2251,7 +2283,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="mx_SettingsFlag_NQFWldEwbV3q"
+                      for="mx_SettingsFlag_5ZjibYJT2HFm"
                     >
                       Prompt before sending invites to potentially invalid matrix IDs
                     </label>

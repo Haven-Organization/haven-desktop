@@ -20,11 +20,13 @@
         "new_room": "New room",
         "new_section": "New section",
         "new_video_room": "New video room",
+        "next": "Next",
         "no": "No",
         "open_menu": "Open menu",
         "pause": "Pause",
         "pin": "Pin",
         "play": "Play",
+        "previous": "Previous",
         "react": "React",
         "remove": "Remove",
         "remove_this_device": "Remove this device",
@@ -262,6 +264,7 @@
         "room": {
             "more_options": "More Options"
         },
+        "room_options": "Room Options",
         "section_created": "Section created",
         "section_creation": {
             "description": "Sections are only for you",
@@ -294,6 +297,7 @@
             "be_right_back": "Be right back",
             "choose_emoji": "Choose Emoji",
             "custom": "Custom…",
+            "custom_status_placeholder": "Status (required)",
             "focus_time": "Focus Time",
             "in_a_meeting": "In a meeting",
             "on_the_road": "On the road",
@@ -414,6 +418,7 @@
     },
     "user_menu": {
         "link_new_device": "Link new device",
+        "open_feedback": "Feedback",
         "open_home": "Home",
         "open_security": "Security & Privacy",
         "open_settings": "All settings"

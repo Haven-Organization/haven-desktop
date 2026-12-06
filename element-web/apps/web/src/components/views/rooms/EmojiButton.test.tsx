@@ -1,8 +1,9 @@
 /*
+Copyright 2026 Viktor Shchelochkov
 Copyright 2026 Element Creations Ltd.
 
-SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
-Please see LICENSE files in the repository root for full details.
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
 */
 
 // @vitest-environment happy-dom
@@ -15,6 +16,7 @@ Please see LICENSE files in the repository root for full details.
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "test-utils-rtl";
+import userEvent from "@testing-library/user-event";
 import { stubClient } from "test-utils";
 
 import { EmojiButton } from "./EmojiButton";
@@ -71,5 +73,15 @@ describe("EmojiButton", () => {
         fireEvent.keyDown(emojiTab, { key: "Escape" });
 
         expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ action: Action.FocusAComposer }));
+    });
+
+    it("tells assistive technologies that it opens the emoji picker, and whether it is open", async () => {
+        render(<EmojiButton addEmoji={vi.fn()} />);
+        const button = screen.getByRole("button", { name: "Emoji" });
+        expect(button).toHaveAttribute("aria-haspopup", "true");
+        expect(button).toHaveAttribute("aria-expanded", "false");
+
+        await userEvent.click(button);
+        expect(button).toHaveAttribute("aria-expanded", "true");
     });
 });

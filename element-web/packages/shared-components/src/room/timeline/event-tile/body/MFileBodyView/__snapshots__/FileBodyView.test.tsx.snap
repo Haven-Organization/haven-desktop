@@ -408,11 +408,11 @@ exports[`FileBodyView > matches snapshot for openable-info story 1`] = `
           </div>
         </button>
         <span
-          class="_tooltip_6bwuf_8 _invisible_6bwuf_21"
+          class="_tooltip_1a21r_8 _invisible_1a21r_21"
           style="position: absolute;"
         >
           <span
-            class="_clamp_6bwuf_28"
+            class="_clamp_1a21r_28"
             id="react-use-id-1"
             style="--cpd-tooltip-max-lines: 2;"
           >
@@ -446,11 +446,11 @@ exports[`FileBodyView > matches snapshot for openable-info story 1`] = `
           </div>
         </button>
         <span
-          class="_tooltip_6bwuf_8 _invisible_6bwuf_21"
+          class="_tooltip_1a21r_8 _invisible_1a21r_21"
           style="position: absolute;"
         >
           <span
-            class="_clamp_6bwuf_28"
+            class="_clamp_1a21r_28"
             id="react-use-id-2"
             style="--cpd-tooltip-max-lines: 2;"
           >
@@ -526,11 +526,11 @@ exports[`FileBodyView > matches snapshot for openable-long-filename-info story 1
           </div>
         </button>
         <span
-          class="_tooltip_6bwuf_8 _invisible_6bwuf_21"
+          class="_tooltip_1a21r_8 _invisible_1a21r_21"
           style="position: absolute;"
         >
           <span
-            class="_clamp_6bwuf_28"
+            class="_clamp_1a21r_28"
             id="react-use-id-1"
             style="--cpd-tooltip-max-lines: 2;"
           >
@@ -564,11 +564,11 @@ exports[`FileBodyView > matches snapshot for openable-long-filename-info story 1
           </div>
         </button>
         <span
-          class="_tooltip_6bwuf_8 _invisible_6bwuf_21"
+          class="_tooltip_1a21r_8 _invisible_1a21r_21"
           style="position: absolute;"
         >
           <span
-            class="_clamp_6bwuf_28"
+            class="_clamp_1a21r_28"
             id="react-use-id-2"
             style="--cpd-tooltip-max-lines: 2;"
           >

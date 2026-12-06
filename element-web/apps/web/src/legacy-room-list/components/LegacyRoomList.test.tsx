@@ -9,7 +9,8 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
+import { describe, it, afterEach, expect, vi, beforeEach, type Mock } from "vitest";
+import { RoomNotificationStateStore } from "../../stores/notifications/RoomNotificationStateStore";
 import React, { type JSX } from "react";
 import { cleanup, queryByRole, render, screen, within } from "test-utils-rtl";
 import userEvent from "@testing-library/user-event";
@@ -43,6 +44,11 @@ const getDMRoomsForUserId = vi.fn();
 DMRoomMap.sharedInstance = { getUserIdForRoomId, getDMRoomsForUserId };
 
 describe("LegacyRoomList", () => {
+    // The rooms each test renders get notification states which the shared store keeps until cleared.
+    afterEach(() => {
+        RoomNotificationStateStore.instance.clearRoomStates();
+    });
+
     stubClient();
     const client = MatrixClientPeg.safeGet();
     const store = SDKContextClass.instance.spaceStore;

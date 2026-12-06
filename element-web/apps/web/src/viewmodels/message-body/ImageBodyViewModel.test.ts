@@ -1107,11 +1107,8 @@ describe("ImageBodyViewModel", () => {
         expect(Modal.createDialog).toHaveBeenCalledWith(
             expect.any(Function),
             expect.objectContaining({
-                src: "https://server/full.png",
-                name: "demo image",
-                width: 320,
-                height: 240,
-                fileSize: 48_000,
+                initialSrc: "https://server/full.png",
+                initialEvent: expect.any(Object),
                 thumbnailInfo: {
                     width: 100,
                     height: 80,
@@ -1152,8 +1149,7 @@ describe("ImageBodyViewModel", () => {
         expect(Modal.createDialog).toHaveBeenCalledWith(
             expect.any(Function),
             expect.objectContaining({
-                src: "blob:safe-thumbnail",
-                name: "Attachment",
+                initialSrc: "blob:safe-thumbnail",
             }),
             "mx_Dialog_lightbox",
             undefined,

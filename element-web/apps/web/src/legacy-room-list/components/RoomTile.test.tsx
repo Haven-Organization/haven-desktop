@@ -9,6 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import { describe, it, expect, vi, beforeEach, afterEach, type Mocked } from "vitest";
+import { RoomNotificationStateStore } from "../../stores/notifications/RoomNotificationStateStore";
 import React from "react";
 import { render, screen, act, type RenderResult } from "test-utils-rtl";
 import {
@@ -64,6 +65,11 @@ vi.mock("legacy-room-list", async (importOriginal) => ({
 }));
 
 describe("RoomTile", () => {
+    // The rooms each test renders get notification states which the shared store keeps until cleared.
+    afterEach(() => {
+        RoomNotificationStateStore.instance.clearRoomStates();
+    });
+
     vi.spyOn(PlatformPeg, "get").mockReturnValue({
         overrideBrowserShortcuts: () => false,
     } as unknown as BasePlatform);

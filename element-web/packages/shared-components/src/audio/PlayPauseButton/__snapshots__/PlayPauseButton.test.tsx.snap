@@ -29,6 +29,18 @@ exports[`PlayPauseButton > renders the button in default state 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Play
+    </span>
+  </span>
 </div>
 `;
 
@@ -61,6 +73,18 @@ exports[`PlayPauseButton > renders the button in disabled state 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Play
+    </span>
+  </span>
 </div>
 `;
 
@@ -93,5 +117,17 @@ exports[`PlayPauseButton > renders the button in playing state 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Pause
+    </span>
+  </span>
 </div>
 `;

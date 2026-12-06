@@ -36,6 +36,7 @@ import { Layout } from "./enums/Layout";
 import { TokenizerMode } from "./enums/TokenizerMode";
 import ReducedMotionController from "./controllers/ReducedMotionController";
 import IncompatibleController from "./controllers/IncompatibleController";
+import DesktopUnsupportedController from "./controllers/DesktopUnsupportedController";
 import { ImageSize } from "./enums/ImageSize";
 import { ReactionPillSize } from "./enums/ReactionPillSize";
 import { GunEmojiStyle } from "./enums/GunEmojiStyle";
@@ -236,6 +237,7 @@ export interface Settings {
     "feature_simplified_sliding_sync": IFeature;
     "feature_element_call_video_rooms": IFeature;
     "feature_element_call_react": IFeature;
+    "feature_element_call_document_pip": IFeature;
     "feature_matrixrtc_slots": IFeature;
     "feature_location_share_live": IFeature;
     "feature_render_reaction_images": IFeature;
@@ -248,7 +250,6 @@ export interface Settings {
     "feature_msc4589_formatted_displaynames": IFeature;
     "feature_user_status": IFeature;
     "feature_login_with_qr": IFeature;
-    "feature_msc4095_url_preview_bundle": IFeature;
     // These are in the feature namespace but aren't actually features
     "feature_hidebold": IBaseSetting<boolean>;
 
@@ -713,6 +714,27 @@ export const SETTINGS: Settings = {
         controller: new ReloadOnChangeController(),
         default: false,
     },
+    "feature_element_call_document_pip": {
+        isFeature: true,
+        labsGroup: LabGroup.VoiceAndVideo,
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
+        supportedLevelsAreOrdered: true,
+        displayName: _td("labs|feature_element_call_document_pip"),
+        description: _td("labs|feature_element_call_document_pip_description"),
+        controller: [
+            // Element Desktop does not support Document Picture-in-Picture windows yet. Listed first so that
+            // its reason is the one shown there.
+            new DesktopUnsupportedController(),
+            // Only the React component can be moved into another window, so this is greyed out without it
+            new IncompatibleController(
+                "feature_element_call_react",
+                false,
+                false,
+                _td("labs|feature_element_call_document_pip_requires_react"),
+            ),
+        ],
+        default: false,
+    },
     "feature_matrixrtc_slots": {
         isFeature: true,
         labsGroup: LabGroup.VoiceAndVideo,
@@ -755,15 +777,6 @@ export const SETTINGS: Settings = {
         labsGroup: LabGroup.Ui,
         displayName: _td("labs|login_with_qr"),
         description: _td("labs|config_only"),
-        isFeature: true,
-        default: false,
-    },
-    "feature_msc4095_url_preview_bundle": {
-        labsGroup: LabGroup.Messaging,
-        displayName: _td("labs|url_preview_bundle"),
-        description: _td("labs|url_preview_bundle_description"),
-        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
-        supportedLevelsAreOrdered: true,
         isFeature: true,
         default: false,
     },
@@ -1266,11 +1279,7 @@ export const SETTINGS: Settings = {
         supportedLevelsAreOrdered: true,
         displayName: _td("settings|inline_url_previews_encrypted_bundled_only"),
         default: true,
-        controller: new RequiresSettingsController([
-            UIFeature.URLPreviews,
-            "feature_msc4095_url_preview_bundle",
-            "urlPreviewsEnabled_e2ee",
-        ]),
+        controller: new RequiresSettingsController([UIFeature.URLPreviews, "urlPreviewsEnabled_e2ee"]),
     },
     "notificationsEnabled": {
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS,

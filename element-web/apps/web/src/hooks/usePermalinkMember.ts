@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type IMatrixProfile, type MatrixEvent, type Room, RoomMember } from "matrix-js-sdk/src/matrix";
+import { EventType, type IMatrixProfile, MatrixEvent, type Room, RoomMember } from "matrix-js-sdk/src/matrix";
 import { useContext, useEffect, useState } from "react";
 
 import { PillType } from "../components/views/elements/PillType";
@@ -24,19 +24,17 @@ const createMemberFromProfile = (userId: string, profile: IMatrixProfile): RoomM
     const member = new RoomMember("", userId);
     member.name = profile.displayname ?? userId;
     member.rawDisplayName = member.name;
-    member.events.member = {
-        getContent: () => {
-            // Haven: plus the profile's MSC4589 formatted display name, for the pill to show.
-            return {
-                avatar_url: profile.avatar_url,
-                displayname: profile.displayname,
-                [FORMATTED_DISPLAYNAME_UNSTABLE_KEY]: getRawFormattedDisplayName(profile as Record<string, unknown>),
-            };
+    member.events.member = new MatrixEvent({
+        type: EventType.RoomMember,
+        state_key: userId,
+        sender: userId,
+        // Haven: plus the profile's MSC4589 formatted display name, for the pill to show.
+        content: {
+            avatar_url: profile.avatar_url,
+            displayname: profile.displayname,
+            [FORMATTED_DISPLAYNAME_UNSTABLE_KEY]: getRawFormattedDisplayName(profile as Record<string, unknown>),
         },
-        getDirectionalContent: function () {
-            return this.getContent();
-        },
-    } as MatrixEvent;
+    });
     return member;
 };
 

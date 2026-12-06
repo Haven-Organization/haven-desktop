@@ -1,12 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`<SpaceMenuView /> > should match snapshot 1`] = `
+exports[`<OptionMenuView /> > should match snapshot 1`] = `
 <DocumentFragment>
   <button
     aria-disabled="false"
     aria-expanded="false"
     aria-haspopup="menu"
-    aria-label="Open space menu"
+    aria-label="Room Options"
     aria-labelledby="react-use-id-1"
     class="_icon-button_1215g_8"
     data-kind="primary"
@@ -22,8 +22,6 @@ exports[`<SpaceMenuView /> > should match snapshot 1`] = `
       style="--cpd-icon-button-size: 100%;"
     >
       <svg
-        aria-hidden="true"
-        color="var(--cpd-color-icon-secondary)"
         fill="currentColor"
         height="1em"
         viewBox="0 0 24 24"
@@ -36,5 +34,17 @@ exports[`<SpaceMenuView /> > should match snapshot 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Room Options
+    </span>
+  </span>
 </DocumentFragment>
 `;

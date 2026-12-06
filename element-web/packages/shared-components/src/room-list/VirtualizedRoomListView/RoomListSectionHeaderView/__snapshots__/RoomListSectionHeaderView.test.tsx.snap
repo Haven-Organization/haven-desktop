@@ -20,8 +20,10 @@ exports[`<RoomListSectionHeaderView /> stories > renders Default story 1`] = `
       >
         <button
           aria-expanded="true"
+          aria-haspopup="menu"
           aria-label="Toggle Favourites section"
           class="RoomListSectionHeaderView-module_header"
+          data-state="closed"
           tabindex="-1"
           type="button"
         >
@@ -84,6 +86,18 @@ exports[`<RoomListSectionHeaderView /> stories > renders Default story 1`] = `
                 </svg>
               </div>
             </button>
+            <span
+              class="_tooltip_1a21r_8 _invisible_1a21r_21"
+              style="position: absolute;"
+            >
+              <span
+                class="_clamp_1a21r_28"
+                id="react-use-id-1"
+                style="--cpd-tooltip-max-lines: 2;"
+              >
+                More options
+              </span>
+            </span>
           </div>
         </button>
       </div>

@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import React from "react";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "test-utils-rtl";
 import userEvent from "@testing-library/user-event";
 import { stubClient, mkStubRoom } from "test-utils";
@@ -19,6 +19,7 @@ import * as sortRoomsByRecency from "../../../utils/room/sortRoomsByRecency";
 import dis from "../../../dispatcher/dispatcher";
 import { Action } from "../../../dispatcher/actions";
 import DMRoomMap from "../../../utils/DMRoomMap";
+import { RoomNotificationStateStore } from "../../../stores/notifications/RoomNotificationStateStore";
 
 vi.mock("../../../dispatcher/dispatcher");
 
@@ -36,6 +37,11 @@ const PACK = {
 // and the room list filtered down to only rooms the user can add packs to (canManageImagePacks).
 describe("CopyPackDialog", () => {
     let client: ReturnType<typeof stubClient>;
+
+    // Each test's rooms get their own notification states, which the shared store keeps until cleared.
+    afterEach(() => {
+        RoomNotificationStateStore.instance.clearRoomStates();
+    });
 
     beforeEach(() => {
         client = stubClient();

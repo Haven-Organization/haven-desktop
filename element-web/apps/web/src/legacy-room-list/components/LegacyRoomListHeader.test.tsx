@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, afterEach, expect, vi, beforeEach } from "vitest";
+import { RoomNotificationStateStore } from "../../stores/notifications/RoomNotificationStateStore";
 import React from "react";
 import { type MatrixClient, type Room, EventType } from "matrix-js-sdk/src/matrix";
 import { act, render, screen, fireEvent, type RenderResult } from "test-utils-rtl";
@@ -17,7 +18,7 @@ import { SDKContextClass } from "../../contexts/SDKContextClass";
 import { MetaSpace } from "../../stores/spaces";
 import _RoomListHeader from "./LegacyRoomListHeader";
 import * as testUtils from "test-utils";
-import { stubClient, mkSpace } from "test-utils";
+import { stubClient, mkSpace, resetAsyncStoreWithClient } from "test-utils";
 import DMRoomMap from "../../utils/DMRoomMap";
 import { MatrixClientPeg } from "../../MatrixClientPeg";
 import SettingsStore from "../../settings/SettingsStore";
@@ -100,6 +101,12 @@ const checkMenuLabels = (items: NodeListOf<Element>, labelArray: Array<string>) 
 };
 
 describe("RoomListHeader", () => {
+    // The rooms and spaces each test sets up get notification states which the shared stores keep until reset.
+    afterEach(async () => {
+        RoomNotificationStateStore.instance.clearRoomStates();
+        await resetAsyncStoreWithClient(SDKContextClass.instance.spaceStore);
+    });
+
     let client: MatrixClient;
 
     beforeEach(async () => {

@@ -37,12 +37,24 @@ describe("ReactionsRowButton", () => {
             const tooltipVm = useMockedViewModel({ formattedSenders: undefined, caption: undefined }, {});
             const vm = useMockedViewModel(
                 { content: "👍", count: 1, isSelected: false, tooltipVm },
-                { onClick: vi.fn(), onContextMenu },
+                { onClick: vi.fn(), onContextMenu, setHoveredOrFocused: vi.fn() },
             );
             return <ReactionsRowButtonView vm={vm} />;
         }
         const { getByRole } = render(<Harness />);
         fireEvent.contextMenu(getByRole("button"));
         expect(onContextMenu).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports hover and focus changes", () => {
+        const setHoveredOrFocused = vi.fn();
+        const { getByRole } = render(<Default setHoveredOrFocused={setHoveredOrFocused} />);
+        const button = getByRole("button");
+
+        fireEvent.mouseEnter(button);
+        fireEvent.mouseLeave(button);
+        fireEvent.focus(button);
+        fireEvent.blur(button);
+        expect(setHoveredOrFocused.mock.calls).toEqual([[true], [false], [true], [false]]);
     });
 });

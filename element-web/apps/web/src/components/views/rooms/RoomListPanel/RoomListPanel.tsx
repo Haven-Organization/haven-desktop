@@ -95,6 +95,7 @@ export const RoomListPanel: React.FC<RoomListPanelProps> = ({ activeSpace, userM
                 matrixClient,
                 spaceStore: sdkContext.spaceStore,
                 roomViewStore: sdkContext.roomViewStore,
+                roomListStore: sdkContext.roomListStore,
             }),
     );
 

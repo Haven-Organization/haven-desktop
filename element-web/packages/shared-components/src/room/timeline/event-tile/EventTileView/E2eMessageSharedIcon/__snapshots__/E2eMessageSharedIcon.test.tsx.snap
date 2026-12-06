@@ -27,6 +27,18 @@ exports[`E2eMessageSharedIconView > renders an unknown user tooltip state 1`] = 
       />
     </svg>
   </div>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      @bob:example.com (@bob:example.com) shared this message since you were not in the room when it was sent.
+    </span>
+  </span>
 </div>
 `;
 
@@ -57,5 +69,17 @@ exports[`E2eMessageSharedIconView > renders the default shared-message icon 1`] 
       />
     </svg>
   </div>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Bob (@bob:example.com) shared this message since you were not in the room when it was sent.
+    </span>
+  </span>
 </div>
 `;

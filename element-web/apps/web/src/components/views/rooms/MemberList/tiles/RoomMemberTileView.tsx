@@ -20,6 +20,7 @@ import { type MemberWithSeparator } from "../../../../viewmodels/memberlist/Memb
 import { DisambiguatedProfileViewModel } from "../../../../../viewmodels/room/timeline/event-tile/DisambiguatedProfileViewModel";
 import { useUserStatus } from "../../../../../hooks/useUserStatus";
 import { getUserFormattedDisplayNameHtml } from "../../../../../../../../../src/apps/framework/formattedDisplayName/formattedDisplayName";
+import { ModuleApi } from "../../../../../modules/Api";
 
 interface IProps {
     /**
@@ -70,7 +71,11 @@ export function RoomMemberTileView(props: IProps): JSX.Element {
     useEffect(() => {
         disambiguatedProfileVM.setUserStatus(userStatus);
     }, [disambiguatedProfileVM, userStatus]);
-    const nameJSX = <DisambiguatedProfileView vm={disambiguatedProfileVM} className="mx_DisambiguatedProfile" />;
+    const nameJSX = (
+        <DisambiguatedProfileView vm={disambiguatedProfileVM} className="mx_DisambiguatedProfile">
+            {ModuleApi.instance.customComponents.renderUserNameDecoration(member.userId)}
+        </DisambiguatedProfileView>
+    );
 
     const presenceState = member.presenceState;
     let presenceJSX: JSX.Element | undefined;

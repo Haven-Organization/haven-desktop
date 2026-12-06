@@ -43,6 +43,8 @@ const X_ORIGIN = "https://platform.twitter.com";
 const logger = rootLogger.getChild("RichEmbed");
 
 function isDarkTheme(theme: string): boolean {
+    // Settings mocked wholesale in tests can hand back a non-string here.
+    if (typeof theme !== "string") return false;
     if (theme.startsWith("custom-")) {
         try {
             return !!getCustomTheme(theme.slice("custom-".length)).is_dark;

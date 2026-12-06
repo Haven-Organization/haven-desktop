@@ -26,6 +26,8 @@ export type RoomListItemViewModel = ViewModel<RoomListItemViewSnapshot, RoomList
 export interface RoomListItemNotificationMenuProps {
     /** The room item view model */
     vm: RoomListItemViewModel;
+    /** Reports the popover opening and closing to the row, which keeps the hover menu mounted meanwhile */
+    onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -36,7 +38,7 @@ export interface RoomListItemNotificationMenuProps {
  * greyed out, showing the level they'll go back to. Choices keep the menu open, so several can be
  * changed in one go.
  */
-export function RoomListItemNotificationMenu({ vm }: RoomListItemNotificationMenuProps): JSX.Element {
+export function RoomListItemNotificationMenu({ vm, onOpenChange }: RoomListItemNotificationMenuProps): JSX.Element {
     const snapshot = useViewModel(vm);
     const [open, setOpen] = useState(false);
     // Haven: whether the menu is being used with the pointer, which hides the focus ring.
@@ -62,10 +64,15 @@ export function RoomListItemNotificationMenu({ vm }: RoomListItemNotificationMen
         />
     );
 
+    const onMenuOpenChange = (open: boolean): void => {
+        setOpen(open);
+        onOpenChange?.(open);
+    };
+
     return (
         <Menu
             open={open}
-            onOpenChange={setOpen}
+            onOpenChange={onMenuOpenChange}
             title={_t("room_list|notification_options")}
             showTitle={false}
             align="start"

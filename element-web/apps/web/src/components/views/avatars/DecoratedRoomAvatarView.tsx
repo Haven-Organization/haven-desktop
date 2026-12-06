@@ -5,7 +5,7 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-import React, { memo, useState, type JSX, type ReactNode } from "react";
+import React, { memo, useCallback, useMemo, useState, type JSX } from "react";
 import { type Room } from "matrix-js-sdk/src/matrix";
 import VideoIcon from "@vector-im/compound-design-tokens/assets/web/icons/video-call-solid";
 import ArrowDownIcon from "@vector-im/compound-design-tokens/assets/web/icons/arrow-down";
@@ -36,6 +36,17 @@ export const DecoratedRoomAvatarView = memo(function DecoratedRoomAvatarView({
     room,
 }: DecoratedRoomAvatarViewProps): JSX.Element {
     const vm = useRoomAvatarViewModel(room);
+    // Mounted on demand because a room list holds hundreds of rows, and a mounted tooltip costs a
+    // subtree, a portal and a Floating-UI context each. The icons carry their own `aria-label`,
+    // so the accessible name survives unmounting.
+    const [pointerOver, setPointerOver] = useState(false);
+    const onMouseMove = useCallback(() => setPointerOver(true), []);
+    const onMouseLeave = useCallback(() => setPointerOver(false), []);
+    // Where the pointer cannot hover there is nothing to gate on, and Compound reveals the tooltip on
+    // a touch long press through a handler on its own anchor, so gating would leave the label
+    // unreachable.
+    const canHover = useMemo(() => window.matchMedia("(hover: hover)").matches, []);
+
     // No decoration, we just show the avatar
     if (!vm.badgeDecoration) return <RoomAvatar size="32px" room={room} />;
 
@@ -50,43 +61,18 @@ export const DecoratedRoomAvatarView = memo(function DecoratedRoomAvatarView({
             : "mx_RoomAvatarView_RoomAvatar_icon";
 
     return (
-        <Flex className="mx_RoomAvatarView">
+        <Flex
+            className="mx_RoomAvatarView"
+            // `mousemove` rather than `mouseenter`, which a list scrolling under a stationary cursor
+            // fires for every row it passes.
+            onMouseMove={onMouseMove}
+            onMouseLeave={onMouseLeave}
+        >
             <RoomAvatar className={classNames("mx_RoomAvatarView_RoomAvatar", maskClass)} size="32px" room={room} />
-            {label ? <LazyTooltip label={label}>{icon}</LazyTooltip> : icon}
+            {label && (pointerOver || !canHover) ? <Tooltip label={label}>{icon}</Tooltip> : icon}
         </Flex>
     );
 });
-
-/**
- * Compound's <Tooltip> calls Floating UI's useFloating() unconditionally on mount, which computes
- * an initial position eagerly (walking the full ancestor chain for scroll containers/clipping
- * boxes/fixed-position ancestors) even while the tooltip is closed and nobody's hovering it. In a
- * virtualized room list, Virtuoso mounts a fresh batch of rows on every scroll tick, so every row
- * with a decoration (presence, video room, low priority) was paying that ancestor-walk cost
- * purely from scrolling past it - confirmed via CPU profiling during scroll, where Floating UI's
- * internals (isOverflowElement, getClippingElementAncestors, hasFixedPositionAncestor, etc.)
- * accounted for a large share of sampled time.
- *
- * This defers mounting the real <Tooltip> (and so, Floating UI's positioning) until the icon is
- * actually hovered/focused for the first time - a real user interaction, not a passive scroll -
- * which is a comparatively rare event next to "this row scrolled past". display: contents on the
- * placeholder keeps it invisible to layout, so it doesn't affect sizing/flex behavior either way.
- */
-function LazyTooltip({ label, children }: { label: string; children: ReactNode }): JSX.Element {
-    const [interacted, setInteracted] = useState(false);
-    if (!interacted) {
-        return (
-            <span
-                style={{ display: "contents" }}
-                onMouseEnter={() => setInteracted(true)}
-                onFocus={() => setInteracted(true)}
-            >
-                {children}
-            </span>
-        );
-    }
-    return <Tooltip label={label}>{children}</Tooltip>;
-}
 
 /**
  * Get the decoration for the avatar based on the presence.

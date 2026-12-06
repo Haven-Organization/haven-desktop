@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeAll, type Mock } from "vitest";
+import { describe, it, afterEach, expect, vi, beforeAll, onTestFinished, type Mock } from "vitest";
+import { RoomNotificationStateStore } from "../../stores/notifications/RoomNotificationStateStore";
 import {
     ConditionKind,
     EventType,
@@ -29,6 +30,11 @@ import { flushPromises, stubClient, upsertRoomStateEvents } from "test-utils";
 import { DEFAULT_PUSH_RULES, makePushRule } from "test-utils/pushRules";
 
 describe("RoomListStore", () => {
+    // The rooms each test renders get notification states which the shared store keeps until cleared.
+    afterEach(() => {
+        RoomNotificationStateStore.instance.clearRoomStates();
+    });
+
     const client = stubClient();
     const newRoomId = "!roomid:example.com";
     const roomNoPredecessorId = "!roomnopreid:example.com";
@@ -166,6 +172,7 @@ describe("RoomListStore", () => {
     describe("room updates", () => {
         const makeStore = async () => {
             const store = new RoomListStoreClass(defaultDispatcher);
+            onTestFinished(() => store.destroy());
             await store.start();
             return store;
         };

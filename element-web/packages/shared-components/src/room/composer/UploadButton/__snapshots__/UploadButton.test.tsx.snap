@@ -40,6 +40,18 @@ exports[`UploadButton > can open the menu and select an option 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-2"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Attachment
+    </span>
+  </span>
 </div>
 `;
 
@@ -77,5 +89,17 @@ exports[`UploadButton > renders a default button 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Attachment
+    </span>
+  </span>
 </div>
 `;

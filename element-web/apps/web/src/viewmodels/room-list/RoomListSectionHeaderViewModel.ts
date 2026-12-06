@@ -21,7 +21,7 @@ import { NotificationStateEvents } from "../../stores/notifications/Notification
 import { type RoomNotificationState } from "../../stores/notifications/RoomNotificationState";
 import SettingsStore from "../../settings/SettingsStore";
 import { SettingLevel } from "../../settings/SettingLevel";
-import RoomListStoreV3 from "../../stores/room-list-v3/RoomListStoreV3";
+import type RoomListStoreV3 from "../../stores/room-list-v3/RoomListStoreV3";
 import { SortingAlgorithm } from "../../stores/room-list-v3/skip-list/sorters";
 import { DefaultTagID } from "../../stores/room-list-v3/skip-list/tag";
 import {
@@ -94,6 +94,7 @@ interface RoomListSectionHeaderViewModelProps {
      */
     spaceId: string;
     onToggleExpanded: (isExpanded: boolean) => void;
+    roomListStore: RoomListStoreV3;
 }
 
 export class RoomListSectionHeaderViewModel
@@ -123,7 +124,7 @@ export class RoomListSectionHeaderViewModel
             displaySectionMenu: true,
             canEditOrRemoveSection: !isDefaultSection,
             canBeReordered: isReorderableSection(props.tag, getCustomSectionData()),
-            activeSortOption: algorithmToSortOption(RoomListStoreV3.instance.getSectionSortAlgorithm(props.tag)),
+            activeSortOption: algorithmToSortOption(props.roomListStore.getSectionSortAlgorithm(props.tag)),
             isMessagePreviewEnabled:
                 SettingsStore.getValue("RoomList.showMessagePreviewBySection")?.[props.tag] ?? false,
             acceptedRoomKind: getAcceptedRoomKind(props.tag),
@@ -142,7 +143,7 @@ export class RoomListSectionHeaderViewModel
      */
     public sort = (option: SortOption): void => {
         const algorithm = sortOptionToAlgorithm(option);
-        RoomListStoreV3.instance.setSectionSortAlgorithm(this.props.tag, algorithm);
+        this.props.roomListStore.setSectionSortAlgorithm(this.props.tag, algorithm);
         this.snapshot.merge({ activeSortOption: option });
     };
 
@@ -359,13 +360,13 @@ export class RoomListSectionHeaderViewModel
     }
 
     public editSection = async (): Promise<void> => {
-        await RoomListStoreV3.instance.editSection(this.props.tag);
+        await this.props.roomListStore.editSection(this.props.tag);
     };
 
     public removeSection = async (): Promise<void> => {
         // There is one notification state per room in the section
         const isEmpty = this.roomNotificationStates.size === 0;
-        await RoomListStoreV3.instance.removeSection(this.props.tag, isEmpty);
+        await this.props.roomListStore.removeSection(this.props.tag, isEmpty);
 
         PosthogTrackers.trackInteraction("WebDeleteSection");
     };

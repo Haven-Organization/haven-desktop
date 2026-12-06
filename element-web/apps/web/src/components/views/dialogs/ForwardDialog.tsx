@@ -382,6 +382,8 @@ const ForwardDialog: React.FC<IProps> = ({
             room_id: event.getRoomId(),
             origin_server_ts: event.getTs(),
         });
+        // Only the parts of the sender which the message preview renders
+        // oxlint-disable-next-line typescript/no-unsafe-class-instance-assignment
         mxEvent.sender = {
             name: profileInfo.displayname || userId,
             rawDisplayName: profileInfo.displayname,

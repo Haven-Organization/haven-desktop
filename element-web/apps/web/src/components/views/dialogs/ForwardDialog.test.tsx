@@ -87,6 +87,7 @@ describe("ForwardDialog", () => {
         getUser: vi.fn().mockReturnValue(null),
         getAccountData: vi.fn().mockReturnValue(accountDataEvent),
         getPushActionsForEvent: vi.fn(),
+        baseUrl: "https://server",
         mxcUrlToHttp: vi.fn().mockReturnValue(""),
         getProfileInfo: vi.fn().mockResolvedValue({
             displayname: "Alice",

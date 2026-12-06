@@ -22,6 +22,18 @@ exports[`E2ePadlock > renders a 'DecryptionFailure' icon 1`] = `
       />
     </svg>
   </div>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      Unable to decrypt message
+    </span>
+  </span>
 </div>
 `;
 
@@ -52,6 +64,18 @@ exports[`E2ePadlock > renders a 'Normal' icon 1`] = `
       />
     </svg>
   </div>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      The authenticity of this message could not be guaranteed
+    </span>
+  </span>
 </div>
 `;
 
@@ -77,5 +101,17 @@ exports[`E2ePadlock > renders a 'Warning' icon 1`] = `
       />
     </svg>
   </div>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      This message was sent unencrypted
+    </span>
+  </span>
 </div>
 `;

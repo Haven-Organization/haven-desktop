@@ -138,7 +138,7 @@ function PreviewReactionButton({ content, imageSrc, imageAlt, count, isEmoji }: 
     const tooltipVm = useMockedViewModel({ formattedSenders: undefined }, {});
     const vm = useMockedViewModel(
         { content, imageSrc, imageAlt, count, isSelected: false, isEmoji: !!isEmoji, tooltipVm },
-        { onClick: () => {} },
+        { onClick: () => {}, setHoveredOrFocused: () => {} },
     );
     return <ReactionsRowButtonView vm={vm} />;
 }

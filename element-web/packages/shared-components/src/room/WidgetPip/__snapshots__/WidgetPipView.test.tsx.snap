@@ -35,6 +35,18 @@ exports[`WidgetPipView > detects back click action 1`] = `
           </svg>
         </div>
       </button>
+      <span
+        class="_tooltip_1a21r_8 _invisible_1a21r_21"
+        style="position: absolute;"
+      >
+        <span
+          class="_clamp_1a21r_28"
+          id="react-use-id-1"
+          style="--cpd-tooltip-max-lines: 2;"
+        >
+          Back
+        </span>
+      </span>
       <div
         class="WidgetPipView-module_avatar"
         style="width: 20px; height: 20px; border-radius: 50%; background-color: grey;"
@@ -91,6 +103,18 @@ exports[`WidgetPipView > detects double click triggers back 1`] = `
           </svg>
         </div>
       </button>
+      <span
+        class="_tooltip_1a21r_8 _invisible_1a21r_21"
+        style="position: absolute;"
+      >
+        <span
+          class="_clamp_1a21r_28"
+          id="react-use-id-1"
+          style="--cpd-tooltip-max-lines: 2;"
+        >
+          Back
+        </span>
+      </span>
       <div
         class="WidgetPipView-module_avatar"
         style="width: 20px; height: 20px; border-radius: 50%; background-color: grey;"
@@ -147,6 +171,18 @@ exports[`WidgetPipView > detects on mouse down for drag 1`] = `
           </svg>
         </div>
       </button>
+      <span
+        class="_tooltip_1a21r_8 _invisible_1a21r_21"
+        style="position: absolute;"
+      >
+        <span
+          class="_clamp_1a21r_28"
+          id="react-use-id-1"
+          style="--cpd-tooltip-max-lines: 2;"
+        >
+          Back
+        </span>
+      </span>
       <div
         class="WidgetPipView-module_avatar"
         style="width: 20px; height: 20px; border-radius: 50%; background-color: grey;"
@@ -203,6 +239,18 @@ exports[`WidgetPipView > renders 1`] = `
           </svg>
         </div>
       </button>
+      <span
+        class="_tooltip_1a21r_8 _invisible_1a21r_21"
+        style="position: absolute;"
+      >
+        <span
+          class="_clamp_1a21r_28"
+          id="react-use-id-1"
+          style="--cpd-tooltip-max-lines: 2;"
+        >
+          Back
+        </span>
+      </span>
       <div
         class="WidgetPipView-module_avatar"
         style="width: 20px; height: 20px; border-radius: 50%; background-color: grey;"

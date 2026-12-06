@@ -15,6 +15,7 @@ import {
 import { mediaFromMxc } from "../../../../../customisations/Media";
 import { isEmojiOnly, unicodeToShortcode } from "../../../../../HtmlUtils";
 import { _t } from "../../../../../languageHandler";
+import SettingsStore from "../../../../../settings/SettingsStore";
 import { formatList } from "../../../../../utils/FormattingUtils";
 import dis from "../../../../../dispatcher/dispatcher";
 import Modal from "../../../../../Modal";
@@ -71,12 +72,27 @@ export class ReactionsRowButtonViewModel
     implements ReactionsRowButtonViewModelInterface
 {
     private readonly tooltipVm: ReactionsRowButtonTooltipViewModel;
+    private hoveredOrFocused = false;
     private static readonly getAriaLabel = (snapshot: ReactionsRowButtonViewSnapshot): string | undefined =>
         (snapshot as ReactionsRowButtonViewSnapshot & { ariaLabel?: string }).ariaLabel;
+
+    /**
+     * A thumbnail keeps the size of the download bounded, unlike the original media.
+     * Without autoplay, the image only animates while hovered or focused.
+     */
+    private static readonly getImageSrc = (
+        props: ReactionsRowButtonViewModelProps,
+        hoveredOrFocused: boolean,
+    ): string | undefined => {
+        if (!props.customReactionImagesEnabled || !props.content.startsWith("mxc://")) return undefined;
+        const animated = hoveredOrFocused || SettingsStore.getValue("autoplayGifs");
+        return mediaFromMxc(props.content).getThumbnailOfSourceHttp(16, 16, "scale", animated) ?? undefined;
+    };
 
     private static readonly computeSnapshot = (
         props: ReactionsRowButtonViewModelProps,
         tooltipVm: ReactionsRowButtonTooltipViewModel,
+        hoveredOrFocused: boolean,
     ): ReactionsRowButtonViewSnapshot => {
         const {
             client,
@@ -118,15 +134,10 @@ export class ReactionsRowButtonViewModel
             }
         }
 
-        let imageSrc: string | undefined;
-        let imageAlt: string | undefined;
-        if (customReactionImagesEnabled && content.startsWith("mxc://")) {
-            const resolved = mediaFromMxc(content).srcHttp;
-            if (resolved) {
-                imageSrc = resolved;
-                imageAlt = customReactionName || _t("timeline|reactions|custom_reaction_fallback_label");
-            }
-        }
+        const imageSrc = ReactionsRowButtonViewModel.getImageSrc(props, hoveredOrFocused);
+        const imageAlt = imageSrc
+            ? customReactionName || _t("timeline|reactions|custom_reaction_fallback_label")
+            : undefined;
 
         // Haven: unicodeToShortcode alone missed skin-tone variants (👍🏻 and friends aren't in the
         // shortcode table), so they rendered at plain text size next to a full-size 👍 at the
@@ -163,7 +174,7 @@ export class ReactionsRowButtonViewModel
             customReactionImagesEnabled: props.customReactionImagesEnabled,
             onOpenDialog: () => dialogOpener.open(),
         });
-        super(props, ReactionsRowButtonViewModel.computeSnapshot(props, tooltipVm));
+        super(props, ReactionsRowButtonViewModel.computeSnapshot(props, tooltipVm, false));
         this.tooltipVm = tooltipVm;
         this.disposables.track(tooltipVm);
         dialogOpener.open = (): void => this.onContextMenu();
@@ -197,7 +208,9 @@ export class ReactionsRowButtonViewModel
         this.props = { ...this.props, content, reactionEvents, customReactionImagesEnabled };
 
         this.tooltipVm.setProps({ content, reactionEvents, customReactionImagesEnabled });
-        this.setSnapshot(ReactionsRowButtonViewModel.computeSnapshot(this.props, this.tooltipVm));
+        this.setSnapshot(
+            ReactionsRowButtonViewModel.computeSnapshot(this.props, this.tooltipVm, this.hoveredOrFocused),
+        );
     }
 
     public setCount(count: number): void {
@@ -227,6 +240,11 @@ export class ReactionsRowButtonViewModel
         const { mxEvent, content, reactions } = this.props;
         if (!reactions) return;
         Modal.createDialog(ReactionsDialog, { mxEvent, reactions, initialContent: content }, "mx_ReactionsDialog_wrapper");
+    };
+
+    public setHoveredOrFocused = (hoveredOrFocused: boolean): void => {
+        this.hoveredOrFocused = hoveredOrFocused;
+        this.snapshot.merge({ imageSrc: ReactionsRowButtonViewModel.getImageSrc(this.props, hoveredOrFocused) });
     };
 
     public onClick = (): void => {

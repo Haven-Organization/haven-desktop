@@ -29,7 +29,6 @@ import RoomListStoreV3, {
     LISTS_UPDATE_EVENT,
     ROOM_TAGGED_EVENT,
     SECTION_CREATED_EVENT,
-    RoomListStoreV3Class,
     type Section,
 } from "./RoomListStoreV3";
 import * as sectionModule from "./section";
@@ -53,8 +52,9 @@ import { SDKContextClass } from "../../contexts/SDKContextClass.ts";
 
 describe("RoomListStoreV3", () => {
     /** Creates a store which is destroyed when the test finishes, so stores do not pile up across tests. */
-    function createStore(): RoomListStoreV3Class {
-        const store = new RoomListStoreV3Class(dispatcher);
+    function createStore(): RoomListStoreV3 {
+        // The tests mock the stores of the global context, such as its space store
+        const store = new RoomListStoreV3(dispatcher, SDKContextClass.instance);
         onTestFinished(() => store.destroy());
         return store;
     }
@@ -957,7 +957,7 @@ describe("RoomListStoreV3", () => {
                 const { client, rooms } = getClientAndRooms();
                 const { spaceRoom, roomIds } = createSpace(rooms, [6, 8, 13, 27, 75], client);
                 setupMocks(spaceRoom, roomIds);
-                const store = new RoomListStoreV3Class(dispatcher);
+                const store = createStore();
                 await store.start();
 
                 const skipList = (store as unknown as { roomSkipList: { useNewFilters: (filters: unknown[]) => void } })
@@ -1189,7 +1189,7 @@ describe("RoomListStoreV3", () => {
             enableSections();
             const { client } = getClientAndRooms();
 
-            const store = new RoomListStoreV3Class(dispatcher);
+            const store = createStore();
             await store.start();
             expect(store.activeSortAlgorithm).toEqual(SortingAlgorithm.Recency);
 
@@ -1822,7 +1822,7 @@ describe("RoomListStoreV3", () => {
 describe("RoomListStoreV3 - currently viewed room tracking (Haven)", () => {
     let client: MatrixClient;
     let rooms: Room[];
-    // RoomListStoreV3.instance (and its own private UnreadFilter) is a process-wide singleton that
+    // SDKContextClass.instance.roomListStore (and its own private UnreadFilter) is a process-wide singleton that
     // this suite never fully tears down between tests (see afterEach) - reusing the same literal
     // room ID across tests would let UnreadFilter's own lastSeenCurrentRoomId/
     // currentRoomWasUnreadOnSelect state leak from one test into the next and produce a false
@@ -1841,7 +1841,7 @@ describe("RoomListStoreV3 - currently viewed room tracking (Haven)", () => {
     };
 
     // Rooms must exist before the store becomes ready - onReady seeds the skip list once from
-    // getVisibleRooms() at that moment (see RoomListStoreV3Class.onReady), it does not pick up
+    // getVisibleRooms() at that moment (see RoomListStoreV3.onReady), it does not pick up
     // rooms added afterward without a real join/state-event flow this suite doesn't need to
     // simulate. All rooms a test needs must therefore be added before calling ready().
     const addRoom = (): Room => {
@@ -1854,7 +1854,7 @@ describe("RoomListStoreV3 - currently viewed room tracking (Haven)", () => {
 
     const ready = async (): Promise<void> => {
         await SDKContextClass.instance.spaceStore.storeReadyPromise;
-        await setupAsyncStoreWithClient(RoomListStoreV3.instance, client);
+        await setupAsyncStoreWithClient(SDKContextClass.instance.roomListStore, client);
     };
 
     const viewRoom = async (roomId: string): Promise<void> => {
@@ -1863,7 +1863,7 @@ describe("RoomListStoreV3 - currently viewed room tracking (Haven)", () => {
     };
 
     const getUnreadRoomIds = (): string[] =>
-        RoomListStoreV3.instance
+        SDKContextClass.instance.roomListStore
             .getSortedRoomsInActiveSpace([FilterEnum.UnreadFilter])
             .sections.flatMap((s) => s.rooms.map((r) => r.roomId));
 
@@ -1896,7 +1896,7 @@ describe("RoomListStoreV3 - currently viewed room tracking (Haven)", () => {
         isUnread(true);
 
         // Sections partition rooms per-tag with their own combined [tagFilter, ...filterKeys]
-        // query (see RoomListStoreV3Class.getSections) - irrelevant to what this suite is actually
+        // query (see RoomListStoreV3.getSections) - irrelevant to what this suite is actually
         // testing (the Unread filter's own currentRoomId-driven exemption), and it multiplies
         // results across tags for a plain untagged room. Force the flat single-query path instead.
         const realGetValue = SettingsStore.getValue.bind(SettingsStore);
@@ -1907,7 +1907,7 @@ describe("RoomListStoreV3 - currently viewed room tracking (Haven)", () => {
     });
 
     afterEach(async () => {
-        await resetAsyncStoreWithClient(RoomListStoreV3.instance);
+        await resetAsyncStoreWithClient(SDKContextClass.instance.roomListStore);
         vi.restoreAllMocks();
     });
 

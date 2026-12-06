@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, afterEach, expect, vi, beforeEach } from "vitest";
 import { ConditionKind, MatrixEvent, PushRuleActionName, Room, RoomEvent } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 
@@ -25,6 +25,11 @@ import { RecentAlgorithm } from "../tag-sorting/RecentAlgorithm";
 import { DEFAULT_PUSH_RULES, makePushRule } from "test-utils/pushRules";
 
 describe("ImportanceAlgorithm", () => {
+    // The rooms each test renders get notification states which the shared store keeps until cleared.
+    afterEach(() => {
+        RoomNotificationStateStore.instance.clearRoomStates();
+    });
+
     const userId = "@alice:server.org";
     const tagId = DefaultTagID.Favourite;
 
@@ -97,7 +102,7 @@ describe("ImportanceAlgorithm", () => {
         beforeEach(async () => {
             // destroy roomMap so we can start fresh
             // @ts-ignore private property
-            RoomNotificationStateStore.instance.roomMap = new Map<Room, RoomNotificationState>();
+            RoomNotificationStateStore.instance.clearRoomStates();
 
             vi.spyOn(AlphabeticAlgorithm.prototype, "sortRooms").mockClear();
             vi.spyOn(RoomNotifs, "determineUnreadState")
@@ -266,7 +271,7 @@ describe("ImportanceAlgorithm", () => {
         beforeEach(async () => {
             // destroy roomMap so we can start fresh
             // @ts-ignore private property
-            RoomNotificationStateStore.instance.roomMap = new Map<Room, RoomNotificationState>();
+            RoomNotificationStateStore.instance.clearRoomStates();
 
             vi.spyOn(RecentAlgorithm.prototype, "sortRooms")
                 .mockClear()

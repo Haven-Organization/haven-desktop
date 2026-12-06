@@ -26,15 +26,10 @@ export interface RoomListItemContentProps {
     renderAvatar: (room: Room) => ReactNode;
     /** Whether the item is being dragged */
     isDragging?: boolean;
-    /**
-     * Whether the row is actually hovered or focused right now. Gates mounting
-     * {@link RoomListItemHoverMenu} - each menu it contains runs Floating UI's positioning setup on
-     * mount even while closed, which is wasted work for every row that scrolls past in a
-     * virtualized list without ever being interacted with. Defaults to true so any other caller
-     * (e.g. the drag overlay, which renders a single static snapshot rather than a live scrolling
-     * row) keeps the previous always-visible behaviour.
-     */
-    showInteractiveChildren?: boolean;
+    /** Whether to mount the hover menu, which the row reveals on hover, keyboard focus or an open menu */
+    showHoverMenu?: boolean;
+    /** Reports each hover menu popover opening and closing to the row */
+    onMenuOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -46,7 +41,8 @@ export const RoomListItemContent = memo(function RoomListItemContent({
     vm,
     renderAvatar,
     isDragging = false,
-    showInteractiveChildren = true,
+    showHoverMenu = false,
+    onMenuOpenChange,
 }: RoomListItemContentProps): JSX.Element {
     const item = useViewModel(vm);
 
@@ -83,11 +79,12 @@ export const RoomListItemContent = memo(function RoomListItemContent({
                         </Text>
                     )}
                 </div>
-                {!isDragging && showInteractiveChildren && (item.showMoreOptionsMenu || item.showNotificationMenu) && (
+                {!isDragging && showHoverMenu && (item.showMoreOptionsMenu || item.showNotificationMenu) && (
                     <RoomListItemHoverMenu
                         showMoreOptionsMenu={item.showMoreOptionsMenu}
                         showNotificationMenu={item.showNotificationMenu}
                         vm={vm}
+                        onMenuOpenChange={onMenuOpenChange}
                     />
                 )}
 

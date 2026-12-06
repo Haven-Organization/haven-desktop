@@ -35,5 +35,17 @@ exports[`<ComposeMenuView /> > should match snapshot 1`] = `
       </svg>
     </div>
   </button>
+  <span
+    class="_tooltip_1a21r_8 _invisible_1a21r_21"
+    style="position: absolute;"
+  >
+    <span
+      class="_clamp_1a21r_28"
+      id="react-use-id-1"
+      style="--cpd-tooltip-max-lines: 2;"
+    >
+      New
+    </span>
+  </span>
 </DocumentFragment>
 `;

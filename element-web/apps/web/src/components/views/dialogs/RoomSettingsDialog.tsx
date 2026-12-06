@@ -54,6 +54,7 @@ import {
     type NavigationGuardRef,
     SettingsNavigationGuardContext,
 } from "../../../contexts/SettingsNavigationGuardContext";
+import { isKnockJoinRule } from "../../../utils/room/isKnockJoinRule";
 
 interface IProps {
     roomId: string;
@@ -189,7 +190,7 @@ class RoomSettingsDialog extends React.Component<IProps, IState> {
                 />,
             ),
         );
-        if (SettingsStore.getValue("feature_ask_to_join") && this.state.room.getJoinRule() === "knock") {
+        if (SettingsStore.getValue("feature_ask_to_join") && isKnockJoinRule(this.state.room.getJoinRule())) {
             tabs.push(
                 new Tab(
                     RoomSettingsTab.People,

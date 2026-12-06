@@ -36,7 +36,7 @@ import {
 import type { ViewRoomPayload } from "../../dispatcher/payloads/ViewRoomPayload";
 import type { RoomListSectionsCollapseStateChangedPayload } from "../../dispatcher/payloads/RoomListSectionsCollapseStateChangedPayload";
 import SettingsStore from "../../settings/SettingsStore";
-import RoomListStoreV3 from "../../stores/room-list-v3/RoomListStoreV3";
+import type RoomListStoreV3 from "../../stores/room-list-v3/RoomListStoreV3";
 import { createRoom, hasCreateRoomRights } from "./utils";
 import { shouldShowComponent } from "../../customisations/helpers/UIComponents";
 import { UIComponent } from "../../settings/UIFeature";
@@ -61,6 +61,10 @@ export interface Props {
      * Without it the banner shows wherever the setting allows.
      */
     roomViewStore?: Pick<RoomViewStore, "getRoomId">;
+    /**
+     * The room list store instance.
+     */
+    roomListStore: RoomListStoreV3;
 }
 
 /**
@@ -347,7 +351,7 @@ export class RoomListHeaderViewModel
     };
 
     public createSection = (): void => {
-        void RoomListStoreV3.instance.createSection();
+        void this.props.roomListStore.createSection();
         PosthogTrackers.trackSectionCreation("RoomListHeader");
     };
 
