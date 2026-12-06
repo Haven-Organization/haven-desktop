@@ -75,19 +75,19 @@ modules:
       # happen offline. build.sh puts this architecture's binary in place of the wrapper's placeholder,
       # next to the dist/ payload it needs, the same way pnpm's own install.js does.
       - type: file
-        url: https://registry.npmjs.org/pnpm/-/pnpm-12.21.0.tgz
-        sha256: 0791469382b579869c51827759876616bc3eae5296d8fa880bbc3c9c1e8cf6f7
-        dest-filename: pnpm-12.21.0.tgz
+        url: https://registry.npmjs.org/pnpm/-/pnpm-12.25.1.tgz
+        sha256: afbe1c8fc39c80df66d6ae92fb7454ef4849b51396dbdc0d21fd9c09680d6369
+        dest-filename: pnpm-12.25.1.tgz
       - type: file
         only-arches: [x86_64]
-        url: https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.21.0.tgz
-        sha256: 5e853227a4fa387a95cf6f61400a83d1fc7e3164943c00e275f8756b75939de2
-        dest-filename: pnpm-exe-12.21.0.tgz
+        url: https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.25.1.tgz
+        sha256: d87a4f26827e8fb8e7f3f32ce67817980b0881ae716ccc94820e65ed7c46669b
+        dest-filename: pnpm-exe-12.25.1.tgz
       - type: file
         only-arches: [aarch64]
-        url: https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.21.0.tgz
-        sha256: 0726f98c09f0f0fe6fb91e376c4d3e7793a544c1f1ec3e20baaeb2bb91c47e1f
-        dest-filename: pnpm-exe-12.21.0.tgz
+        url: https://registry.npmjs.org/@pnpm/exe.linux-arm64/-/exe.linux-arm64-12.25.1.tgz
+        sha256: 5af93b74d5cfbb4c8ce24de398f3bff6b24471322a547a9c2ad8380108c6e914
+        dest-filename: pnpm-exe-12.25.1.tgz
       # Ruffle, the Flash player, for Flash games (HAVEN_RUFFLE, see scripts/fetch-ruffle.mjs). Same
       # package scripts/fetch-ruffle.mjs downloads for HAVEN_RUFFLE=latest; build.sh unpacks it from here.
       - type: file

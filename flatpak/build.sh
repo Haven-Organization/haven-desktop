@@ -3,7 +3,7 @@ set -e
 
 ROOT="$PWD"
 
-mkdir -p pnpm-cli pnpm-exe && tar -xzf pnpm-12.21.0.tgz -C pnpm-cli && tar -xzf pnpm-exe-12.21.0.tgz -C pnpm-exe
+mkdir -p pnpm-cli pnpm-exe && tar -xzf pnpm-12.25.1.tgz -C pnpm-cli && tar -xzf pnpm-exe-12.25.1.tgz -C pnpm-exe
 cp pnpm-exe/package/pnpm pnpm-cli/package/pnpm && chmod +x pnpm-cli/package/pnpm
 
 sed -i 's/minimumReleaseAgeStrict: true/minimumReleaseAgeStrict: false/' element-web/pnpm-workspace.yaml
