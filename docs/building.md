@@ -82,9 +82,11 @@ in full. What Haven sets there:
   Content-Security-Policy. To add a bridge here, add it to both `live` lists in
   `scripts/bridge-widgets.json`.
 - `bridges`: which bridge the page signs in to, by the user's homeserver. Users of the homeservers
-  with a bridge of their own sign in to it straight away. Everyone else (`"servers": ["*"]`, with
-  `"sign_in": "ask"`) starts without a bridge, browsing the networks directly, and is offered
-  haven.software's bridge with a Sign In button.
+  with a bridge of their own sign in to it straight away. Everyone else starts without a bridge,
+  browsing the networks directly. Sign In lets them pick their own homeserver, when its
+  `/.well-known/matrix/client` lists a bridge under `software.haven.bridges`, or type another
+  server or bridge address. The `"servers": ["*"]` entry (`"sign_in": "ask"`) only keeps users
+  who signed in through it before signed in, so leave it in place.
 - `instances` (Fediverse only): the instances Home lists to start with.
 
 The widget signs in with the same OpenID token the bridge's own widget asks for. Haven gives it

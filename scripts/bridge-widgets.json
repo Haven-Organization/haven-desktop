@@ -11,7 +11,7 @@
             "bridges": [
                 { "url": "https://glowers.club", "servers": ["glowers.club"] },
                 { "url": "https://haven.software", "servers": ["haven.software"] },
-                { "url": "https://haven.software", "servers": ["*"], "sign_in": "ask" }
+                { "server": "haven.software", "servers": ["*"], "sign_in": "ask" }
             ],
             "instances": ["fosstodon.org", "mas.to"]
         }
@@ -27,7 +27,7 @@
             "bridges": [
                 { "url": "https://pds.glowers.club", "servers": ["glowers.club"] },
                 { "url": "https://pds.haven.software", "servers": ["haven.software"] },
-                { "url": "https://pds.haven.software", "servers": ["*"], "sign_in": "ask" }
+                { "server": "haven.software", "servers": ["*"], "sign_in": "ask" }
             ]
         }
     },
@@ -42,7 +42,7 @@
             "bridges": [
                 { "url": "https://nostr.glowers.club", "servers": ["glowers.club"] },
                 { "url": "https://nostr.haven.software", "servers": ["haven.software"] },
-                { "url": "https://nostr.haven.software", "servers": ["*"], "sign_in": "ask" }
+                { "server": "haven.software", "servers": ["*"], "sign_in": "ask" }
             ]
         }
     }
