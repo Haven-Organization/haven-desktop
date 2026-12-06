@@ -123,6 +123,10 @@ BRANDING_COMMIT="e92aa1bd70d07a9e9ffba574bf21ee637d57faaf"
 #   reworked the lines around that comment (2026-11-21 sync, `publish: null` landed right next to
 #   it), so reverse-applying the commit's diff conflicts there for good, like SdkConfig.ts. It gets
 #   a direct patch of just the variant path below instead; AppImage packaging and the comment stay.
+# - config.sample.json: the branding commit only changed `"brand"`, but `"force_verification"` sits on
+#   the line above it and Haven changed that too (sample forces verification, official builds turn it
+#   off when packaging), so reverse-applying the diff conflicts there for good. Its brand gets a
+#   direct substitution below instead, like SdkConfig.ts.
 #
 # Excluded from the revert loop below rather than folded into BRANDING_COMMIT^'s content, so an
 # unbranded build keeps these fixes; only the *visual identity* (logos/icons/backgrounds/copy)
@@ -140,6 +144,7 @@ BRANDING_REVERT_EXCLUDE=(
     "element-web/apps/web/src/SdkConfig.ts"
     "element-web/apps/web/src/audio/BackgroundAudio.ts"
     "element-web/apps/desktop/electron-builder.ts"
+    "element-web/apps/web/config.sample.json"
 )
 
 if [ -n "${HAVEN_NO_BRANDING:-}" ]; then
@@ -215,6 +220,14 @@ if [ -n "${HAVEN_NO_BRANDING:-}" ]; then
         -e 's#logo_link_url: "https://github.com/Haven-Organization",#logo_link_url: "https://element.io",#' \
         -e 's#auth_header_logo_url: "vector-icons/144.png",#auth_header_logo_url: "themes/element/img/logos/element-logo.svg",#' \
         "$ROOT_DIR/element-web/apps/web/src/SdkConfig.ts"
+
+    # config.sample.json (see its exclusion above): the brand is the only thing the branding commit
+    # changed in it.
+    sed -i 's/^    "brand": "Haven",$/    "brand": "Element",/' "$ROOT_DIR/element-web/apps/web/config.sample.json"
+    if ! grep -q '^    "brand": "Element",$' "$ROOT_DIR/element-web/apps/web/config.sample.json"; then
+        echo "HAVEN_NO_BRANDING: couldn't set config.sample.json's brand back to Element" >&2
+        exit 1
+    fi
 fi
 
 if [ -n "${HAVEN_LOGIN_BACKGROUND:-}" ]; then
