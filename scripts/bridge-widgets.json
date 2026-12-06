@@ -13,7 +13,7 @@
                 { "url": "https://haven.software", "servers": ["haven.software"] },
                 { "server": "haven.software", "servers": ["*"], "sign_in": "ask" }
             ],
-            "instances": ["fosstodon.org", "mas.to"]
+            "instances": ["fosstodon.org", "techhub.social", "mastodon.gamedev.place", "photog.social"]
         }
     },
     "bluesky": {
