@@ -18,9 +18,9 @@ Top-level layout:
   app built on it). Nothing under `src/apps/` is upstream code.
 - `docs/` — this file, plus `building.md` (build/package commands) and `configure.md`
   (`config.json` options Haven adds).
-- `scripts/setup.sh` — installs dependencies and optionally reverts Haven's branding back to
-  stock (see the script's own comments for the `HAVEN_NO_BRANDING`/`HAVEN_LOGIN_BACKGROUND`/
-  `HAVEN_NOTIFICATION_SOUND` environment variables).
+- `scripts/setup.sh` — installs dependencies and applies optional build settings (see the
+  script's own comments for the `HAVEN_LOGIN_BACKGROUND`/`HAVEN_NOTIFICATION_SOUND` environment
+  variables).
 - `assets/`, `screenshots/` — README/marketing images, not shipped in any build.
 - `README.md`, `LICENSE`, `HAVEN_VERSION` — Haven's own, describing Haven as a whole (not
   `element-web`'s own README/LICENSE, which stay inside that directory and remain accurate for

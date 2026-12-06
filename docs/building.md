@@ -124,12 +124,8 @@ without it, the web app opens the bridges' own hosted pages instead. See
 Set these as environment variables before `./scripts/setup.sh`. All are optional — a plain
 `./scripts/setup.sh` with none of them gives you Haven's own default branding.
 
-- `HAVEN_NO_BRANDING=1` — revert to stock Element's own logos/icons/background/brand name/footer
-  link instead of Haven's. Not a `config.json` option on purpose: that would mean always packaging
-  both asset sets in every build just for a rarely-used switch, instead of a build simply having
-  the one it was built with.
 - `HAVEN_LOGIN_BACKGROUND=/path/to/image` — bake in a custom login screen background, replacing
-  whichever set of default branding you chose above. Genuinely optional even if you want a custom
+  Haven's default one. Genuinely optional even if you want a custom
   background at all — `config.json`'s own stock `branding.welcome_background_url` field already
   accepts any URL, including one hosted elsewhere, with no build changes needed. Use this only if
   you'd rather bake the image into the build itself.
@@ -177,9 +173,7 @@ not before `setup.sh`:
   a different desktop identity (app name, app id, protocol handlers) instead of Haven's own default
   (`haven/release/build.json`). `element.io/release/build.json` and `element.io/nightly/build.json`
   ship with the desktop app already, giving you a build that identifies as stock Element instead of
-  Haven at the OS level (taskbar name, protocol registration, etc.) - the desktop-specific
-  counterpart to `HAVEN_NO_BRANDING` above, which only covers the web app's own visual assets, not
-  the desktop package's own metadata.
+  Haven at the OS level (taskbar name, protocol registration, etc.).
 
 ### Linux AppImage
 
