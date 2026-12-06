@@ -47,7 +47,6 @@
           <li>Translate the foreign lines of a mostly English message, with fewer Translate links on English ones</li>
           <li>Skip verification when signing in on a new device</li>
           <li>Pick a device name, turn on sliding sync, or hide device info from your server under Advanced when signing in</li>
-          <li>Emoji skin tones work again</li>
         </ul>
       </description>
     </release>
