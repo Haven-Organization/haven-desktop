@@ -126,6 +126,15 @@ jobs:
                   cd element-web/apps/desktop
                   pnpm exec asar pack ../web/webapp webapp.asar
 
+            # setup.sh exported the latest Fediverse, Bluesky and Nostr widgets from their bridges.
+            # The Flatpak builds offline from the checkout, so it gets this same export.
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: bridge-widgets
+                  path: element-web/apps/web/res/bridge-widgets/
+                  if-no-files-found: error
+                  retention-days: 1
+
             - uses: actions/upload-artifact@v4
               with:
                   name: webapp-asar
@@ -245,6 +254,7 @@ jobs:
 
     flatpak:
         name: Build the Flatpak (${{ matrix.arch }})
+        needs: webapp
         strategy:
             fail-fast: false
             matrix:
@@ -266,6 +276,12 @@ jobs:
                   ref: ${{ inputs.ref || github.ref }}
                   fetch-depth: 0
 
+            # The bridge widgets the web app job exported (build.sh can't fetch them offline).
+            - uses: actions/download-artifact@v4
+              with:
+                  name: bridge-widgets
+                  path: element-web/apps/web/res/bridge-widgets
+
             - name: Work out the bundle name
               id: bundle
               env:
@@ -273,6 +289,9 @@ jobs:
               run: |
                   git config --global --add safe.directory '*'
                   version="$(tr -d '[:space:]' < HAVEN_VERSION)"
+                  for widget in fediverse bluesky nostr; do
+                      test -f "element-web/apps/web/res/bridge-widgets/$widget/index.html" || { echo "The $widget widget is missing" >&2; exit 1; }
+                  done
                   echo "name=haven-desktop-$version$SUFFIX.flatpak" >> "$GITHUB_OUTPUT"
                   echo "version=$version" >> "$GITHUB_OUTPUT"
 
