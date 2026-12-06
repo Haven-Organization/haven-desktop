@@ -26,7 +26,7 @@ import InlineSpinner from "../../views/elements/InlineSpinner";
 import Spinner from "../../views/elements/Spinner";
 import SSOButtons from "../../views/elements/SSOButtons";
 import ServerPicker from "../../views/elements/ServerPicker";
-import HideDeviceInfoOption from "../../views/auth/HideDeviceInfoOption";
+import LoginAdvancedOptions from "../../views/auth/LoginAdvancedOptions";
 import AuthBody from "../../views/auth/AuthBody";
 import AuthHeader from "../../views/auth/AuthHeader";
 import AccessibleButton, { type ButtonEvent } from "../../views/elements/AccessibleButton";
@@ -429,6 +429,8 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
                 loginIncorrect={this.state.loginIncorrect}
                 disableSubmit={this.isBusy()}
                 busy={this.props.isSyncing || this.state.busyLoggingIn}
+                homeserverUrl={this.props.serverConfig.hsUrl}
+                defaultDeviceName={this.props.defaultDeviceDisplayName}
             />
         );
     };
@@ -542,16 +544,19 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
                         disabled={this.isBusy()}
                     />
                     {this.renderLoginComponentForFlows()}
-                    {/* Haven: "Hide device info from server" for this login. Without a password form, signing
-                        in goes through a browser page (MAS/OAuth or SSO), which the option can't cover. */}
-                    {!this.props.isSyncing && (
-                        <HideDeviceInfoOption
-                            disabled={this.isBusy()}
-                            signInInBrowser={
-                                !!this.state.flows && !this.state.flows.some((flow) => flow.type === "m.login.password")
-                            }
-                        />
-                    )}
+                    {/* Haven: "Advanced" options for this login. With a password form they sit in it, next to
+                        "Forgot password?"; otherwise signing in goes through a browser page (MAS/OAuth or
+                        SSO), and they go here. */}
+                    {!this.props.isSyncing &&
+                        !!this.state.flows &&
+                        !this.state.flows.some((flow) => flow.type === "m.login.password") && (
+                            <LoginAdvancedOptions
+                                homeserverUrl={this.props.serverConfig.hsUrl}
+                                defaultDeviceName={this.props.defaultDeviceDisplayName}
+                                disabled={this.isBusy()}
+                                signInInBrowser
+                            />
+                        )}
                     {this.props.children}
                     {footer}
                 </AuthBody>

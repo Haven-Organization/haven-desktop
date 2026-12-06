@@ -71,12 +71,17 @@ import { CallStatusListener } from "./CallStatusListener.ts";
 import { CallStore } from "./stores/CallStore.ts";
 import { ModuleApi } from "./modules/Api.ts";
 import {
-    clearServerDeviceName,
     deviceDisplayNameForLogin,
     markDeviceInfoHidden,
     syncPlatformForUser,
     takeHideDeviceInfoForNextLogin,
 } from "./utils/hideDeviceInfo";
+import {
+    enableSlidingSyncForLogin,
+    type NextLoginOptions,
+    setServerDeviceName,
+    takeNextLoginOptions,
+} from "./utils/nextLoginOptions";
 
 const HOMESERVER_URL_KEY = "mx_hs_url";
 const ID_SERVER_URL_KEY = "mx_is_url";
@@ -897,8 +902,10 @@ async function doSetLoggedIn(
     // A logout which is still clearing storage would wipe the session we are about to persist
     await waitForLogoutCleanup();
 
-    // Haven: read "Hide device info from server" before clearing storage below loses it
+    // Haven: read the login screen's "Advanced" options before clearing storage below loses them
     const hideDeviceInfo = isFreshLogin && !credentials.guest && takeHideDeviceInfoForNextLogin();
+    const nextLoginOptions: NextLoginOptions | undefined =
+        isFreshLogin && !credentials.guest ? takeNextLoginOptions() : undefined;
 
     if (clearStorageEnabled) {
         await clearStorage();
@@ -955,6 +962,9 @@ async function doSetLoggedIn(
     // Dispatch this synchronously so SDKContextClass can set the client for other modules to consume.
     dis.dispatch<OnLoggedInPayload>({ action: Action.OnLoggedIn, client }, true);
 
+    // Haven: sliding sync chosen under "Advanced", set before the client starts and reads it
+    if (nextLoginOptions?.slidingSync) await enableSlidingSyncForLogin(client);
+
     const clientPegOpts: MatrixClientPegAssignOpts = {
         x509: ModuleApi.instance.client.creationManagement.x509 ?? undefined,
     };
@@ -978,8 +988,10 @@ async function doSetLoggedIn(
     // Run the migrations after the MatrixClientPeg has been assigned
     SettingsStore.runMigrations(isFreshLogin);
 
-    // Haven: an OAuth or SSO server may have named the device anyway
-    if (hideDeviceInfo) void clearServerDeviceName(client);
+    // Haven: give the device the name chosen under "Advanced" (or none, when hiding device info), in
+    // case an OAuth or SSO server named it itself
+    const deviceName = nextLoginOptions?.deviceName || (hideDeviceInfo ? "" : undefined);
+    if (deviceName !== undefined) void setServerDeviceName(client, deviceName);
 
     if (isFreshLogin && !credentials.guest && SdkConfig.get("force_verification")) {
         // For newly registered users, set a flag so that we force them to verify,

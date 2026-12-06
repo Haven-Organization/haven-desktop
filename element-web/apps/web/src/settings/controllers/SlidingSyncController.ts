@@ -11,9 +11,13 @@ import SettingController from "./SettingController";
 import PlatformPeg from "../../PlatformPeg";
 import { _t } from "../../languageHandler";
 import { SlidingSyncManager } from "../../SlidingSyncManager";
+import { MatrixClientPeg } from "../../MatrixClientPeg";
 
 export default class SlidingSyncController extends SettingController {
     public async onChange(): Promise<void> {
+        // Haven: a login turning it on (the login screen's "Advanced" options) does so before its
+        // client starts, so there's no running sync to restart
+        if (!MatrixClientPeg.get()?.clientRunning) return;
         PlatformPeg.get()?.reload();
     }
 

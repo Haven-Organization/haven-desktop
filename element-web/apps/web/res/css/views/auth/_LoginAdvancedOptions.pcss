@@ -1,0 +1,73 @@
+/*
+ * Copyright 2026 Haven
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
+ * Please see LICENSE files in the repository root for full details.
+ */
+
+/* Haven: the login screen's "Advanced" section (LoginAdvancedOptions.tsx) */
+.mx_LoginAdvancedOptions {
+    margin-top: 24px;
+}
+
+/* "Forgot password?" and "Advanced", side by side on the left */
+.mx_LoginAdvancedOptions_links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: var(--cpd-space-6x);
+
+    > div.mx_AccessibleButton_kind_link.mx_AccessibleButton.mx_Login_forgot {
+        display: inline-block;
+        margin-top: 0;
+        text-align: start;
+    }
+}
+
+/* The caret beside "Advanced", pointing up while the options are open */
+.mx_LoginAdvancedOptions_chevron {
+    width: 1.2em;
+    height: 1.2em;
+    margin-inline-start: 2px;
+    vertical-align: middle;
+    transition: transform 0.15s ease;
+
+    &.mx_LoginAdvancedOptions_chevron_open {
+        transform: rotate(180deg);
+    }
+}
+
+.mx_LoginAdvancedOptions_options {
+    margin-top: var(--cpd-space-4x);
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-4x);
+
+    .mx_Field.mx_LoginAdvancedOptions_deviceName {
+        margin: 0;
+    }
+}
+
+.mx_LoginAdvancedOptions_toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cpd-space-4x);
+
+    .mx_ToggleSwitch {
+        flex-shrink: 0;
+    }
+}
+
+.mx_LoginAdvancedOptions_toggleText {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-1x);
+    font: var(--cpd-font-body-md-regular);
+    color: var(--cpd-color-text-primary);
+}
+
+.mx_LoginAdvancedOptions_description {
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-secondary);
+}

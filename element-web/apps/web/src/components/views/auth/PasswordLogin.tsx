@@ -13,6 +13,7 @@ import { Button } from "@vector-im/compound-web";
 import { _t } from "../../../languageHandler";
 import SdkConfig from "../../../SdkConfig";
 import AccessibleButton, { type ButtonEvent } from "../elements/AccessibleButton";
+import LoginAdvancedOptions from "./LoginAdvancedOptions";
 import withValidation, { type IFieldState, type IValidationResult } from "../elements/Validation";
 import Field from "../elements/Field";
 import CountryDropdown from "./CountryDropdown";
@@ -38,6 +39,9 @@ interface IProps {
     onPhoneCountryChanged?(phoneCountry: string): void;
     onPhoneNumberChanged?(phoneNumber: string): void;
     onForgotPasswordClick?(): void;
+    // Haven: the homeserver being logged in to, for the "Advanced" options
+    homeserverUrl: string;
+    defaultDeviceName?: string;
 }
 
 interface IState {
@@ -430,7 +434,13 @@ export default class PasswordLogin extends React.PureComponent<IProps, IState> {
                             this[LoginField.Password] = field;
                         }}
                     />
-                    {forgotPasswordJsx}
+                    {/* Haven: "Advanced" options for this login, next to "Forgot password?" */}
+                    <LoginAdvancedOptions
+                        homeserverUrl={this.props.homeserverUrl}
+                        defaultDeviceName={this.props.defaultDeviceName}
+                        leading={forgotPasswordJsx}
+                        disabled={this.props.busy}
+                    />
                     {!this.props.busy && (
                         <Button className="mx_Login_submit" size="md" type="submit" disabled={this.props.disableSubmit}>
                             {_t("action|sign_in")}

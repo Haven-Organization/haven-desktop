@@ -18,9 +18,9 @@
  */
 
 import { logger } from "matrix-js-sdk/src/logger";
-import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import PlatformPeg from "../PlatformPeg";
+import { getDeviceNameForNextLogin } from "./nextLoginOptions";
 
 /** The desktop app's setting that strips the User-Agent (see apps/desktop/src/hide-device-info.ts). */
 export const HIDE_DEVICE_INFO_SETTING = "Electron.hideDeviceInfo";
@@ -76,10 +76,11 @@ export function markDeviceInfoHidden(userId: string): void {
 }
 
 /**
- * The device display name to send with a login: none at all when the option is on for this login.
+ * The device display name to send with a login: one chosen for this login under "Advanced", or else
+ * none at all when hiding device info, or else the usual one.
  */
 export function deviceDisplayNameForLogin(defaultName?: string): string | undefined {
-    return isHideDeviceInfoForNextLogin() ? undefined : defaultName;
+    return getDeviceNameForNextLogin() || (isHideDeviceInfoForNextLogin() ? undefined : defaultName);
 }
 
 /**
@@ -99,21 +100,4 @@ export async function syncPlatform(hide: boolean): Promise<void> {
 /** Bring the desktop app in line with this account, when a session starts or is restored. */
 export function syncPlatformForUser(userId: string): Promise<void> {
     return syncPlatform(isDeviceInfoHidden(userId) || isHideDeviceInfoForNextLogin());
-}
-
-/**
- * Clear a display name the server gave this device anyway, as OAuth and SSO servers can name it
- * from the app's name or the browser.
- */
-export async function clearServerDeviceName(client: MatrixClient): Promise<void> {
-    const deviceId = client.getDeviceId();
-    if (!deviceId) return;
-    try {
-        const device = await client.getDevice(deviceId);
-        if (device.display_name) {
-            await client.setDeviceDetails(deviceId, { display_name: "" });
-        }
-    } catch (e) {
-        logger.warn("Couldn't clear this device's display name", e);
-    }
 }
