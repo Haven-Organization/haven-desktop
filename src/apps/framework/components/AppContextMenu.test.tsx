@@ -30,6 +30,9 @@ describe("app right-click menus", () => {
         client = {
             getAccountData: () => undefined,
             setAccountData,
+            setAccountDataRaw: setAccountData,
+            on: () => {},
+            removeListener: () => {},
             getRoom: () => null,
         } as unknown as MatrixClient;
     });

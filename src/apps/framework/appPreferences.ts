@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { ClientEvent, type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
+import { deepCompare } from "matrix-js-sdk/src/utils";
 
 import { appsOffByDefault } from "./config";
 
@@ -30,12 +31,24 @@ export interface AppPreferences {
 // SDK's closed map of known types.
 type UntypedAccountDataClient = {
     getAccountData(type: string): MatrixEvent | undefined;
-    setAccountData(type: string, content: Record<string, unknown>): Promise<unknown>;
+    setAccountDataRaw(type: string, content: Record<string, unknown>): Promise<unknown>;
 };
 const asUntyped = (client: MatrixClient): UntypedAccountDataClient => client as unknown as UntypedAccountDataClient;
 
-function preferencesFrom(ev: MatrixEvent | undefined): AppPreferences {
-    const content = ev?.getContent() ?? {};
+/**
+ * What this client last saved and hasn't seen come back over sync yet. Saving doesn't wait for that
+ * echo, which can take minutes (say, while a fresh login's first sync is still running), so the
+ * choice shows at once; the echo, or a failed save, ends it.
+ */
+const unconfirmed = new WeakMap<MatrixClient, Record<string, unknown>>();
+const localListeners = new Set<() => void>();
+const notifyLocal = (): void => localListeners.forEach((listener) => listener());
+
+function contentOf(client: MatrixClient): Record<string, unknown> {
+    return unconfirmed.get(client) ?? asUntyped(client).getAccountData(APP_PREFERENCES_EVENT_TYPE)?.getContent() ?? {};
+}
+
+function preferencesFrom(content: Record<string, unknown>): AppPreferences {
     const hidden = Array.isArray(content.hidden)
         ? content.hidden.filter((id): id is string => typeof id === "string")
         : [];
@@ -45,7 +58,7 @@ function preferencesFrom(ev: MatrixEvent | undefined): AppPreferences {
 
 export function getAppPreferences(client: MatrixClient | null | undefined): AppPreferences {
     if (!client) return { disabled: appsOffByDefault(), hidden: [] };
-    return preferencesFrom(asUntyped(client).getAccountData(APP_PREFERENCES_EVENT_TYPE));
+    return preferencesFrom(contentOf(client));
 }
 
 /** Whether the user lets this app show: apps aren't turned off, and it isn't hidden. */
@@ -56,8 +69,30 @@ export function isAppShownByUser(client: MatrixClient | null | undefined, appId:
 
 async function writePreferences(client: MatrixClient, next: Partial<AppPreferences>): Promise<void> {
     // Keeps any fields a newer version of Haven added.
-    const current = asUntyped(client).getAccountData(APP_PREFERENCES_EVENT_TYPE)?.getContent() ?? {};
-    await asUntyped(client).setAccountData(APP_PREFERENCES_EVENT_TYPE, { ...current, ...next });
+    const content = { ...contentOf(client), ...next };
+    unconfirmed.set(client, content);
+    notifyLocal();
+
+    let saved = false;
+    const settle = (): void => {
+        client.removeListener(ClientEvent.AccountData, onEcho);
+        if (unconfirmed.get(client) !== content) return;
+        unconfirmed.delete(client);
+        notifyLocal();
+    };
+    // This save's echo; once saved, any later write (such as another device's) is the server's latest.
+    function onEcho(ev: MatrixEvent): void {
+        if (ev.getType() !== APP_PREFERENCES_EVENT_TYPE) return;
+        if (saved || deepCompare(ev.getContent(), content)) settle();
+    }
+    client.on(ClientEvent.AccountData, onEcho);
+    try {
+        await asUntyped(client).setAccountDataRaw(APP_PREFERENCES_EVENT_TYPE, content);
+        saved = true;
+    } catch (e) {
+        settle();
+        throw e;
+    }
 }
 
 export function setAppsDisabled(client: MatrixClient, disabled: boolean): Promise<void> {
@@ -80,9 +115,12 @@ export function useAppPreferences(client: MatrixClient): AppPreferences {
         const onAccountData = (ev: MatrixEvent): void => {
             if (ev.getType() === APP_PREFERENCES_EVENT_TYPE) setPrefs(getAppPreferences(client));
         };
+        const onLocal = (): void => setPrefs(getAppPreferences(client));
         client.on(ClientEvent.AccountData, onAccountData);
+        localListeners.add(onLocal);
         return () => {
             client.removeListener(ClientEvent.AccountData, onAccountData);
+            localListeners.delete(onLocal);
         };
     }, [client]);
 

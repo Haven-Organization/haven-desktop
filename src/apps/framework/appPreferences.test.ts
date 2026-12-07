@@ -35,16 +35,22 @@ import { OLD_GAME_APPS_EVENT_TYPE } from "./gameApps/gameApps";
 function makeClient(): MatrixClient {
     const emitter = new EventEmitter();
     const accountData = new Map<string, MatrixEvent>();
+    const echo = (type: string, content: object): void => {
+        const ev = new MatrixEvent({ type, content });
+        accountData.set(type, ev);
+        emitter.emit(ClientEvent.AccountData, ev);
+    };
+    const write = async (type: string, content: object): Promise<object> => {
+        echo(type, content);
+        return {};
+    };
     return Object.assign(emitter, {
         getUserId: () => "@me:example.org",
         getRoom: () => null,
         getAccountData: (type: string) => accountData.get(type),
-        setAccountData: async (type: string, content: object) => {
-            const ev = new MatrixEvent({ type, content });
-            accountData.set(type, ev);
-            emitter.emit(ClientEvent.AccountData, ev);
-            return {};
-        },
+        setAccountData: write,
+        setAccountDataRaw: write,
+        echo,
     }) as unknown as MatrixClient;
 }
 
@@ -108,6 +114,40 @@ describe("app preferences", () => {
         await setAppsDisabled(client, false);
         expect(getAppPreferences(client)).toEqual({ disabled: false, hidden: ["social"] });
         expect(isAppShownByUser(client, "other")).toBe(true);
+    });
+
+    it("shows a choice at once, without waiting for sync to echo it back", async () => {
+        host.offByDefault = true;
+        let echoLater!: () => void;
+        (client as unknown as { setAccountDataRaw: unknown }).setAccountDataRaw = async (
+            type: string,
+            content: object,
+        ) => {
+            echoLater = () => (client as unknown as { echo(t: string, c: object): void }).echo(type, content);
+            return {};
+        };
+        await setAppsDisabled(client, false);
+        expect(getAppPreferences(client).disabled).toBe(false);
+        echoLater();
+        expect(getAppPreferences(client).disabled).toBe(false);
+    });
+
+    it("goes back to what the server has when saving fails", async () => {
+        host.offByDefault = true;
+        (client as unknown as { setAccountDataRaw: unknown }).setAccountDataRaw = vi
+            .fn()
+            .mockRejectedValue(new Error("offline"));
+        await expect(setAppsDisabled(client, false)).rejects.toThrow("offline");
+        expect(getAppPreferences(client).disabled).toBe(true);
+    });
+
+    it("takes another device's later change over its own saved one", async () => {
+        await setAppsDisabled(client, true);
+        (client as unknown as { echo(t: string, c: object): void }).echo(APP_PREFERENCES_EVENT_TYPE, {
+            disabled: false,
+            hidden: ["social"],
+        });
+        expect(getAppPreferences(client)).toEqual({ disabled: false, hidden: ["social"] });
     });
 
     it("keeps fields it doesn't know about", async () => {
