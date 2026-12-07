@@ -22,8 +22,7 @@ vi.mock("../../../../../dispatcher/dispatcher");
 vi.mock("../../../../../Modal");
 vi.mock("../../../../../customisations/Media", () => ({
     mediaFromMxc: vi.fn(() => ({
-        getThumbnailOfSourceHttp: (width: number, height: number, mode: string, animated: boolean) =>
-            `https://example.org/_matrix/media/reaction.png?${width}x${height}&${mode}&animated=${animated}`,
+        srcHttp: "https://example.org/_matrix/media/reaction.gif",
     })),
 }));
 
@@ -112,7 +111,7 @@ describe("ReactionsRowButtonViewModel", () => {
     });
 
     it.each([true, false])(
-        "renders custom reaction images with shortcode labels when enabled, autoplayGifs: %s",
+        "renders custom reaction images, always animated (the original image), with shortcode labels, autoplayGifs: %s",
         (autoplayGifs) => {
             const getValue = vi
                 .spyOn(SettingsStore, "getValue")
@@ -132,19 +131,15 @@ describe("ReactionsRowButtonViewModel", () => {
             tearDownAfterTest(vm);
 
             expect(vm.getSnapshot()).toMatchObject({
-                imageSrc: `https://example.org/_matrix/media/reaction.png?16x16&scale&animated=${autoplayGifs}`,
+                imageSrc: "https://example.org/_matrix/media/reaction.gif",
                 imageAlt: "party",
             });
             expect(getAriaLabel(vm)).toContain("reacted with party");
 
             vm.setHoveredOrFocused(true);
-            expect(vm.getSnapshot().imageSrc).toBe(
-                "https://example.org/_matrix/media/reaction.png?16x16&scale&animated=true",
-            );
+            expect(vm.getSnapshot().imageSrc).toBe("https://example.org/_matrix/media/reaction.gif");
             vm.setHoveredOrFocused(false);
-            expect(vm.getSnapshot().imageSrc).toBe(
-                `https://example.org/_matrix/media/reaction.png?16x16&scale&animated=${autoplayGifs}`,
-            );
+            expect(vm.getSnapshot().imageSrc).toBe("https://example.org/_matrix/media/reaction.gif");
         },
     );
 

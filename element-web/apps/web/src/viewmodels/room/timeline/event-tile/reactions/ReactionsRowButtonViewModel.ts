@@ -15,7 +15,6 @@ import {
 import { mediaFromMxc } from "../../../../../customisations/Media";
 import { isEmojiOnly, unicodeToShortcode } from "../../../../../HtmlUtils";
 import { _t } from "../../../../../languageHandler";
-import SettingsStore from "../../../../../settings/SettingsStore";
 import { formatList } from "../../../../../utils/FormattingUtils";
 import dis from "../../../../../dispatcher/dispatcher";
 import Modal from "../../../../../Modal";
@@ -77,16 +76,16 @@ export class ReactionsRowButtonViewModel
         (snapshot as ReactionsRowButtonViewSnapshot & { ariaLabel?: string }).ariaLabel;
 
     /**
-     * A thumbnail keeps the size of the download bounded, unlike the original media.
-     * Without autoplay, the image only animates while hovered or focused.
+     * Haven: the original image, as in the hover card, so an animated one always animates in the pill whatever the
+     * autoplay setting. Upstream uses a 16px thumbnail that only animates while hovered or with autoplay on, and a
+     * server can still serve that thumbnail without its animation; Haven's pills are also larger than 16px.
      */
     private static readonly getImageSrc = (
         props: ReactionsRowButtonViewModelProps,
-        hoveredOrFocused: boolean,
+        _hoveredOrFocused: boolean,
     ): string | undefined => {
         if (!props.customReactionImagesEnabled || !props.content.startsWith("mxc://")) return undefined;
-        const animated = hoveredOrFocused || SettingsStore.getValue("autoplayGifs");
-        return mediaFromMxc(props.content).getThumbnailOfSourceHttp(16, 16, "scale", animated) ?? undefined;
+        return mediaFromMxc(props.content).srcHttp ?? undefined;
     };
 
     private static readonly computeSnapshot = (
