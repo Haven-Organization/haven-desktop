@@ -276,6 +276,18 @@ jobs:
                   ref: ${{ inputs.ref || github.ref }}
                   fetch-depth: 0
 
+            # The image's preinstalled Flatpak runtimes sit on the container's overlay filesystem, where updating them to
+            # Flathub's latest can fail with "Invalid cross-device link" (seen on the x86_64 runner). Copy the system
+            # installation onto the runner's own disk first, where it can be updated in place.
+            - name: Move the Flatpak installation off the container's overlay
+              run: |
+                  dest="$RUNNER_TEMP/flatpak-system"
+                  cp -a /var/lib/flatpak "$dest"
+                  rm -rf /var/lib/flatpak
+                  ln -s "$dest" /var/lib/flatpak
+                  flatpak --system remotes
+                  flatpak --system list --runtime
+
             # The bridge widgets the web app job exported (build.sh can't fetch them offline).
             - uses: actions/download-artifact@v4
               with:
