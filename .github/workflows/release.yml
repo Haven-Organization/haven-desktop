@@ -200,14 +200,16 @@ jobs:
               run: pnpm install --frozen-lockfile --filter element-desktop
 
             # The command line targets are added to electron-builder.ts's own (which include tar.gz).
-            # The names have no version in them, e.g. Haven-linux-x64.AppImage.
+            # The names have no version in them, e.g. Haven-linux-x64.AppImage. They're spelled out rather
+            # than using electron-builder's ${...} macros: the build script runs this through another shell,
+            # which would expand them to nothing.
             - name: Build the packages
               working-directory: element-web/apps/desktop
               run: |
                   pnpm run build --publish never --${{ matrix.arch }} --linux deb AppImage pacman \
-                      '-c.appImage.artifactName=${productName}-linux-${arch}.${ext}' \
-                      '-c.deb.artifactName=${productName}-linux-${arch}.${ext}' \
-                      '-c.pacman.artifactName=${productName}-linux-${arch}.${ext}'
+                      -c.appImage.artifactName=Haven-linux-${{ matrix.arch }}.AppImage \
+                      -c.deb.artifactName=Haven-linux-${{ matrix.arch }}.deb \
+                      -c.pacman.artifactName=Haven-linux-${{ matrix.arch }}.pacman
 
             # Search's prebuilt module must be for this architecture, link SQLCipher statically, and
             # need no newer glibc than the .deb allows.
@@ -431,7 +433,7 @@ jobs:
               run: |
                   pnpm exec electron-builder --publish never --${{ matrix.arch }} --win nsis \
                       --prepackaged "$APP_DIR" \
-                      '-c.nsis.artifactName=${productName}-windows-${arch}-setup.${ext}'
+                      -c.nsis.artifactName=Haven-windows-${{ matrix.arch }}-setup.exe
 
             - name: Find the installer
               id: installer
