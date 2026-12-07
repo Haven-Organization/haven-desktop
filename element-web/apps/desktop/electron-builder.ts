@@ -167,6 +167,20 @@ const appImageUpdateInfo = process.env.VARIANT_PATH
 const packagedAppPaths = new Set<string>();
 
 /**
+ * Haven: the app folder an installer is packed from with --prepackaged, as the release workflow does once the app in it
+ * is signed. That skips afterPack, which records the apps to check, so this records the folder's own app instead.
+ */
+function recordPrepackagedApp(): void {
+    const index = process.argv.findIndex((arg) => arg === "--prepackaged" || arg.startsWith("--prepackaged="));
+    if (index < 0) return;
+    const arg = process.argv[index];
+    const dir = arg.includes("=") ? arg.slice(arg.indexOf("=") + 1) : process.argv[index + 1];
+    if (!dir) return;
+    const exe = path.resolve(dir, `${variant.productName}.exe`);
+    if (fs.existsSync(exe)) packagedAppPaths.add(exe);
+}
+
+/**
  * @type {import('electron-builder').Configuration}
  * @see https://www.electron.build/configuration/configuration
  */
@@ -368,6 +382,7 @@ const config: Omit<Writable<Configuration>, "electronFuses" | "publish"> & {
     },
     afterAllArtifactBuild: async (buildResult: BuildResult): Promise<string[]> => {
         await assertArtifactsPresent(buildResult);
+        recordPrepackagedApp();
         await assertAsarIntegrity(buildResult, packagedAppPaths);
         const macReleases = await writeMacReleasesJson(
             buildResult,
