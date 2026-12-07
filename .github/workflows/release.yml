@@ -2,10 +2,13 @@ name: Release build
 
 # Builds every public release file on GitHub's own runners, from this repository's source:
 #
-#   - the web app tarball (haven-vX.Y.Z.tar.gz)
+#   - the web app tarball (haven-web.tar.gz)
 #   - Linux x64 and arm64: AppImage (with its .zsync for delta updates), .deb and .pacman
 #   - Flatpak bundles for x86_64 and aarch64
 #   - Windows x64 and arm64 installers, code signed by SignPath once it's set up
+#
+# The files' names have no version in them (Haven-linux-x64.AppImage, Haven-windows-x64-setup.exe
+# and so on), so the website can link to releases/latest/download/<name> and never change.
 #
 # Pushing a haven-v* tag only builds the files: a web-only version bump is a tag with no release.
 # A draft GitHub release is made only when this is run by hand from the Actions tab with "Make a
@@ -109,8 +112,8 @@ jobs:
                   VERSION: ${{ steps.version.outputs.version }}
               run: |
                   mkdir -p release
-                  mv "element-web/apps/web/dist/$FULL_VERSION.tar.gz" "release/haven-v$VERSION.tar.gz"
-                  if tar -tzf "release/haven-v$VERSION.tar.gz" | grep -q hot-update; then
+                  mv "element-web/apps/web/dist/$FULL_VERSION.tar.gz" release/haven-web.tar.gz
+                  if tar -tzf release/haven-web.tar.gz | grep -q hot-update; then
                       echo "The web tarball has dev server files in it" >&2
                       exit 1
                   fi
@@ -197,9 +200,14 @@ jobs:
               run: pnpm install --frozen-lockfile --filter element-desktop
 
             # The command line targets are added to electron-builder.ts's own (which include tar.gz).
+            # The names have no version in them, e.g. Haven-linux-x64.AppImage.
             - name: Build the packages
               working-directory: element-web/apps/desktop
-              run: pnpm run build --publish never --${{ matrix.arch }} --linux deb AppImage pacman
+              run: |
+                  pnpm run build --publish never --${{ matrix.arch }} --linux deb AppImage pacman \
+                      '-c.appImage.artifactName=${productName}-linux-${arch}.${ext}' \
+                      '-c.deb.artifactName=${productName}-linux-${arch}.${ext}' \
+                      '-c.pacman.artifactName=${productName}-linux-${arch}.${ext}'
 
             # Search's prebuilt module must be for this architecture, link SQLCipher statically, and
             # need no newer glibc than the .deb allows.
@@ -261,10 +269,10 @@ jobs:
                 include:
                     - arch: x86_64
                       runner: ubuntu-24.04
-                      suffix: ""
+                      name: x64
                     - arch: aarch64
                       runner: ubuntu-24.04-arm
-                      suffix: "-aarch64"
+                      name: arm64
         runs-on: ${{ matrix.runner }}
         container:
             image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-26.08
@@ -297,14 +305,14 @@ jobs:
             - name: Work out the bundle name
               id: bundle
               env:
-                  SUFFIX: ${{ matrix.suffix }}
+                  ARCH_NAME: ${{ matrix.name }}
               run: |
                   git config --global --add safe.directory '*'
                   version="$(tr -d '[:space:]' < HAVEN_VERSION)"
                   for widget in fediverse bluesky nostr; do
                       test -f "element-web/apps/web/res/bridge-widgets/$widget/index.html" || { echo "The $widget widget is missing" >&2; exit 1; }
                   done
-                  echo "name=haven-desktop-$version$SUFFIX.flatpak" >> "$GITHUB_OUTPUT"
+                  echo "name=Haven-linux-$ARCH_NAME.flatpak" >> "$GITHUB_OUTPUT"
                   echo "version=$version" >> "$GITHUB_OUTPUT"
 
             - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
@@ -324,10 +332,8 @@ jobs:
                 include:
                     - arch: x64
                       runner: windows-2025
-                      suffix: ""
                     - arch: arm64
                       runner: windows-11-arm
-                      suffix: "-arm64"
         runs-on: ${{ matrix.runner }}
         # SignPath waits for a person to approve each release signing request.
         timeout-minutes: 300
@@ -417,24 +423,23 @@ jobs:
                   test -f "$APP_DIR/Haven.exe"
 
             # Round 2: the installer, packed from the (signed) app folder rather than built again.
-            # The arm64 one gets -arm64 in its name, so the two don't clash on the release page.
+            # Named Haven-windows-<arch>-setup.exe, with no version, like the other release files.
             - name: Build the installer
               working-directory: element-web/apps/desktop
               env:
                   APP_DIR: ${{ steps.app.outputs.dir }}
-                  SUFFIX: ${{ matrix.suffix }}
               run: |
                   pnpm exec electron-builder --publish never --${{ matrix.arch }} --win nsis \
                       --prepackaged "$APP_DIR" \
-                      "-c.nsis.artifactName=\${productName} Setup \${version}$SUFFIX.\${ext}"
+                      '-c.nsis.artifactName=${productName}-windows-${arch}-setup.${ext}'
 
             - name: Find the installer
               id: installer
               working-directory: element-web/apps/desktop
               env:
-                  SUFFIX: ${{ matrix.suffix }}
+                  ARCH: ${{ matrix.arch }}
               run: |
-                  installer="dist/Haven Setup $VERSION$SUFFIX.exe"
+                  installer="dist/Haven-windows-$ARCH-setup.exe"
                   test -f "$installer"
                   echo "path=element-web/apps/desktop/$installer" >> "$GITHUB_OUTPUT"
 
@@ -525,23 +530,28 @@ jobs:
               run: |
                   ls -l
                   expected=(
-                      "haven-v$VERSION.tar.gz"
-                      "Haven-$VERSION.AppImage"
-                      "Haven-$VERSION.AppImage.zsync"
-                      "Haven-$VERSION-arm64.AppImage"
-                      "Haven-$VERSION-arm64.zsync"
-                      "haven-desktop_${VERSION}_amd64.deb"
-                      "haven-desktop_${VERSION}_arm64.deb"
-                      "haven-desktop-$VERSION.pacman"
-                      "haven-desktop-$VERSION.flatpak"
-                      "haven-desktop-$VERSION-aarch64.flatpak"
-                      "Haven Setup $VERSION.exe"
-                      "Haven Setup $VERSION-arm64.exe"
+                      haven-web.tar.gz
+                      Haven-linux-x64.AppImage
+                      Haven-linux-x64.AppImage.zsync
+                      Haven-linux-arm64.AppImage
+                      Haven-linux-arm64.zsync
+                      Haven-linux-x64.deb
+                      Haven-linux-arm64.deb
+                      Haven-linux-x64.pacman
+                      Haven-linux-arm64.pacman
+                      Haven-linux-x64.flatpak
+                      Haven-linux-arm64.flatpak
+                      Haven-windows-x64-setup.exe
+                      Haven-windows-arm64-setup.exe
                   )
                   for file in "${expected[@]}"; do
                       test -f "$file" || { echo "Missing $file" >&2; exit 1; }
                   done
-                  ls haven-desktop-"$VERSION"-*.pacman
+                  # Nothing else: every file on the release page has one of the names above.
+                  if [ "$(ls | wc -l)" -ne "${#expected[@]}" ]; then
+                      echo "Unexpected files: $(ls | grep -vxF -f <(printf '%s\n' "${expected[@]}"))" >&2
+                      exit 1
+                  fi
 
             - name: Make the draft release
               working-directory: artifacts

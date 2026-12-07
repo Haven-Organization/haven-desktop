@@ -49,7 +49,7 @@ Without those settings the workflow still runs and builds unsigned installers.
 The workflow runs for every pushed `haven-v*` tag, or by hand from the Actions tab ("Release
 build", with an optional branch, tag or commit). It builds an x64 and an arm64 installer. With
 SignPath set up, each waits for an approver twice in SignPath: once for the app, then for the
-installer. The signed `Haven Setup X.Y.Z.exe` and `Haven Setup X.Y.Z-arm64.exe` are the run's
+installer. The signed `Haven-windows-x64-setup.exe` and `Haven-windows-arm64-setup.exe` are the run's
 `haven-windows-x64-X.Y.Z` and `haven-windows-arm64-X.Y.Z` artifacts; a draft release made by the
 same workflow attaches them itself (see [building.md](building.md#release-builds-on-github-actions)).
 

@@ -55,7 +55,7 @@ See [docs/features.md](docs/features.md) for the full list of what Haven adds to
   from source)
 - **AppImage ([AM or AppMan](https://github.com/ivan-hc/AM)):** `am -i haven`
 - **Debian:** Grab the latest `.deb` from [Releases](https://github.com/Haven-Organization/haven-desktop/releases)
-  and install it using `sudo apt install ./haven-desktop_<version>_amd64.deb`
+  and install it using `sudo apt install ./Haven-linux-x64.deb`
 - **Windows:** Grab the latest `.exe` from [Releases](https://github.com/Haven-Organization/haven-desktop/releases) and run it to install.
 
 All desktop versions as well as a self-hostable web version can be found at the [Releases](https://github.com/Haven-Organization/haven-desktop/releases) page.

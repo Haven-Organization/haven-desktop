@@ -192,13 +192,14 @@ gh-releases-zsync|Haven-Organization|haven-desktop|latest|Haven-*.AppImage.zsync
 
 That string is only a pointer (embedded by `scripts/appimage-update-info.ts`, run as electron-
 builder's `afterAllArtifactBuild` hook). The deltas themselves are worked out on the user's machine
-from a `.zsync` control file, so **every release must publish `Haven-<version>.AppImage.zsync` as an
-asset next to the AppImage**, or update attempts will fail.
+from a `.zsync` control file, so **every release must publish the AppImage's `.zsync` as an asset next
+to it**, or update attempts will fail. Releases name the x64 one `Haven-linux-x64.AppImage.zsync`
+(a local build, with electron-builder's default names, makes `Haven-<version>.AppImage.zsync`).
 
-An arm64 AppImage (`Haven-<version>-arm64.AppImage`) points at `Haven-*-arm64.zsync` instead, and its
-control file is named `Haven-<version>-arm64.zsync`, without `.AppImage`. Every x64 AppImage already
+An arm64 AppImage (`Haven-linux-arm64.AppImage`) points at `Haven-*-arm64.zsync` instead, and its
+control file is named `Haven-linux-arm64.zsync`, without `.AppImage`. Every x64 AppImage already
 released looks for `Haven-*.AppImage.zsync`, which would also match an arm64
-`Haven-<version>-arm64.AppImage.zsync` and could update an x64 install to the arm64 build. The build generates it with `zsyncmake`
+`Haven-linux-arm64.AppImage.zsync` and could update an x64 install to the arm64 build. The build generates it with `zsyncmake`
 (Arch: `pacman -S zsync`, Debian/Ubuntu: `apt install zsync`); if that isn't installed the build
 still succeeds but prints a loud warning and no `.zsync` file is produced. It only runs for Haven's
 own default build - not when `VARIANT_PATH` selects another identity.

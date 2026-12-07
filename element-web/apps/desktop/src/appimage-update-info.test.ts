@@ -115,6 +115,22 @@ describe("githubZsyncUpdateInformation", () => {
         expect(arm64Pattern.test(zsyncFileName("Haven-0.12.0.AppImage"))).toBe(false);
     });
 
+    it("gives release names without a version the same patterns, so earlier AppImages still find them", () => {
+        const x64 = githubZsyncUpdateInformation("o", "r", "Haven-linux-x64.AppImage");
+        const arm64 = githubZsyncUpdateInformation("o", "r", "Haven-linux-arm64.AppImage");
+        expect(x64).toBe(githubZsyncUpdateInformation("o", "r", "Haven-0.12.0.AppImage"));
+        expect(arm64).toBe(githubZsyncUpdateInformation("o", "r", "Haven-0.12.0-arm64.AppImage"));
+
+        const x64Pattern = /^Haven-.*\.AppImage\.zsync$/;
+        const arm64Pattern = /^Haven-.*-arm64\.zsync$/;
+        expect(zsyncFileName("Haven-linux-x64.AppImage")).toBe("Haven-linux-x64.AppImage.zsync");
+        expect(zsyncFileName("Haven-linux-arm64.AppImage")).toBe("Haven-linux-arm64.zsync");
+        expect(x64Pattern.test(zsyncFileName("Haven-linux-x64.AppImage"))).toBe(true);
+        expect(x64Pattern.test(zsyncFileName("Haven-linux-arm64.AppImage"))).toBe(false);
+        expect(arm64Pattern.test(zsyncFileName("Haven-linux-arm64.AppImage"))).toBe(true);
+        expect(arm64Pattern.test(zsyncFileName("Haven-linux-x64.AppImage"))).toBe(false);
+    });
+
     it("refuses a file name it can't make a version-independent pattern from", () => {
         expect(() => githubZsyncUpdateInformation("o", "r", "Haven.AppImage")).toThrow();
         expect(() => githubZsyncUpdateInformation("o", "r", "Haven-0.8.5.deb")).toThrow();

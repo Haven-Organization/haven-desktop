@@ -41,10 +41,11 @@ export const UPDATE_INFO_SECTION = ".upd_info";
 // runtime, well before the squashfs payload - no need to read the rest of a ~170 MB file.
 const HEADER_SCAN_BYTES = 8 * 1024 * 1024;
 
-// electron-builder leaves the architecture out of an x64 AppImage's name and adds it for the others,
-// e.g. Haven-0.12.0.AppImage and Haven-0.12.0-arm64.AppImage.
-const OTHER_ARCH_APPIMAGE = /^(.+?)-v?\d[^/]*?-(arm64|armv7l|ia32)\.AppImage$/;
-const APPIMAGE = /^(.+?)-v?\d[^/]*\.AppImage$/;
+// electron-builder's default names leave the architecture out of an x64 AppImage's name and add it
+// for the others, e.g. Haven-0.12.0.AppImage and Haven-0.12.0-arm64.AppImage. Releases name them
+// without the version instead, e.g. Haven-linux-x64.AppImage and Haven-linux-arm64.AppImage.
+const OTHER_ARCH_APPIMAGE = /^(.+?)-(?:v?\d[^/]*?|linux)-(arm64|armv7l|ia32)\.AppImage$/;
+const APPIMAGE = /^(.+?)-(?:v?\d[^/]*|linux-x64)\.AppImage$/;
 
 /**
  * The name of an AppImage's `.zsync` control file. For x64 it's the AppImage's name plus `.zsync`;
@@ -61,7 +62,9 @@ export function zsyncFileName(appImageFileName: string): string {
 /**
  * Update information for an AppImage published to GitHub Releases, in the AppImage spec's
  * `gh-releases-zsync` form. The filename part is a wildcard pattern for the `.zsync` asset name,
- * with the version replaced by `*` so it matches every release, not just this one.
+ * with the version (or `linux-x64`) replaced by `*` so it matches every release, not just this one.
+ * Haven-linux-x64.AppImage.zsync and Haven-linux-arm64.zsync still match the patterns every earlier
+ * AppImage looks for, so those keep updating to releases with fixed file names.
  */
 export function githubZsyncUpdateInformation(owner: string, repo: string, appImageFileName: string): string {
     const name = path.basename(appImageFileName);
@@ -132,7 +135,9 @@ export async function embedUpdateInformation(appImagePath: string, updateInforma
         const data = Buffer.from(updateInformation, "utf8");
         // Keep room for a terminating NUL - readers treat the section as a C string.
         if (data.length >= section.size) {
-            throw new Error(`Update information is ${data.length} bytes, but ${UPDATE_INFO_SECTION} only holds ${section.size - 1}`);
+            throw new Error(
+                `Update information is ${data.length} bytes, but ${UPDATE_INFO_SECTION} only holds ${section.size - 1}`,
+            );
         }
         const padded = Buffer.alloc(section.size);
         data.copy(padded);
