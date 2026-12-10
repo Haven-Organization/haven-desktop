@@ -522,18 +522,12 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
 
         const options: Array<{ value: HistoryVisibility; label: string }> = [];
 
-        // Show "invited" when room's join rule is NOT public OR E2EE is turned on, or if currently selected
-        if (
-            !isPublicRoom ||
-            isEncrypted ||
-            history === HistoryVisibility.Invited ||
-            history === HistoryVisibility.Joined
-        ) {
-            options.push({
-                value: HistoryVisibility.Invited,
-                label: _t("room_settings|security|history_visibility_invited"),
-            });
-        }
+        // Haven: always offer "invited", public room or not. Upstream hides it in public unencrypted
+        // rooms, but it still keeps history from before someone joined away from them there.
+        options.push({
+            value: HistoryVisibility.Invited,
+            label: _t("room_settings|security|history_visibility_invited"),
+        });
 
         // Always show "shared" option
         options.push({

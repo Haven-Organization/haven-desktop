@@ -411,13 +411,14 @@ describe("<SecurityRoomSettingsTab />", () => {
             await waitFor(() => expect(screen.getByDisplayValue(HistoryVisibility.Invited)).toBeInTheDocument());
         });
 
-        it("does not show 'invited' option for public unencrypted rooms unless selected", async () => {
+        // Haven: offered in public unencrypted rooms too (upstream hides it there).
+        it("shows 'invited' option for public unencrypted rooms", async () => {
             const room = new Room(roomId, client, userId);
             setRoomStateEvents(room, JoinRule.Public, undefined, HistoryVisibility.Shared);
 
             getComponent(room);
 
-            await waitFor(() => expect(screen.queryByDisplayValue(HistoryVisibility.Invited)).not.toBeInTheDocument());
+            await waitFor(() => expect(screen.getByDisplayValue(HistoryVisibility.Invited)).toBeInTheDocument());
         });
 
         it("shows 'world_readable' option for public unencrypted rooms", async () => {
