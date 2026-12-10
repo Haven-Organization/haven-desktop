@@ -297,6 +297,7 @@ export default class PreferencesUserSettingsTab extends React.Component<EmptyObj
                     {useNewRoomList && (
                         <SettingsSubsection heading={_t("settings|preferences|room_list_heading")} formWrap>
                             <SettingsFlag name="Haven.showAllUnreadRoomsInUnreadsFilter" level={SettingLevel.ACCOUNT} />
+                            <SettingsFlag name="Haven.dragRoomsBetweenSections" level={SettingLevel.ACCOUNT} />
                         </SettingsSubsection>
                     )}
 

@@ -165,6 +165,8 @@ export class RoomListItemViewModel
         // Haven: Dev Tools shows in the room's menus as soon as developer mode is turned on (canOpenDevtools).
         const developerModeRef = SettingsStore.watchSetting("developerMode", null, () => this.updateItem());
         this.disposables.track(() => SettingsStore.unwatchSetting(developerModeRef));
+        const dragRoomsRef = SettingsStore.watchSetting("Haven.dragRoomsBetweenSections", null, () => this.updateItem());
+        this.disposables.track(() => SettingsStore.unwatchSetting(dragRoomsRef));
 
         // Rebuild the available sections when their order changes or when one is created/renamed/removed
         const orderSectionsRef = SettingsStore.watchSetting("RoomList.OrderedCustomSections", null, () =>
@@ -450,6 +452,8 @@ export class RoomListItemViewModel
         // A room with a pending invitation always sits in the Invites section, so it can't be moved
         // to another one, by dragging it or through the menu entries that assign a section.
         const canChangeSection = room.getMyMembership() !== KnownMembership.Invite;
+        // Haven: dragging can be turned off on its own, for people who start drags by accident.
+        const canDragToSection = canChangeSection && SettingsStore.getValue("Haven.dragRoomsBetweenSections");
 
         return {
             id: room.roomId,
@@ -487,6 +491,7 @@ export class RoomListItemViewModel
             areSectionsEnabled,
             canOpenDevtools,
             canChangeSection,
+            canDragToSection,
         };
     }
 

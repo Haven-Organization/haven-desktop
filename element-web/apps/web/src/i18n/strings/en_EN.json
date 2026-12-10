@@ -3029,6 +3029,8 @@
             "composer_heading": "Composer",
             "default_timezone": "Browser default (%(timezone)s)",
             "dialog_title": "<strong>Settings:</strong> Preferences",
+            "drag_rooms_between_sections": "Drag rooms between sections",
+            "drag_rooms_between_sections_description": "When off, rooms can still be moved through their menu.",
             "enable_content_protection": "Enable content protection",
             "enable_hardware_acceleration": "Enable hardware acceleration",
             "enable_tray_icon": "Show tray icon and minimise window to it on close",

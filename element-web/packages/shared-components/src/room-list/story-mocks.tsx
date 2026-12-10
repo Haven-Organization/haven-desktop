@@ -114,6 +114,7 @@ export const createMockRoomSnapshot = (
     areSectionsEnabled: true,
     canOpenDevtools: false,
     canChangeSection: true,
+    canDragToSection: true,
 });
 
 export function createMockRoomItemViewModel(

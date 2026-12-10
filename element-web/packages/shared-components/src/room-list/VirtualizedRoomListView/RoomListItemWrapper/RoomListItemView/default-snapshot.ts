@@ -57,4 +57,5 @@ export const defaultSnapshot: RoomListItemViewSnapshot = {
     areSectionsEnabled: true,
     canOpenDevtools: false,
     canChangeSection: true,
+    canDragToSection: true,
 };

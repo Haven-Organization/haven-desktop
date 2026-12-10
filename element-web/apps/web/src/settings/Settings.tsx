@@ -394,6 +394,8 @@ export interface Settings {
     // Haven: widens the new room list's Unreads filter to include plain activity unreads - see
     // UnreadFilter.ts's own doc.
     "Haven.showAllUnreadRoomsInUnreadsFilter": IBaseSetting<boolean>;
+    // Haven: whether rooms in the new room list can be dragged to another section.
+    "Haven.dragRoomsBetweenSections": IBaseSetting<boolean>;
     // Haven: rich embeds for links - see utils/richEmbeds.ts and components/views/messages/RichEmbed.tsx.
     "Haven.richEmbeds": IBaseSetting<boolean>;
     // Haven: the user's own blockquote style, overriding the host's "haven.blockquote_style" - see
@@ -1525,6 +1527,12 @@ export const SETTINGS: Settings = {
         displayName: _td("settings|preferences|unreads_filter_include_all"),
         description: _td("settings|preferences|unreads_filter_include_all_description"),
         default: false,
+    },
+    "Haven.dragRoomsBetweenSections": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|preferences|drag_rooms_between_sections"),
+        description: _td("settings|preferences|drag_rooms_between_sections_description"),
+        default: true,
     },
     "Haven.richEmbeds": {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,

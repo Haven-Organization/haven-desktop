@@ -120,6 +120,8 @@ export interface RoomListItemViewSnapshot {
      * that assign a section (Favourited, Low priority and "Move to").
      */
     canChangeSection: boolean;
+    /** Haven: whether the room can be dragged to another section. Off when the user turns room dragging off. */
+    canDragToSection: boolean;
 }
 
 /**
