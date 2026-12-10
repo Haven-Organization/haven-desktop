@@ -2484,6 +2484,8 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                     ref={imgRef}
                     src={httpFileUrl}
                     alt={fileName}
+                    // A sticker's body is its description, shown on hover the way the timeline does.
+                    title={isSticker ? fileName : undefined}
                     className={
                         isSticker ? "social_EventTile_image social_EventTile_image--sticker" : "social_EventTile_image"
                     }

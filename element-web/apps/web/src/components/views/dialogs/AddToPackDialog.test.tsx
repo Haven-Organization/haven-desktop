@@ -135,6 +135,26 @@ describe("AddToPackDialog", () => {
         expect(screen.getByLabelText("Image usage")).toHaveValue("sticker");
     });
 
+    // Haven: a sticker's body is its description, and software.haven.shortcode carries the shortcode.
+    it("prefills a sticker's shortcode from software.haven.shortcode and its description from its body", () => {
+        vi.spyOn(ImagePacks, "getManageableImagePacks").mockReturnValue([PACK_A]);
+        vi.spyOn(ImagePacks, "getPackableImageFromEvent").mockReturnValue({
+            mxcUrl: "mxc://example.org/img",
+            body: "Cat jamming",
+        });
+        const sticker = mkEvent({
+            event: true,
+            type: "m.sticker",
+            room: "!a:example.org",
+            user: "@alice:example.org",
+            content: { "body": "Cat jamming", "url": "mxc://example.org/img", "software.haven.shortcode": "catjam" },
+        });
+        render(<AddToPackDialog mxEvent={sticker} onFinished={vi.fn()} />);
+
+        expect(screen.getByLabelText("Shortcode")).toHaveValue("catjam");
+        expect(screen.getByLabelText("Description")).toHaveValue("Cat jamming");
+    });
+
     it("takes an image passed in directly, with its own shortcode and usage", () => {
         vi.spyOn(ImagePacks, "getManageableImagePacks").mockReturnValue([PACK_A]);
         render(

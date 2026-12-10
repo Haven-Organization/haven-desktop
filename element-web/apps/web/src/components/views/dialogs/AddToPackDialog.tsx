@@ -38,6 +38,7 @@ import {
     packDisplayName,
     addPackImageFromMxcUrl,
     addImageToExistingPack,
+    STICKER_SHORTCODE_KEY,
 } from "../../../utils/ImagePacks";
 import { IMAGE_SOURCE_PACKS_KEY, type ImageSourcePackRef } from "../../../utils/imageSourcePacks";
 
@@ -88,10 +89,12 @@ function imageFromEvent(mxEvent: MatrixEvent): AddToPackImage | undefined {
     if (!image) return undefined;
     const refs = mxEvent.getContent()[IMAGE_SOURCE_PACKS_KEY] as Record<string, ImageSourcePackRef> | undefined;
     const packRef = refs && typeof refs === "object" ? refs[image.mxcUrl] : undefined;
+    // Haven: a sticker sent from Haven names its shortcode even without a pack reference.
+    const sentShortcode = mxEvent.getContent()[STICKER_SHORTCODE_KEY];
     return {
         ...image,
         packRef,
-        shortcode: packRef?.shortcode,
+        shortcode: packRef?.shortcode || (typeof sentShortcode === "string" ? sentShortcode : undefined),
         usage: mxEvent.getType() === EventType.Sticker ? ["sticker"] : undefined,
     };
 }

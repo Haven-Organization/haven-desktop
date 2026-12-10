@@ -60,7 +60,9 @@ class MStickerBodyInner extends ImageBodyBaseInner {
     protected getTooltipProps(): ComponentProps<typeof Tooltip> | null {
         const content = this.props.mxEvent && this.props.mxEvent.getContent();
 
-        if (!content?.body || !content.info?.w) return null;
+        // Haven: upstream also needed info.w here, which pack images often lack, so their stickers
+        // had no tooltip at all.
+        if (!content?.body) return null;
 
         return {
             placement: "right",

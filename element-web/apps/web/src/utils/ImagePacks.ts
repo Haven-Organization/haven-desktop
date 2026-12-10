@@ -30,6 +30,11 @@ export const IMAGE_PACK_ROOMS_EVENT = new NamespacedValue("m.image_pack.rooms", 
 
 export type ImagePackUsage = "emoticon" | "sticker";
 
+/** Haven: the shortcode a sticker sent from Haven had in its pack, on the m.sticker event's content.
+ *  Its body is the image's description, so this is how "Add to Pack" gets the shortcode back when
+ *  the sticker carries no MSC4459 pack reference (those are off by default). */
+export const STICKER_SHORTCODE_KEY = "software.haven.shortcode";
+
 /** The same `ImageInfo` shape `m.sticker` events use (MSC2545's own Image Object references it
  *  directly) - carried on a pack image so a sticker send has real dimensions/mimetype/size to put
  *  in its own `info` instead of an empty object.

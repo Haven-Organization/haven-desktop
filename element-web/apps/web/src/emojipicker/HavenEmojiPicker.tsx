@@ -307,6 +307,7 @@ export function HavenEmojiPicker({
                     roomId: emoji.roomId,
                     stateKey: emoji.stateKey,
                     imageInfo: emoji.imageInfo,
+                    description: emoji.description,
                 });
             }
             return onChoose(unicode);

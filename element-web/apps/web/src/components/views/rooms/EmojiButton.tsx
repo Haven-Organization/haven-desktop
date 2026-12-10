@@ -22,6 +22,7 @@ import { doMaybeLocalRoomAction } from "../../../utils/local-room";
 import { getKeyBindingsManager } from "../../../KeyBindingsManager";
 import { KeyBindingAction } from "../../../accessibility/KeyboardShortcuts";
 import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacks } from "../../../utils/imageSourcePacks";
+import { STICKER_SHORTCODE_KEY } from "../../../utils/ImagePacks";
 import { useScopedRoomContext } from "../../../contexts/ScopedRoomContext";
 import { addReplyToMessageContent } from "../../../utils/Reply";
 import dis from "../../../dispatcher/dispatcher";
@@ -181,9 +182,12 @@ export function EmojiButton({
             const threadId = relation?.rel_type === THREAD_RELATION_TYPE.name ? (relation.event_id ?? null) : null;
             const imageSourcePacks = buildImageSourcePacks(custom.mxcUrl, room, custom.stateKey, custom.shortcode);
             const content: IContent = {
-                body: custom.shortcode,
+                // Haven: the image's description from its pack, as MSC2545 says a sticker's body should
+                // be; it's what the sticker's hover tooltip shows. The shortcode only when there's none.
+                body: custom.description || custom.shortcode,
                 url: custom.mxcUrl,
                 info: custom.imageInfo ?? {},
+                [STICKER_SHORTCODE_KEY]: custom.shortcode,
                 ...(Object.keys(imageSourcePacks).length > 0 ? { [IMAGE_SOURCE_PACKS_KEY]: imageSourcePacks } : {}),
             };
             if (replyToEvent) addReplyToMessageContent(content, replyToEvent);

@@ -24,6 +24,8 @@ export interface CustomEmojiLike extends IEmoji {
     /** Haven: this image's own stored dimensions/mimetype/size (see ImagePacks.ts's own
      *  ImagePackImageInfo doc) - carried along so a sticker send has real info instead of `{}`. */
     imageInfo?: ImagePackImageInfo;
+    /** Haven: the image's description from its pack (MSC2545 `body`), if it has one. */
+    description?: string;
 }
 
 /** Handed to onChoose alongside the plain string value whenever the choice was a custom (pack)
@@ -38,6 +40,8 @@ export interface CustomEmojiChoice {
     roomId: string;
     stateKey: string;
     imageInfo?: ImagePackImageInfo;
+    /** Haven: the image's description from its pack (MSC2545 `body`), if it has one. */
+    description?: string;
 }
 
 export function makeCustomEmoji(
@@ -63,6 +67,7 @@ export function makeCustomEmoji(
         roomId,
         stateKey,
         imageInfo,
+        description: body?.trim() || undefined,
         isCustomEmoji: true,
     } as unknown as CustomEmojiLike;
 }
