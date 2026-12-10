@@ -22,6 +22,17 @@ $button-gap: var(--cpd-space-3x);
 
 .mx_ImageView_content {
     height: calc(100% - var(--image-view-panel-height));
+
+    /* Haven: the previous/next strips beside the image (LightboxNavigationView's gutters) let clicks
+       through to the backdrop, which closes the lightbox, the same as the space around the image.
+       Only their buttons take clicks. */
+    > :not(.mx_ImageView_image_wrapper) {
+        pointer-events: none;
+
+        button {
+            pointer-events: initial;
+        }
+    }
 }
 
 .mx_ImageView_image_wrapper {
