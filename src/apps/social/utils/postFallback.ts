@@ -103,11 +103,19 @@ function quoteLines(text: string): string {
 
 /**
  * Whether a plain repost of `content` can be sent as a copy of it (content_inline), as the bridges
- * send theirs, so a client without MSC4501 shows its media too: a text or media post that isn't
- * itself a repost or cross-posted reply (whose own relation a copy would lose).
+ * send theirs, so a client without MSC4501 shows its media too: a text or media post with words or
+ * media of its own. That includes a quote post, whose copy has its words and media but not its own
+ * relation (one event carries one): what it quoted stays a click away through the post's link.
+ * A plain repost of something else has nothing of its own to copy, so it keeps a separate copy of
+ * the post in the relation.
  */
 export function canRepostInline(content: Record<string, unknown> | undefined): boolean {
-    return !!content && INLINE_MSGTYPES.has(String(content.msgtype)) && content[MSC4501_RELATES_TO_KEY] === undefined;
+    if (!content || !INLINE_MSGTYPES.has(String(content.msgtype))) return false;
+    if (content[MSC4501_RELATES_TO_KEY] === undefined) return true;
+    if (MEDIA_MSGTYPES.has(String(content.msgtype))) return true;
+    // A plain repost's body is only a link to what it reposted, not words of its own.
+    const text = ownText(content).text.trim();
+    return !!text && !/^(https:\/\/matrix\.to\/#\/|matrix:)\S*$/.test(text);
 }
 
 /**
@@ -129,6 +137,8 @@ export function plainRepostContent(post: RelatedPost, inline: boolean): Record<s
             `<p>${REPOST_HEADER_EMOJI} reposted ${authorHtml(post)}'s ${postLinkHtml(post)}:</p>` +
             (html ? `<blockquote>${html}</blockquote>` : ""),
     };
+    // The post's page on its own site (a bridged post's original), kept as the bridges keep it.
+    if (typeof post.content?.external_url === "string") content.external_url = post.content.external_url;
     if (inline) {
         if (MEDIA_MSGTYPES.has(msgtype)) {
             for (const key of INLINE_MEDIA_KEYS) {
@@ -169,7 +179,7 @@ export function addQuoteFallback(content: Record<string, unknown>, post: Related
     content.format = HTML_FORMAT;
     content.formatted_body =
         own.html +
-        `<p>${REPOST_HEADER_EMOJI} reposted ${authorHtml(post)}'s ${postLinkHtml(post)}</p>` +
+        `<p>${REPOST_HEADER_EMOJI} reposted ${authorHtml(post)}'s ${postLinkHtml(post)}:</p>` +
         (quoted.html ? `<blockquote>${quoted.html}</blockquote>` : "");
 }
 

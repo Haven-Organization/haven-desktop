@@ -85,11 +85,15 @@ import {
     isSocialPostEventType,
 } from "../utils/room-classifier";
 import {
+    repostedOriginal,
     resolveNestedRepost,
     showsMiddleRepostBody,
     showsMiddleRepostMedia,
     withoutWrapperOnlyFields,
 } from "../utils/nestedRepost";
+import { postPermalink } from "../utils/postFallback";
+import { RepostForgeryDialog, type RepostForgeryChoice } from "./RepostForgeryDialog";
+import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
 import {
     resolvePostBody,
     resolvePostBodyString,
@@ -1041,6 +1045,18 @@ function RepliedToProfileIndicator({
 
 type RepostVerificationState = "unverified" | "verifying" | "verified" | "failed" | "forged";
 
+/** A verification's outcome, with the real post's content when it was found. */
+interface RepostVerificationResult {
+    state: RepostVerificationState;
+    realContent?: Record<string, any>;
+}
+
+/** Lets the tile read a repost card's badge and verify it in place (see handleBoost). */
+interface RepostVerificationControl {
+    state: () => RepostVerificationState;
+    verify: () => Promise<RepostVerificationResult>;
+}
+
 /** Strips a trailing "Other Attachments:" block some bridges append to a post's *stock*
  *  body/formatted_body when the original had more than one image - Matrix media messages only
  *  carry a single `url`, so the first image becomes the real attachment and any rest get listed as
@@ -1365,6 +1381,8 @@ interface RepostVerificationBadgeProps {
     /** Verify immediately on mount rather than waiting for a click - see this section's own doc
      *  above for why this is only safe to set for a single focused post, not a whole feed. */
     autoVerify?: boolean;
+    /** Filled in with this badge's state and verify, for the tile's boost to use. */
+    controlRef?: React.MutableRefObject<RepostVerificationControl | null>;
 }
 
 function RepostVerificationBadge({
@@ -1374,6 +1392,7 @@ function RepostVerificationBadge({
     embeddedSource,
     contentInline,
     autoVerify,
+    controlRef,
 }: RepostVerificationBadgeProps): JSX.Element {
     // Cheap, network-free initial check: if we're already in the room and already have this exact
     // event in the local timeline (the common case for a repost of something in a room you're
@@ -1384,8 +1403,12 @@ function RepostVerificationBadge({
         if (!realEvent) return "unverified";
         return repostContentMatches(embeddedSource, realEvent.getContent(), contentInline) ? "verified" : "forged";
     });
+    const stateRef = useRef(state);
+    stateRef.current = state;
+    // A verify already running, so a boost waiting on it doesn't start a second one.
+    const inFlight = useRef<Promise<RepostVerificationResult> | null>(null);
 
-    const verify = useCallback(async (): Promise<void> => {
+    const runVerify = useCallback(async (): Promise<RepostVerificationResult> => {
         setState("verifying");
         // client.peekInRoom() starts an indefinite background /events long-poll (sync.js's
         // peekPoll, which reschedules itself forever - success or failure - until something calls
@@ -1446,13 +1469,34 @@ function RepostVerificationBadge({
                 }
             }
             if (!realEvent) throw new Error("event not found");
-            setState(repostContentMatches(embeddedSource, realEvent.getContent(), contentInline) ? "verified" : "forged");
+            const realContent = realEvent.getContent();
+            const result = repostContentMatches(embeddedSource, realContent, contentInline) ? "verified" : "forged";
+            setState(result);
+            return { state: result, realContent };
         } catch {
             setState("failed");
+            return { state: "failed" };
         } finally {
             if (weArePeeking) client.stopPeeking();
         }
     }, [client, roomId, eventId, embeddedSource, contentInline]);
+
+    const verify = useCallback((): Promise<RepostVerificationResult> => {
+        if (!inFlight.current) {
+            inFlight.current = runVerify().finally(() => {
+                inFlight.current = null;
+            });
+        }
+        return inFlight.current;
+    }, [runVerify]);
+
+    useEffect(() => {
+        if (!controlRef) return;
+        controlRef.current = { state: () => stateRef.current, verify };
+        return () => {
+            controlRef.current = null;
+        };
+    }, [controlRef, verify]);
 
     useEffect(() => {
         if (autoVerify) void verify();
@@ -1697,19 +1741,87 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         );
     }, [onReply, event, room, client]);
 
-    const openRepostDialog = useCallback(() => {
-        Modal.createDialog(
-            RepostDialog,
-            { client, repostedEvent: event, repostedRoom: room },
-            "social_RepostDialog_wrapper",
-        );
-    }, [event, room, client]);
-
     // Boost = a repost with no added commentary, sent straight to the user's own profile room with
     // no composer — see MSC4501's Reposting/Boosting/Retweeting section. Per the MSC, the outer
     // body is a permalink to the boosted event (not empty) so a non-compliant client viewing it as
     // a plain m.room.message shows a normal clickable link rather than a blank bubble.
     const profileRoomId = useProfileRoomLink(client, myUserId);
+    // The repost card's verification badge, when this post is a repost (see RepostVerificationBadge).
+    const repostCardVerification = useRef<RepostVerificationControl | null>(null);
+
+    /**
+     * For a plain repost, whether reposting or quoting it acts on the post it reposted instead, per the
+     * Social.repostOriginalOfRepost setting: that post (its real content, or the repost's copy of
+     * it when the real one isn't at hand), null to repost the repost itself, undefined when the
+     * user cancelled. "When verified" verifies the repost card in place first: a copy that can't be
+     * checked quietly reposts the repost, and one that doesn't match asks.
+     */
+    const resolveRepostTarget = useCallback(async (action: "repost" | "quote"): Promise<RepostContent | null | undefined> => {
+        const original = repostedOriginal(event.getContent());
+        if (!original) return null;
+        const mode = SettingsStore.getValue("Social.repostOriginalOfRepost");
+        if (mode === "never") return null;
+        const { via: _via, content: copy, ...post } = original;
+        const localReal = client.getRoom(original.room_id)?.findEventById(original.event_id)?.getContent();
+        if (mode === "always") return { ...post, content: localReal ?? copy };
+
+        const control = repostCardVerification.current;
+        if (!control) return null;
+        const known = control.state();
+        const result: RepostVerificationResult =
+            (known === "verified" || known === "forged") && localReal
+                ? { state: known, realContent: localReal }
+                : await control.verify();
+        const real = result.realContent ?? copy;
+        if (result.state === "verified") return { ...post, content: real };
+        if (result.state !== "forged") return null;
+        const { finished } = Modal.createDialog(RepostForgeryDialog, {
+            authorName: original.displayname || original.sender,
+            action,
+        });
+        const [choice] = (await finished) as [RepostForgeryChoice?];
+        if (choice === "original") return { ...post, content: real };
+        if (choice === "repost") return null;
+        return undefined;
+    }, [client, event]);
+
+    // Quote post. On a plain repost, the Social.repostOriginalOfRepost setting picks whether this
+    // quotes the repost or the post it reposted, as for the Repost button (see resolveRepostTarget).
+    const openRepostDialog = useCallback(async () => {
+        const original = await resolveRepostTarget("quote");
+        if (original === undefined) return;
+        let reposted: RepostContent;
+        let permalink: string;
+        let previewEvent: MatrixEvent;
+        if (original) {
+            reposted = original;
+            permalink = postPermalink({ ...original, via: repostedOriginal(event.getContent())?.via });
+            previewEvent =
+                client.getRoom(original.room_id)?.findEventById(original.event_id) ??
+                new MatrixEvent({
+                    type: "m.room.message",
+                    sender: original.sender,
+                    content: original.content,
+                    event_id: original.event_id,
+                    room_id: original.room_id,
+                });
+        } else {
+            const displayname = event.sender?.name;
+            reposted = {
+                event_id: event.getId() ?? "",
+                room_id: room.roomId,
+                sender: event.getSender() ?? "",
+                ...(displayname ? { displayname } : {}),
+                content: event.getContent(),
+            };
+            const permalinks = new RoomPermalinkCreator(room);
+            permalinks.load();
+            permalink = permalinks.forEvent(reposted.event_id);
+            previewEvent = event;
+        }
+        Modal.createDialog(RepostDialog, { client, reposted, permalink, previewEvent }, "social_RepostDialog_wrapper");
+    }, [event, room, client, resolveRepostTarget]);
+
     const handleBoost = useCallback(async () => {
         // profileRoomId is a real GET /profile network round trip (see useProfileRoomLink) and can
         // still be resolving here. Unlike a composer, a boost sends immediately with no room picker
@@ -1740,6 +1852,13 @@ export const SocialEventTile = React.memo(function SocialEventTile({
 
         setBoostBusy(true);
         try {
+            const original = await resolveRepostTarget("repost");
+            if (original === undefined) return;
+            if (original) {
+                const via = repostedOriginal(event.getContent())?.via;
+                await sendRepost(client, targetRoomId, postPermalink({ ...original, via }), original);
+                return;
+            }
             const boostedEventId = event.getId() ?? "";
             const displayname = event.sender?.name;
             const reposted: RepostContent = {
@@ -1761,7 +1880,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         } finally {
             setBoostBusy(false);
         }
-    }, [client, myUserId, profileRoomId, event, room, onNavigateToProfile]);
+    }, [client, myUserId, profileRoomId, event, room, onNavigateToProfile, resolveRepostTarget]);
 
     // Derived values and early returns after all hooks.
     const sender = event.sender;
@@ -2909,6 +3028,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                             embeddedSource={repostOfSourceContent}
                             contentInline={repostOf.content_inline}
                             autoVerify={isFocused}
+                            controlRef={repostCardVerification}
                         />
                         <div className="social_EventTile_repostCard_header">
                             {repostedPerMessageAvatarUrl !== undefined

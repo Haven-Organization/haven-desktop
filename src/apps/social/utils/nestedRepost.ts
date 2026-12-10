@@ -14,6 +14,8 @@
 
 import { PER_MESSAGE_PROFILE_KEY } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
 import { hasPostBodyOverride } from "./postBody";
+import { parsePermalink } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
+import { ownText } from "./postFallback";
 import { MSC4501_RELATES_TO_KEY, MSC4501_REL_TYPE_REPOST } from "./room-classifier";
 
 type Content = Record<string, any>;
@@ -91,4 +93,60 @@ export function showsMiddleRepostBody(
 /** Whether the middle reposter's card shows the media in its own snapshot (see NestedRepost.middleHasOwnContent). */
 export function showsMiddleRepostMedia(nested: NestedRepost | undefined): boolean {
     return !nested || nested.middleHasOwnContent;
+}
+
+/** The post a plain repost reposted, as `sendRepost` takes it. */
+export interface RepostedOriginal {
+    event_id: string;
+    room_id: string;
+    sender: string;
+    displayname?: string;
+    via?: string[];
+    /** The repost's copy of the post (its relation's content, or for content_inline the repost's
+     *  own content without its wrapper fields). The real event's content is better when at hand. */
+    content: Content;
+}
+
+/**
+ * Whether a repost is a bare one: nothing of the reposter's own, only the post it reposted. A quote
+ * post (words or media of its own) never is, since its own content is what someone reposting it
+ * usually means to share; what it quoted is a click away to repost on its own.
+ */
+function isBareRepost(content: Content, relation: RepostRelation): boolean {
+    // A content_inline repost's content is the reposted post's copy, never anything of its own.
+    if (relation.content_inline) return true;
+    // Media, a poll, a location and the like are the reposter's own.
+    if (!BARE_REPOST_MSGTYPES.has(String(content.msgtype))) return false;
+    const text = ownText(content).text.trim();
+    if (!text) return true;
+    // MSC4501's fallback body: a link to the reposted post and nothing else. A link to anything
+    // else is words of the reposter's own, as the feed shows it.
+    const link = parsePermalink(text);
+    return !!link && link.eventId === relation.event_id && link.roomIdOrAlias === relation.room_id;
+}
+
+const BARE_REPOST_MSGTYPES = new Set(["m.text", "m.notice", "m.emote"]);
+
+/**
+ * For a plain repost (one with no words or media of the reposter's own), the post it reposted, so
+ * reposting it can repost that post instead. undefined for anything else: an ordinary post, a quote
+ * post (whose words are the point of reposting it), or a repost without a copy to fall back on.
+ */
+export function repostedOriginal(content: Content | undefined): RepostedOriginal | undefined {
+    const relation = content?.[MSC4501_RELATES_TO_KEY] as RepostRelation | undefined;
+    if (relation?.rel_type !== MSC4501_REL_TYPE_REPOST) return undefined;
+    if (typeof relation.event_id !== "string" || typeof relation.room_id !== "string") return undefined;
+    if (!isBareRepost(content!, relation)) return undefined;
+    const copy = relation.content_inline ? withoutWrapperOnlyFields(content) : relation.content;
+    if (!copy) return undefined;
+    return {
+        event_id: relation.event_id,
+        room_id: relation.room_id,
+        sender: typeof relation.sender === "string" ? relation.sender : "",
+        ...(typeof relation.displayname === "string" && relation.displayname
+            ? { displayname: relation.displayname }
+            : {}),
+        ...(Array.isArray(relation.via) ? { via: relation.via } : {}),
+        content: copy,
+    };
 }

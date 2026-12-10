@@ -10,9 +10,7 @@
  */
 
 import React, { type JSX, useCallback } from "react";
-import { type MatrixEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
-
-import { RoomPermalinkCreator } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
+import { type MatrixEvent, type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import { sendRepost, type RepostContent } from "../utils/social-actions";
 import { PostComposerDialog } from "./PostComposerDialog";
@@ -20,32 +18,23 @@ import { RepostPreview } from "./RepostPreview";
 
 interface Props {
     client: MatrixClient;
-    repostedEvent: MatrixEvent;
-    repostedRoom: Room;
+    /** The post being quoted. */
+    reposted: RepostContent;
+    /** A link to it, the body of a plain repost. */
+    permalink: string;
+    /** It as an event, for the preview. */
+    previewEvent: MatrixEvent;
     onFinished: (sent?: boolean) => void;
 }
 
-export function RepostDialog({ client, repostedEvent, repostedRoom, onFinished }: Props): JSX.Element {
+export function RepostDialog({ client, reposted, permalink, previewEvent, onFinished }: Props): JSX.Element {
     const handleSubmit = useCallback(
         async (body: string, targetRoomId: string, file?: File): Promise<void> => {
-            const displayname = repostedEvent.sender?.name;
-            const reposted: RepostContent = {
-                event_id: repostedEvent.getId() ?? "",
-                room_id: repostedRoom.roomId,
-                sender: repostedEvent.getSender() ?? "",
-                ...(displayname ? { displayname } : {}),
-                content: repostedEvent.getContent(),
-            };
-            let text = body;
-            if (!body.trim() && !file) {
-                // A plain repost: its body is a link to the post, as the Repost button's is.
-                const permalinks = new RoomPermalinkCreator(repostedRoom);
-                permalinks.load();
-                text = permalinks.forEvent(reposted.event_id);
-            }
+            // Sent blank, it's a plain repost: its body is a link to the post, as the Repost button's is.
+            const text = !body.trim() && !file ? permalink : body;
             await sendRepost(client, targetRoomId, text, reposted, file);
         },
-        [client, repostedEvent, repostedRoom],
+        [client, reposted, permalink],
     );
 
     return (
@@ -55,7 +44,7 @@ export function RepostDialog({ client, repostedEvent, repostedRoom, onFinished }
             placeholder="Add your comment…"
             sendButtonTitle="Quote Post"
             blankSendButtonTitle="Repost"
-            extraContent={<RepostPreview event={repostedEvent} />}
+            extraContent={<RepostPreview event={previewEvent} senderName={reposted.displayname} />}
             onSubmit={handleSubmit}
             onFinished={onFinished}
         />

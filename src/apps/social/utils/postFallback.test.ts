@@ -50,12 +50,69 @@ describe("post fallbacks", () => {
         });
     });
 
+    it("copies a quote post's own words and media, without its relation", () => {
+        const post = {
+            ...BOB,
+            content: {
+                "msgtype": "m.image",
+                "body": LINK,
+                "url": "mxc://example.org/mom",
+                "filename": "mom.jpg",
+                "org.matrix.msc4501.social.body": "Day 30",
+                "org.matrix.msc4501.social.relates_to": { rel_type: "org.matrix.msc4501.social.repost" },
+            },
+        };
+        expect(canRepostInline(post.content)).toBe(true);
+        const copy = plainRepostContent(post, true);
+        expect(copy).toMatchObject({
+            "msgtype": "m.image",
+            "url": "mxc://example.org/mom",
+            "filename": "mom.jpg",
+            "org.matrix.msc4501.social.body": "Day 30",
+        });
+        expect(copy["org.matrix.msc4501.social.relates_to"]).toBeUndefined();
+    });
+
+    it("keeps a bridged post's link to its original, as the bridges do", () => {
+        const links =
+            'Other Attachments:<br><a href="https://cdn.example.org/b.jpg">b.jpg</a><br>' +
+            '<a href="https://cdn.example.org/c.webp">c.webp</a>';
+        const post = {
+            ...BOB,
+            content: {
+                "msgtype": "m.image",
+                "body": "Day 30\n\nOther Attachments:\n[b.jpg](https://cdn.example.org/b.jpg)",
+                "format": "org.matrix.custom.html",
+                "formatted_body": `Day 30<br><br>${links}`,
+                "url": "mxc://example.org/mom",
+                "external_url": "https://poa.st/objects/1",
+                "org.matrix.msc4501.social.body": "Day 30",
+                "org.matrix.msc4501.social.formatted_body": "Day 30",
+            },
+        };
+        const copy = plainRepostContent(post, true);
+        expect(copy.formatted_body).toBe(
+            `<p>🔁 reposted ${BOB_HTML}'s ${POST_HTML}:</p><blockquote>Day 30</blockquote>`,
+        );
+        expect(copy.body).toBe(LINK);
+        expect(copy.external_url).toBe("https://poa.st/objects/1");
+        expect(copy["org.matrix.msc4501.social.formatted_body"]).toBe("Day 30");
+    });
+
     it("gives a repost that can't be a copy no words of its own in a social client", () => {
         const post = {
             ...BOB,
-            content: { "msgtype": "m.text", "body": "hi", "org.matrix.msc4501.social.relates_to": {} },
+            content: {
+                "msgtype": "m.text",
+                "body": LINK,
+                "org.matrix.msc4501.social.body": "",
+                "org.matrix.msc4501.social.relates_to": {},
+            },
         };
         expect(canRepostInline(post.content)).toBe(false);
+        expect(canRepostInline({ "msgtype": "m.text", "body": LINK, "org.matrix.msc4501.social.relates_to": {} })).toBe(
+            false,
+        );
         expect(canRepostInline({ msgtype: "m.location", body: "here" })).toBe(false);
         expect(plainRepostContent(post, false)).toMatchObject({
             "msgtype": "m.text",
@@ -79,7 +136,7 @@ describe("post fallbacks", () => {
             "msgtype": "m.text",
             "body": `So true\n\n🔁 reposted Bob's post:\n> Line one\n> Line two\n${LINK}`,
             "format": "org.matrix.custom.html",
-            "formatted_body": `So true<p>🔁 reposted ${BOB_HTML}'s ${POST_HTML}</p><blockquote>Line <b>one</b></blockquote>`,
+            "formatted_body": `So true<p>🔁 reposted ${BOB_HTML}'s ${POST_HTML}:</p><blockquote>Line <b>one</b></blockquote>`,
             "org.matrix.msc4501.social.body": "So true",
             "org.matrix.msc4501.social.formatted_body": "So true",
         });

@@ -20,11 +20,14 @@ import { MSC4501_BODY_KEY } from "../utils/room-classifier";
 
 interface Props {
     event: MatrixEvent;
+    /** The poster's name, for an event built from a copy of a post (with no room member to name
+     *  them). */
+    senderName?: string;
     className?: string;
 }
 
-export function RepostPreview({ event, className }: Props): JSX.Element {
-    const sender = event.sender?.name ?? event.getSender() ?? "";
+export function RepostPreview({ event, senderName, className }: Props): JSX.Element {
+    const sender = senderName || event.sender?.name || event.getSender() || "";
     // org.matrix.msc4501.social.body takes priority over stock body when filled out (see
     // postBody.ts), same as everywhere else Social shows post content.
     const content = event.getContent();
@@ -71,7 +74,12 @@ export function RepostPreview({ event, className }: Props): JSX.Element {
 
     return (
         <div className={`social_RepostPreview${className ? ` ${className}` : ""}`}>
-            <MemberAvatar member={event.sender} size="24px" />
+            <MemberAvatar
+                member={event.sender}
+                fallbackUserId={event.getSender()}
+                overrideName={senderName}
+                size="24px"
+            />
             <div className="social_RepostPreview_content">
                 <div className="social_RepostPreview_sender">{sender}</div>
                 {body && (

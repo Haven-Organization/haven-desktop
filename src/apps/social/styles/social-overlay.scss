@@ -3253,3 +3253,41 @@ $social-card-media-max-height: 420px;
         color: $accent-fg-color;
     }
 }
+
+// ---------------------------------------------------------------------------
+// Example under the "When reposting a repost" setting (RepostOfRepostExample.tsx)
+// ---------------------------------------------------------------------------
+
+.social_RepostOfRepostExample {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-2x);
+}
+
+.social_RepostOfRepostExample_caption {
+    font: var(--cpd-font-body-sm-regular);
+    color: $secondary-content;
+}
+
+.social_RepostOfRepostExample_post {
+    padding: var(--cpd-space-3x);
+    border: 1px solid $quinary-content;
+    border-radius: 8px;
+
+    .social_EventTile_repostCard {
+        margin-bottom: 0;
+    }
+
+    .social_EventTile_repostCard_header {
+        margin-bottom: var(--cpd-space-2x);
+    }
+}
+
+// Just a picture of the line, so it isn't clickable.
+.social_RepostOfRepostExample_line {
+    cursor: default;
+
+    &:hover {
+        text-decoration: none;
+    }
+}

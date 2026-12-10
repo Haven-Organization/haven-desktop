@@ -13,7 +13,9 @@ import React, { type JSX } from "react";
 
 import { SettingsSubsection } from "../../../../element-web/apps/web/src/components/views/settings/shared/SettingsSubsection";
 import SettingsFlag from "../../../../element-web/apps/web/src/components/views/elements/SettingsFlag";
+import SettingsDropdown from "../../../../element-web/apps/web/src/components/views/elements/SettingsDropdown";
 import { SettingLevel } from "../../../../element-web/apps/web/src/settings/SettingLevel";
+import { RepostOfRepostExample } from "../components/RepostOfRepostExample";
 
 // Plain string literals rather than _t()/_td() - matching every other Social app view (see e.g.
 // SocialPostView.tsx's own "No replies yet"), none of which run through i18n. The setting's own
@@ -25,6 +27,8 @@ export function SocialSettingsTab(): JSX.Element {
     return (
         <SettingsSubsection heading="Posting" formWrap>
             <SettingsFlag name="Social.crossPostReplies" level={SettingLevel.ACCOUNT} />
+            <SettingsDropdown settingKey="Social.repostOriginalOfRepost" level={SettingLevel.ACCOUNT} />
+            <RepostOfRepostExample />
         </SettingsSubsection>
     );
 }

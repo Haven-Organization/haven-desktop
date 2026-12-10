@@ -424,6 +424,8 @@ export interface Settings {
     "Haven.reactionPillSize": IBaseSetting<ReactionPillSize>;
     // Haven: Social app - see social-actions.ts's own sendComment/crossPostReply.
     "Social.crossPostReplies": IBaseSetting<boolean>;
+    // Haven: what reposting a plain repost sends - the post it reposted, or the repost itself.
+    "Social.repostOriginalOfRepost": IBaseSetting<"always" | "verified" | "never">;
     // Haven: user-customized keyboard shortcuts, keyed by KeyBindingAction's own string value -
     // see customKeyboardShortcuts.ts's own doc for why the key type is loosened to `string` here
     // rather than importing KeyBindingAction itself (would create a circular import).
@@ -1599,6 +1601,18 @@ export const SETTINGS: Settings = {
         displayName: _td("settings|social|cross_post_replies"),
         description: _td("settings|social|cross_post_replies_description"),
         default: true,
+    },
+    // Haven: see SocialEventTile's handleBoost. "verified" checks the repost's copy against the
+    // original first, and asks before reposting one that doesn't match.
+    "Social.repostOriginalOfRepost": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|social|repost_original_of_repost"),
+        options: [
+            { value: "always", label: _td("settings|social|repost_original_of_repost_always") },
+            { value: "verified", label: _td("settings|social|repost_original_of_repost_verified") },
+            { value: "never", label: _td("settings|social|repost_original_of_repost_never") },
+        ],
+        default: "verified",
     },
     // Haven: see customKeyboardShortcuts.ts's own doc. No displayName/description - never shown
     // as a plain toggle, only read/written through that module's own accessors.

@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+    repostedOriginal,
     resolveNestedRepost,
     showsMiddleRepostBody,
     showsMiddleRepostMedia,
@@ -137,5 +138,121 @@ describe("what the middle reposter's own card shows", () => {
         const nested = resolveNestedRepost(snapshot);
 
         expect(showsMiddleRepostBody(nested, snapshot)).toBe(false);
+    });
+});
+
+describe("repostedOriginal", () => {
+    const relation = {
+        rel_type: MSC4501_REL_TYPE_REPOST,
+        event_id: "$original",
+        room_id: "!room:example.org",
+        sender: "@alice:example.org",
+        displayname: "Alice",
+        via: ["example.org"],
+    };
+
+    it("finds the post a plain repost reposted, from its copy in the relation", () => {
+        const repost = {
+            msgtype: "m.text",
+            body: "https://matrix.to/#/!room:example.org/$original",
+            [MSC4501_BODY_KEY]: "",
+            [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+        };
+        expect(repostedOriginal(repost)).toEqual({
+            event_id: "$original",
+            room_id: "!room:example.org",
+            sender: "@alice:example.org",
+            displayname: "Alice",
+            via: ["example.org"],
+            content: ORIGINAL,
+        });
+    });
+
+    it("takes a content_inline repost's own content as the copy, without its wrapper fields", () => {
+        const repost = {
+            msgtype: "m.image",
+            body: "https://matrix.to/#/!room:example.org/$original",
+            url: "mxc://example.org/pic",
+            [MSC4501_BODY_KEY]: "a picture",
+            [MSC4501_RELATES_TO_KEY]: { ...relation, content_inline: true },
+        };
+        const found = repostedOriginal(repost);
+        expect(found?.content).toEqual({
+            msgtype: "m.image",
+            body: "https://matrix.to/#/!room:example.org/$original",
+            url: "mxc://example.org/pic",
+            [MSC4501_BODY_KEY]: "a picture",
+        });
+    });
+
+    it("finds the post a bridge's plain repost reposted, whose body is only the link to it", () => {
+        const repost = {
+            msgtype: "m.text",
+            body: "https://matrix.to/#/!room:example.org/$original?via=example.org",
+            [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+        };
+        expect(repostedOriginal(repost)?.event_id).toBe("$original");
+    });
+
+    it("leaves quote posts, ordinary posts and replies alone", () => {
+        const quote = {
+            msgtype: "m.text",
+            body: "So true",
+            [MSC4501_BODY_KEY]: "So true",
+            [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+        };
+        expect(repostedOriginal(quote)).toBeUndefined();
+        // Words only in the stock body (no MSC4501 body fields) are still the quoter's own.
+        expect(
+            repostedOriginal({
+                msgtype: "m.text",
+                body: "So true",
+                [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+            }),
+        ).toBeUndefined();
+        // A quote whose only words are a link to some other post.
+        expect(
+            repostedOriginal({
+                msgtype: "m.text",
+                body: "https://matrix.to/#/!other:example.org/$other",
+                [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+            }),
+        ).toBeUndefined();
+        // A quote with a picture of its own and no words.
+        expect(
+            repostedOriginal({
+                msgtype: "m.image",
+                body: "pic.jpg",
+                filename: "pic.jpg",
+                url: "mxc://example.org/pic",
+                [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+            }),
+        ).toBeUndefined();
+        // A poll quoting a post.
+        expect(
+            repostedOriginal({
+                msgtype: "org.matrix.msc3381.poll",
+                body: "",
+                [MSC4501_RELATES_TO_KEY]: { ...relation, content: ORIGINAL },
+            }),
+        ).toBeUndefined();
+        expect(repostedOriginal(ORIGINAL)).toBeUndefined();
+        expect(
+            repostedOriginal({
+                ...ORIGINAL,
+                [MSC4501_RELATES_TO_KEY]: { ...relation, rel_type: MSC4501_REL_TYPE_REPLY, content: ORIGINAL },
+            }),
+        ).toBeUndefined();
+    });
+
+    it("gives up on a repost with no copy of the post to fall back on", () => {
+        expect(
+            repostedOriginal({
+                msgtype: "m.text",
+                body: "",
+                [MSC4501_BODY_KEY]: "",
+                [MSC4501_RELATES_TO_KEY]: relation,
+            }),
+        ).toBeUndefined();
     });
 });
