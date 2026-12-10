@@ -61,6 +61,19 @@
     font-size: 0.85rem;
 }
 
+/* Haven: the parent space a pack comes from, styled like Favorite Packs' room name, and a link to
+   that space's home. Truncated like packCount so every row stays one height. */
+.mx_EmojiStickersSettingsTab_packSpace.mx_AccessibleButton_kind_link_inline {
+    color: var(--cpd-color-text-secondary);
+    font-size: 0.85rem;
+    text-align: start;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-width: 0;
+    max-width: 100%;
+}
+
 .mx_EmojiStickersSettingsTab_avatar {
     border-radius: 8px;
     object-fit: cover;

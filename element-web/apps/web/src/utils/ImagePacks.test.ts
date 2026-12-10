@@ -18,6 +18,8 @@ import {
     getFavoritePacks,
     isPackFavorited,
     getEmoticonPacks,
+    getAncestorSpaces,
+    getParentSpacePacks,
     getAllJoinedRoomPacks,
     sanitizeShortcode,
     shortcodeFromMxcUrl,
@@ -301,6 +303,7 @@ describe("ImagePacks", () => {
                     type === IMAGE_PACK_ROOMS_EVENT.name ? { getContent: () => ({ rooms: { "!fav:x": { "fav-pack": {} } } }) } : undefined,
                 ),
                 getRoom: vi.fn().mockReturnValue(favoriteRoom),
+                getRooms: vi.fn().mockReturnValue([]),
             } as unknown as MatrixClient;
             (room as unknown as { client: MatrixClient }).client = client;
 
@@ -319,6 +322,7 @@ describe("ImagePacks", () => {
                         : undefined,
                 ),
                 getRoom: vi.fn().mockReturnValue(room),
+                getRooms: vi.fn().mockReturnValue([]),
             } as unknown as MatrixClient;
             (room as unknown as { client: MatrixClient }).client = client;
 
@@ -332,8 +336,117 @@ describe("ImagePacks", () => {
                     images: { a: { url: "mxc://x/1", usage: ["sticker"] } },
                 }),
             ]);
-            const client = { getAccountData: vi.fn().mockReturnValue(undefined) } as unknown as MatrixClient;
+            const client = {
+                getAccountData: vi.fn().mockReturnValue(undefined),
+                getRoom: vi.fn().mockReturnValue(null),
+                getRooms: vi.fn().mockReturnValue([]),
+            } as unknown as MatrixClient;
             (room as unknown as { client: MatrixClient }).client = client;
+            expect(getEmoticonPacks(room, "emoticon")).toEqual([]);
+        });
+    });
+
+    // Haven: a room or space also uses the packs of every joined space above it.
+    describe("parent space packs", () => {
+        function packEvent(roomId: string, stateKey: string): ReturnType<typeof mkEvent> {
+            return mkEvent({
+                event: true,
+                type: ROOM_IMAGE_PACK_EVENT.name,
+                skey: stateKey,
+                user: "@a:example.org",
+                room: roomId,
+                content: { images: { [stateKey]: { url: `mxc://x/${stateKey}` } } },
+            });
+        }
+        function linkEvent(type: string, roomId: string, target: string, sender = "@a:example.org") {
+            return mkEvent({ event: true, type, skey: target, user: sender, room: roomId, content: { via: ["x"] } });
+        }
+        function makeRoom(
+            roomId: string,
+            events: ReturnType<typeof mkEvent>[],
+            opts: { space?: boolean; joined?: boolean; mayAddChildren?: (userId: string) => boolean } = {},
+        ): Room {
+            const room = mkStubRoom(roomId, roomId, undefined);
+            room.currentState.getStateEvents = vi.fn((type: string, key?: string) => {
+                const matches = events.filter((e) => e.getType() === type);
+                if (key === undefined) return matches;
+                return matches.find((e) => e.getStateKey() === key) ?? null;
+            }) as unknown as Room["currentState"]["getStateEvents"];
+            room.isSpaceRoom = vi.fn().mockReturnValue(opts.space ?? false);
+            room.getMyMembership = vi.fn().mockReturnValue(opts.joined === false ? "leave" : "join");
+            room.currentState.maySendStateEvent = vi.fn((_type: string, userId: string) =>
+                (opts.mayAddChildren ?? (() => true))(userId),
+            ) as unknown as Room["currentState"]["maySendStateEvent"];
+            return room;
+        }
+        function withClient(rooms: Room[]): void {
+            const client = {
+                getAccountData: vi.fn().mockReturnValue(undefined),
+                getRoom: vi.fn((id: string) => rooms.find((r) => r.roomId === id) ?? null),
+                getRooms: vi.fn().mockReturnValue(rooms),
+            } as unknown as MatrixClient;
+            for (const r of rooms) (r as unknown as { client: MatrixClient }).client = client;
+        }
+
+        it("includes the packs of every space up the chain, nearest first, after the room's own", () => {
+            const room = makeRoom("!room:x", [packEvent("!room:x", "own")]);
+            const parent = makeRoom(
+                "!parent:x",
+                [packEvent("!parent:x", "parent-pack"), linkEvent(EventType.SpaceChild, "!parent:x", "!room:x")],
+                { space: true },
+            );
+            const grandparent = makeRoom(
+                "!gp:x",
+                [packEvent("!gp:x", "gp-pack"), linkEvent(EventType.SpaceChild, "!gp:x", "!parent:x")],
+                { space: true },
+            );
+            withClient([grandparent, room, parent]);
+
+            expect(getAncestorSpaces(room).map((r) => r.roomId)).toEqual(["!parent:x", "!gp:x"]);
+            expect(getEmoticonPacks(room, "emoticon").map((p) => p.stateKey)).toEqual([
+                "own",
+                "parent-pack",
+                "gp-pack",
+            ]);
+            expect(getParentSpacePacks(room).map(({ space }) => space.roomId)).toEqual(["!parent:x", "!gp:x"]);
+        });
+
+        it("stops at a loop of spaces", () => {
+            const room = makeRoom("!room:x", []);
+            const a = makeRoom(
+                "!a:x",
+                [linkEvent(EventType.SpaceChild, "!a:x", "!room:x"), linkEvent(EventType.SpaceChild, "!a:x", "!b:x")],
+                { space: true },
+            );
+            const b = makeRoom("!b:x", [linkEvent(EventType.SpaceChild, "!b:x", "!a:x")], { space: true });
+            withClient([room, a, b]);
+
+            expect(getAncestorSpaces(room).map((r) => r.roomId)).toEqual(["!a:x", "!b:x"]);
+        });
+
+        it("follows a parent link only when its sender may add children to that space", () => {
+            const room = makeRoom("!room:x", [
+                linkEvent(EventType.SpaceParent, "!room:x", "!ok:x", "@admin:x"),
+                linkEvent(EventType.SpaceParent, "!room:x", "!bad:x", "@nobody:x"),
+            ]);
+            const mayAdd = (userId: string): boolean => userId === "@admin:x";
+            const ok = makeRoom("!ok:x", [], { space: true, mayAddChildren: mayAdd });
+            const bad = makeRoom("!bad:x", [], { space: true, mayAddChildren: mayAdd });
+            withClient([room, ok, bad]);
+
+            expect(getAncestorSpaces(room).map((r) => r.roomId)).toEqual(["!ok:x"]);
+        });
+
+        it("skips spaces the user hasn't joined", () => {
+            const room = makeRoom("!room:x", []);
+            const left = makeRoom(
+                "!left:x",
+                [packEvent("!left:x", "p"), linkEvent(EventType.SpaceChild, "!left:x", "!room:x")],
+                { space: true, joined: false },
+            );
+            withClient([room, left]);
+
+            expect(getAncestorSpaces(room)).toEqual([]);
             expect(getEmoticonPacks(room, "emoticon")).toEqual([]);
         });
     });

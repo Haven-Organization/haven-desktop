@@ -285,12 +285,85 @@ export function isPackFavorited(client: MatrixClient, roomId: string, stateKey: 
     return !!getEmoteRoomsContent(client).rooms?.[roomId]?.[stateKey];
 }
 
+// ---------------------------------------------------------------------------
+// Parent space packs: a room or space also gets the packs of the spaces above it
+// ---------------------------------------------------------------------------
+
+/** The spaces directly above `roomId` that the user has joined: ones listing it as a child, and ones
+ *  it names as a parent where the parent link was set by someone allowed to add children there
+ *  (MSC1772's rule, as SpaceStore.getParents applies it). Read from room state directly rather than
+ *  through SpaceStore, which imports far too much for this module. */
+function getJoinedParentSpaces(client: MatrixClient, roomId: string): Room[] {
+    const parents = new Map<string, Room>();
+    const isJoinedSpace = (room: Room | null): room is Room =>
+        !!room && room.isSpaceRoom() && room.getMyMembership() === "join";
+    for (const space of client.getRooms()) {
+        if (!isJoinedSpace(space) || space.roomId === roomId) continue;
+        const child = space.currentState.getStateEvents(EventType.SpaceChild, roomId);
+        if (Array.isArray(child?.getContent().via)) parents.set(space.roomId, space);
+    }
+    const room = client.getRoom(roomId);
+    for (const ev of room?.currentState.getStateEvents(EventType.SpaceParent) ?? []) {
+        const parentId = ev.getStateKey();
+        if (!parentId || parents.has(parentId) || !Array.isArray(ev.getContent().via)) continue;
+        const parent = client.getRoom(parentId);
+        if (!isJoinedSpace(parent)) continue;
+        const sender = ev.getSender();
+        if (sender && parent.currentState.maySendStateEvent(EventType.SpaceChild, sender)) {
+            parents.set(parentId, parent);
+        }
+    }
+    return [...parents.values()];
+}
+
+/** Every joined space above `room`, nearest first: its parents, then theirs, and so on up the chain.
+ *  Each space appears once, however many paths lead to it, and a loop of spaces ends the walk. */
+export function getAncestorSpaces(room: Room): Room[] {
+    const seen = new Set([room.roomId]);
+    const ancestors: Room[] = [];
+    let level = [room.roomId];
+    while (level.length > 0) {
+        const next: string[] = [];
+        for (const roomId of level) {
+            for (const parent of getJoinedParentSpaces(room.client, roomId)) {
+                if (seen.has(parent.roomId)) continue;
+                seen.add(parent.roomId);
+                ancestors.push(parent);
+                next.push(parent.roomId);
+            }
+        }
+        level = next;
+    }
+    return ancestors;
+}
+
+/** A parent space's pack, listed in a room or space below it, with the space it comes from. */
+export interface ParentSpacePack {
+    pack: RoomImagePack;
+    space: Room;
+}
+
+/** The packs of every space above `room` (see getAncestorSpaces), nearest space first. Packs with no
+ *  images are left out unless `forManagement`, the same split as getRoomImagePacks and
+ *  getRoomImagePacksForManagement. */
+export function getParentSpacePacks(room: Room, forManagement = false): ParentSpacePack[] {
+    return getAncestorSpaces(room).flatMap((space) =>
+        (forManagement ? getRoomImagePacksForManagement(space) : getRoomImagePacks(space)).map((pack) => ({
+            pack,
+            space,
+        })),
+    );
+}
+
 /** This room's own packs usable for `usage`, plus the user's favorited packs usable for `usage` -
  *  a favorited pack that's also this room's own is only included once, as a room pack. The flat
  *  pool of packs behind both the emoji picker's pack categories and the composer's custom-emoji
  *  autocomplete (see EmojiPicker.tsx's buildPackCategories and autocomplete/EmojiProvider.tsx). */
 export function getEmoticonPacks(room: Room, usage: ImagePackUsage): RoomImagePack[] {
-    const roomPacks = getRoomImagePacks(room).filter((pack) => packHasUsage(pack.content, usage));
+    // Haven: the packs of the spaces above this room count as its own, after the room's own packs.
+    const roomPacks = [...getRoomImagePacks(room), ...getParentSpacePacks(room).map(({ pack }) => pack)].filter(
+        (pack) => packHasUsage(pack.content, usage),
+    );
     const roomPackKeys = new Set(roomPacks.map((p) => `${p.roomId} ${p.stateKey}`));
     const favoritePacks = getFavoritePacks(room.client).filter(
         (pack) => packHasUsage(pack.content, usage) && !roomPackKeys.has(`${pack.roomId} ${pack.stateKey}`),

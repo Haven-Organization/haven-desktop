@@ -67,7 +67,7 @@ const SpaceSettingsDialog: React.FC<IProps> = ({ matrixClient: cli, space, onFin
                 SpaceSettingsTab.EmojiStickers,
                 _td("room_settings|emoji_stickers|title"),
                 <StickerIcon />,
-                <EmojiStickersRoomSettingsTab room={space} />,
+                <EmojiStickersRoomSettingsTab room={space} closeSettingsFn={onFinished} />,
             ),
             new Tab(
                 SpaceSettingsTab.Visibility,
