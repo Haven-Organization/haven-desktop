@@ -164,17 +164,25 @@ export function useUserIdentityWarningViewModel(room: Room): UserIdentityWarning
             if (!crypto) {
                 return;
             }
+            // Haven: load the prompt again once the change is saved. The banner otherwise waits for a
+            // UserTrustStatusChanged event, and when none comes it stays up after the user dismissed it.
             if (action.type === "PinUserIdentity") {
-                crypto.pinCurrentUserIdentity(action.userId).catch((e) => {
-                    logger.error("Error pinning user identity:", e);
-                });
+                crypto
+                    .pinCurrentUserIdentity(action.userId)
+                    .then(() => loader.refresh())
+                    .catch((e) => {
+                        logger.error("Error pinning user identity:", e);
+                    });
             } else if (action.type === "WithdrawVerification") {
-                crypto.withdrawVerificationRequirement(action.userId).catch((e) => {
-                    logger.error("Error withdrawing verification requirement:", e);
-                });
+                crypto
+                    .withdrawVerificationRequirement(action.userId)
+                    .then(() => loader.refresh())
+                    .catch((e) => {
+                        logger.error("Error withdrawing verification requirement:", e);
+                    });
             }
         },
-        [crypto],
+        [crypto, loader],
     );
 
     return {

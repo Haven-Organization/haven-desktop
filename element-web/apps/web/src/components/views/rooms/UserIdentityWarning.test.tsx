@@ -166,6 +166,28 @@ describe("UserIdentityWarning", () => {
         await waitFor(() => expect(crypto.pinCurrentUserIdentity).toHaveBeenCalledWith("@alice:example.org"));
     });
 
+    // Haven: the banner goes away once the dismissal is saved, even if no UserTrustStatusChanged event comes.
+    it("hides the warning after Dismiss without waiting for a trust status event", async () => {
+        vi.spyOn(room, "getEncryptionTargetMembers").mockResolvedValue([mockRoomMember("@alice:example.org", "Alice")]);
+        const crypto = client.getCrypto()!;
+        let pinned = false;
+        vi.spyOn(crypto, "getUserVerificationStatus").mockImplementation(
+            async () => new UserVerificationStatus(false, false, false, !pinned),
+        );
+        crypto.pinCurrentUserIdentity = vi.fn().mockImplementation(async () => {
+            pinned = true;
+        });
+        renderComponent(client, room);
+
+        await waitFor(() =>
+            expect(getWarningByText("Alice's (@alice:example.org) digital identity was reset.")).toBeInTheDocument(),
+        );
+        await userEvent.click(screen.getByRole("button")!);
+        await waitFor(() =>
+            expect(() => getWarningByText("Alice's (@alice:example.org) digital identity was reset.")).toThrow(),
+        );
+    });
+
     // This tests the basic functionality of the component.  If we have a room
     // member whose identity is in verification violation, we should display a warning.  When
     // the "Withdraw verification" button gets pressed, it should call `withdrawVerification`.
