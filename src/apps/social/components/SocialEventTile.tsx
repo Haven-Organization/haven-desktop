@@ -2176,6 +2176,10 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // out made a sticker sent as a post or reply simply absent from Social - a notification's link
     // to one opened its thread with the linked post nowhere in it.
     const isSticker = event.getType() === EventType.Sticker;
+    // Hooks can't come after the early returns below: a post that renders and then stops (deleted,
+    // say) would run fewer hooks than before, which React treats as a crash. See
+    // mediaFallbackPlaceholderStyle further down for what this one is for.
+    const [unratioedImageLoaded, setUnratioedImageLoaded] = useState(false);
     if (!isLegacyMessage && !isNativePost && !isPollMessage && !isSticker) return null;
     if (!isPollMessage && !body && !content.file && !content.url) return null;
 
@@ -2284,7 +2288,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // a plain min-height with object-fit: contain already in place can't distort the image - it
     // only affects how much it's boxed at, and that box is dropped the moment the real image
     // reports its own natural size via onLoad, so this never fights the image's real layout.
-    const [unratioedImageLoaded, setUnratioedImageLoaded] = useState(false);
+    // unratioedImageLoaded is declared above the early returns (hooks must run on every render).
     const mediaFallbackPlaceholderStyle: React.CSSProperties | undefined =
         !mediaAspectRatioStyle && !unratioedImageLoaded ? { minHeight: 240 } : undefined;
     const onUnratioedImageLoad = (): void => setUnratioedImageLoaded(true);
