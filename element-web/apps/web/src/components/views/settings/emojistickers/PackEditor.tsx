@@ -12,8 +12,8 @@
  * `canManage` is a read-only viewer's permission on the pack's own source room, not necessarily the
  * room the settings dialog was opened from - a favorited pack viewed from user settings can belong
  * to any joined room. When false, editing controls stay visible rather than disappearing outright:
- * the pack name/avatar/usage and each image's own Edit button are shown but disabled/greyed out so
- * it's clear editing exists but isn't available, while the ✕ remove buttons and the add-image
+ * the pack name/avatar/usage are shown but disabled/greyed out so it's clear editing exists but
+ * isn't available, and each image's button reads View and opens its fields read-only, while the ✕ remove buttons and the add-image
  * controls are hidden entirely (removing/adding isn't a "greyed out" affordance the way editing is
  * - there's nothing to preview by leaving them visible).
  */
@@ -696,16 +696,19 @@ function PackImageRow({ room, image, canManage, onChange, onRemove }: PackImageR
                         label={_t("room_settings|emoji_stickers|shortcode")}
                         value={image.shortcode}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ shortcode: e.currentTarget.value })}
+                        readOnly={!canManage}
                     />
                     <Field
                         label={_t("room_settings|emoji_stickers|body")}
                         value={image.body}
                         onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange({ body: e.currentTarget.value })}
+                        readOnly={!canManage}
                     />
                     <Field
                         element="select"
                         label={_t("room_settings|emoji_stickers|image_usage")}
                         value={usageArrayToSelectValue(image.usage)}
+                        disabled={!canManage}
                         onChange={(e) =>
                             onChange({ usage: selectValueToUsageArray(e.currentTarget.value as "emoticon" | "sticker" | "both") })
                         }
@@ -730,8 +733,10 @@ function PackImageRow({ room, image, canManage, onChange, onRemove }: PackImageR
             <span className="mx_EmojiStickersSettingsTab_imageShortcode" title={`:${image.shortcode}:`}>
                 {`:${image.shortcode}:`}
             </span>
-            <AccessibleButton kind="primary_outline" onClick={() => onChange({ editing: true })} disabled={!canManage}>
-                {_t("action|edit")}
+            {/* Haven: without edit rights this opens the same fields read-only, so an image's
+                description and usage can still be checked. */}
+            <AccessibleButton kind="primary_outline" onClick={() => onChange({ editing: true })}>
+                {canManage ? _t("action|edit") : _t("action|view")}
             </AccessibleButton>
             {canManage && (
                 <AccessibleButton

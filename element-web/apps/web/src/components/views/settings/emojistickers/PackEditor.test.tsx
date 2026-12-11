@@ -159,7 +159,7 @@ describe("PackEditor", () => {
         expect(screen.getByText("No images match your search.")).toBeInTheDocument();
     });
 
-    it("hides add/remove/save controls and disables editing when the viewer can't manage the pack", () => {
+    it("hides add/remove/save controls and shows images read-only when the viewer can't manage the pack", async () => {
         const room = mkStubRoom("!room:example.org", "Room", client);
         render(<PackEditor room={room} pack={makePack()} canManage={false} onBack={vi.fn()} />);
 
@@ -167,7 +167,14 @@ describe("PackEditor", () => {
         expect(screen.queryByRole("button", { name: "Remove" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Save Changes" })).not.toBeInTheDocument();
         const row = screen.getByText(":existing:").closest(".mx_EmojiStickersSettingsTab_imageRow") as HTMLElement;
-        expect(within(row).getByRole("button", { name: "Edit" })).toHaveAttribute("aria-disabled", "true");
+        expect(within(row).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+
+        // Haven: View opens the image's fields so its description can be read, but not changed.
+        await userEvent.click(within(row).getByRole("button", { name: "View" }));
+        expect(screen.getByRole("textbox", { name: "Shortcode" })).toHaveAttribute("readonly");
+        expect(screen.getByRole("textbox", { name: "Description" })).toHaveAttribute("readonly");
+        expect(screen.getByRole("combobox", { name: "Image usage" })).toBeDisabled();
+        expect(screen.queryByText("You have unsaved changes.")).not.toBeInTheDocument();
     });
 
     // Haven: requirement 1/3 - the pack name is editable in place (no separate top-level Edit mode
