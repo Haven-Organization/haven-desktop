@@ -181,13 +181,15 @@ export function EmojiButton({
             if (!custom || !room) return false;
             const threadId = relation?.rel_type === THREAD_RELATION_TYPE.name ? (relation.event_id ?? null) : null;
             const imageSourcePacks = buildImageSourcePacks(custom.mxcUrl, room, custom.stateKey, custom.shortcode);
+            // Haven: the image's description from its pack, as MSC2545 says a sticker's body should
+            // be; it's what the sticker's hover tooltip shows. The shortcode only when there's none.
+            const body = custom.description || custom.shortcode;
             const content: IContent = {
-                // Haven: the image's description from its pack, as MSC2545 says a sticker's body should
-                // be; it's what the sticker's hover tooltip shows. The shortcode only when there's none.
-                body: custom.description || custom.shortcode,
+                body,
                 url: custom.mxcUrl,
                 info: custom.imageInfo ?? {},
-                [STICKER_SHORTCODE_KEY]: custom.shortcode,
+                // The shortcode, for Add to Pack, only when the body isn't already it.
+                ...(body !== custom.shortcode ? { [STICKER_SHORTCODE_KEY]: custom.shortcode } : {}),
                 ...(Object.keys(imageSourcePacks).length > 0 ? { [IMAGE_SOURCE_PACKS_KEY]: imageSourcePacks } : {}),
             };
             if (replyToEvent) addReplyToMessageContent(content, replyToEvent);
