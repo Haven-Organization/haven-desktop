@@ -48,6 +48,7 @@ describe("detectLanguage", () => {
         "Oh shit look at what derek ross did\nDerek Ross\n\nHahaaaa!",
         "Quotation marks get turned into the quadratic formula, and ¡ and ¿ become kaomoji",
         "@sickburnbro @q Fr*nch pizza 😒",
+        "Israel vs Palestine debate lolz",
     ])("takes casual English with slang or names (%s) for English", (text) => {
         expect(detect(text)?.language).toBe("en");
     });

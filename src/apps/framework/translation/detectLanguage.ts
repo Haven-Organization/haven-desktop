@@ -211,6 +211,7 @@ const ENGLISH_SLANG = (
     "thats whats theres youre theyre lets " +
     "afk btw brb fr gonna gotta idk imho imo irl kinda lmao lmfao lol ngl nvm ok okay omg pls plz rn " +
     "smh tbh thx ty wanna wtf yeah yep yup linux " +
+    "vs lolz lulz bc cuz tho ur yall idc ikr jk lmk ofc tf af " +
     // Left out of SCOWL's lists.
     "shit shitty bullshit fuck fucks fucked fucking fuckin motherfucker"
 ).split(" ");
