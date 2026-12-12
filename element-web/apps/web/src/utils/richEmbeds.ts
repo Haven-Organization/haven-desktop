@@ -8,6 +8,12 @@
 
 import { type IPreviewUrlResponse } from "matrix-js-sdk/src/matrix";
 
+/** Sandbox for the embedded players: they need their own scripts and cookies, and to open links. */
+export const EMBED_IFRAME_SANDBOX =
+    "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation";
+/** What the embedded players may use. */
+export const EMBED_IFRAME_ALLOW = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+
 export type RichEmbedKind = "youtube" | "twitch" | "x" | "image" | "video";
 
 export interface RichEmbedTarget {
@@ -142,7 +148,10 @@ function twitchTarget(url: URL, host: string, parentHost: string): RichEmbedTarg
     const channel = segments[0].toLowerCase();
     if (TWITCH_RESERVED_PATHS.has(channel) || !/^\w{2,25}$/.test(channel)) return null;
     if (segments[1] === "clip" && segments[2] && /^[\w-]+$/.test(segments[2])) {
-        return { ...base, src: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(segments[2])}&parent=${parent}` };
+        return {
+            ...base,
+            src: `https://clips.twitch.tv/embed?clip=${encodeURIComponent(segments[2])}&parent=${parent}`,
+        };
     }
     // Other channel subpages (about, schedule, videos list) aren't a player.
     if (segments.length > 1) return null;

@@ -147,7 +147,12 @@ export default class PreferencesUserSettingsTab extends React.Component<EmptyObj
         "showCodeLineNumbers",
     ];
 
-    private static IMAGES_AND_VIDEOS_SETTINGS: BooleanSettingKey[] = ["autoplayGifs", "autoplayVideo"];
+    private static IMAGES_AND_VIDEOS_SETTINGS: BooleanSettingKey[] = [
+        "autoplayGifs",
+        "autoplayVideo",
+        // haven patch: see utils/autoPip.ts
+        "Haven.autoPipMedia",
+    ];
 
     private static TIMELINE_SETTINGS: BooleanSettingKey[] = [
         "showTypingNotifications",

@@ -83,7 +83,9 @@ describe("RichEmbed", () => {
         renderEmbed(YOUTUBE);
         fireEvent.click(await screen.findByRole("button", { name: "Embed from youtube.com" }));
         const iframe = document.querySelector("iframe")!;
-        expect(iframe.getAttribute("src")).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1");
+        expect(iframe.getAttribute("src")).toBe(
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?enablejsapi=1&autoplay=1",
+        );
         expect(iframe.getAttribute("referrerpolicy")).toBe("strict-origin-when-cross-origin");
         expect(screen.queryByTestId("card")).toBeNull();
         expect(SettingsStore.setValue).not.toHaveBeenCalled();
@@ -97,12 +99,9 @@ describe("RichEmbed", () => {
         renderEmbed(YOUTUBE);
         fireEvent.click(await screen.findByRole("checkbox", { name: "Always embed links from youtube.com" }));
         fireEvent.click(screen.getByRole("button", { name: "Embed from youtube.com" }));
-        expect(SettingsStore.setValue).toHaveBeenCalledWith(
-            "Haven.alwaysEmbedSites",
-            null,
-            SettingLevel.ACCOUNT,
-            ["youtube.com"],
-        );
+        expect(SettingsStore.setValue).toHaveBeenCalledWith("Haven.alwaysEmbedSites", null, SettingLevel.ACCOUNT, [
+            "youtube.com",
+        ]);
     });
 
     it("shows the box ticked for an always-embedded site, and unticking it undoes the setting", async () => {
@@ -132,7 +131,9 @@ describe("RichEmbed", () => {
         alwaysSites = ["youtube.com"];
         vi.mocked(client.getUrlPreview).mockResolvedValue(previewResponse({}));
         renderEmbed(YOUTUBE, { autoEmbed: false });
-        return waitFor(() => expect(screen.getByRole("button", { name: "Embed from youtube.com" })).toBeInTheDocument());
+        return waitFor(() =>
+            expect(screen.getByRole("button", { name: "Embed from youtube.com" })).toBeInTheDocument(),
+        );
     });
 
     it("asks before loading a direct video, which would contact the video's own site", async () => {

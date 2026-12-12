@@ -404,6 +404,9 @@ export interface Settings {
     "Haven.dragRoomsBetweenSections": IBaseSetting<boolean>;
     // Haven: rich embeds for links - see utils/richEmbeds.ts and components/views/messages/RichEmbed.tsx.
     "Haven.richEmbeds": IBaseSetting<boolean>;
+    // Haven: hand media the user is playing to the floating player when they scroll it out of view
+    // or move to another room, page or app - see utils/autoPip.ts.
+    "Haven.autoPipMedia": IBaseSetting<boolean>;
     // Haven: the user's own blockquote style, overriding the host's "haven.blockquote_style" - see
     // src/apps/framework/config.ts's getBlockquoteStyle. null means "use the host's".
     "Haven.blockquoteStyle": IBaseSetting<"stock" | "greentext" | null>;
@@ -1550,6 +1553,12 @@ export const SETTINGS: Settings = {
     "Haven.richEmbeds": {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|preferences|rich_embeds"),
+        default: true,
+    },
+    "Haven.autoPipMedia": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|preferences|auto_pip_media"),
+        description: _td("settings|preferences|auto_pip_media_description"),
         default: true,
     },
     // Account-level so it follows the user to every device. Unset until they pick one, so the

@@ -1,0 +1,168 @@
+/*
+Copyright 2026 Haven
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE files in the repository root for full details.
+*/
+
+import { type RefObject, useLayoutEffect, useRef } from "react";
+import { logger } from "matrix-js-sdk/src/logger";
+
+import SettingsStore from "../settings/SettingsStore";
+import { MediaPipStore } from "../stores/MediaPipStore";
+import { type PipHandoff } from "../components/views/elements/MediaPipButtons";
+
+/** Set while a player is being closed on purpose, so it doesn't move to picture-in-picture. */
+let skipping = false;
+
+/**
+ * Runs `action`, which closes a player on purpose (an embed's Close button, say), without the
+ * player moving to picture-in-picture as it goes.
+ */
+export function withoutAutoPip(action: () => void): void {
+    skipping = true;
+    try {
+        action();
+    } finally {
+        // React removes the player after the click handler that closed it, in the same task.
+        setTimeout(() => {
+            skipping = false;
+        }, 0);
+    }
+}
+
+/** What watchAutoPip needs to know about a player. */
+export interface AutoPipPlayer {
+    /** Whether the user has it playing now. */
+    isPlaying: () => boolean;
+    /** Hands it over (see MediaPipButtons), pausing the inline copy. */
+    getHandoff: () => PipHandoff | null | Promise<PipHandoff | null>;
+}
+
+/**
+ * Haven: with the "Haven.autoPipMedia" setting on, hands media the user is playing to the floating
+ * player (MediaPipStore) when it's scrolled out of view, or when it goes away because the user moved
+ * to another room, page or app.
+ *
+ * Watches `element`, the player on screen. Returns what to call when the player goes away, which
+ * also hands it over if it's still playing then: call it while the player is still playing, i.e.
+ * before the browser pauses a removed element, as from a layout effect's cleanup.
+ */
+export function watchAutoPip(element: Element, player: AutoPipPlayer): () => void {
+    let stopped = false;
+    const handOff = (): void => {
+        if (stopped || skipping || !SettingsStore.getValue("Haven.autoPipMedia") || !player.isPlaying()) return;
+        void Promise.resolve(player.getHandoff())
+            .then((handoff) => {
+                if (handoff) return MediaPipStore.instance.open(handoff.source, handoff.playback);
+            })
+            .catch((e) => logger.warn("Couldn't move media to picture-in-picture", e));
+    };
+
+    const observer =
+        typeof IntersectionObserver === "undefined"
+            ? null
+            : new IntersectionObserver((entries) => {
+                  if (entries.some((entry) => !entry.isIntersecting)) handOff();
+              });
+    observer?.observe(element);
+
+    return () => {
+        observer?.disconnect();
+        handOff();
+        stopped = true;
+    };
+}
+
+/**
+ * Tracks whether the user started a <video> or <audio> playing. One that started on its own (a
+ * video set to autoplay) doesn't count, so scrolling past it doesn't open a player.
+ */
+export function watchUserPlaying(media: HTMLMediaElement): { isPlaying: () => boolean; stop: () => void } {
+    let playing = false;
+    const onPlay = (): void => {
+        // Started from a click or key press, or from the media's own controls.
+        playing = navigator.userActivation?.isActive ?? true;
+    };
+    const onPause = (): void => {
+        playing = false;
+    };
+    media.addEventListener("play", onPlay);
+    media.addEventListener("pause", onPause);
+    media.addEventListener("ended", onPause);
+    return {
+        isPlaying: () => playing && !media.ended,
+        stop: () => {
+            media.removeEventListener("play", onPlay);
+            media.removeEventListener("pause", onPause);
+            media.removeEventListener("ended", onPause);
+        },
+    };
+}
+
+/**
+ * Keeps `start` running on the element `getElement` gives after each render, starting it again when
+ * that changes (an element that only appears once some content is shown, say) and stopping it
+ * when the component unmounts. Layout effects, so the watch hands over before the browser pauses a
+ * removed element.
+ */
+function useWatchElement<E extends Element>(
+    getElement: () => E | null | undefined,
+    start: (element: E) => () => void,
+): void {
+    const watching = useRef<{ element: E; stop: () => void } | null>(null);
+    useLayoutEffect(() => {
+        const element = getElement() ?? null;
+        if (watching.current?.element === element) return;
+        watching.current?.stop();
+        watching.current = element ? { element, stop: start(element) } : null;
+    });
+    useLayoutEffect(
+        () => () => {
+            watching.current?.stop();
+            watching.current = null;
+        },
+        [],
+    );
+}
+
+/**
+ * watchAutoPip for a <video> on screen, found by `getVideo` once it's mounted, handed over with
+ * `getHandoff`. Only a video the user started counts (see watchUserPlaying).
+ */
+export function useAutoPipVideo(
+    getVideo: () => HTMLVideoElement | null | undefined,
+    getHandoff: () => PipHandoff | null | Promise<PipHandoff | null>,
+): void {
+    const latestHandoff = useRef(getHandoff);
+    useLayoutEffect(() => {
+        latestHandoff.current = getHandoff;
+    });
+    useWatchElement(getVideo, (video) => {
+        const playing = watchUserPlaying(video);
+        const stop = watchAutoPip(video, {
+            isPlaying: playing.isPlaying,
+            getHandoff: () => latestHandoff.current(),
+        });
+        return () => {
+            stop();
+            playing.stop();
+        };
+    });
+}
+
+/** watchAutoPip for the element in `ref`. */
+export function useAutoPip(ref: RefObject<Element | null>, player: AutoPipPlayer): void {
+    const latest = useRef(player);
+    useLayoutEffect(() => {
+        latest.current = player;
+    });
+    useWatchElement(
+        () => ref.current,
+        (element) =>
+            watchAutoPip(element, {
+                isPlaying: () => latest.current.isPlaying(),
+                getHandoff: () => latest.current.getHandoff(),
+            }),
+    );
+}

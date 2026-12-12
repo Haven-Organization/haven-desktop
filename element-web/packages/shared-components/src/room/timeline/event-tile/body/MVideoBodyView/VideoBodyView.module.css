@@ -3,6 +3,8 @@
 }
 
 .container {
+    /* Haven: positioned for the overlay (see VideoBodyView's overlay prop). */
+    position: relative;
     overflow: hidden;
     border-radius: 8px;
 }

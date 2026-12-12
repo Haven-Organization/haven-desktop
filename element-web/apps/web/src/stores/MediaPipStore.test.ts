@@ -1,0 +1,184 @@
+/*
+Copyright 2026 Haven
+
+SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE files in the repository root for full details.
+*/
+
+// @vitest-environment happy-dom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { MediaPipStore, MediaPipStoreEvent } from "./MediaPipStore";
+
+describe("MediaPipStore", () => {
+    let store: MediaPipStore;
+    let host: HTMLDivElement;
+
+    beforeEach(() => {
+        store = new (MediaPipStore as unknown as new () => MediaPipStore)();
+        host = document.createElement("div");
+        document.body.append(host);
+        vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+        vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+        vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        store.close();
+        host.remove();
+        vi.restoreAllMocks();
+    });
+
+    it("plays a video from where it was, in the floating player", async () => {
+        const onUpdate = vi.fn();
+        store.on(MediaPipStoreEvent.Update, onUpdate);
+        store.setHost(host);
+
+        await store.open(
+            { kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" },
+            { time: 12, volume: 0.5 },
+        );
+
+        const video = host.querySelector("video")!;
+        expect(video.getAttribute("src")).toBe("https://hs.example.org/video.mp4");
+        expect(video.currentTime).toBe(12);
+        expect(video.volume).toBe(0.5);
+        expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+        expect(store.source?.title).toBe("Clip");
+        expect(onUpdate).toHaveBeenCalled();
+    });
+
+    it("shows the video once the floating player mounts", async () => {
+        await store.open({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" });
+        expect(host.querySelector("video")).toBeNull();
+        store.setHost(host);
+        expect(host.querySelector("video")).not.toBeNull();
+    });
+
+    it("plays a decrypted file from a URL of its own, revoked when it closes", async () => {
+        const createObjectURL = vi.fn(() => "blob:own");
+        const revokeObjectURL = vi.fn();
+        Object.assign(URL, { createObjectURL, revokeObjectURL });
+        store.setHost(host);
+
+        await store.open({ kind: "video", src: "", blob: new Blob(["x"]), title: "Secret" });
+        expect(host.querySelector("video")!.getAttribute("src")).toBe("blob:own");
+
+        store.close();
+        expect(host.querySelector("video")).toBeNull();
+        expect(revokeObjectURL).toHaveBeenCalledWith("blob:own");
+        expect(store.source).toBeNull();
+    });
+
+    it("starts a YouTube player where the inline one was", async () => {
+        store.setHost(host);
+        await store.open(
+            { kind: "iframe", src: "https://www.youtube-nocookie.com/embed/abc", title: "Song", provider: "youtube" },
+            { time: 42.7 },
+        );
+
+        const src = new URL(host.querySelector("iframe")!.src);
+        expect(src.searchParams.get("start")).toBe("42");
+        expect(src.searchParams.get("enablejsapi")).toBe("1");
+        expect(src.searchParams.get("autoplay")).toBe("1");
+    });
+
+    it("replaces the video playing when another opens", async () => {
+        store.setHost(host);
+        await store.open({ kind: "video", src: "https://hs.example.org/one.mp4", title: "One" });
+        await store.open({ kind: "video", src: "https://hs.example.org/two.mp4", title: "Two" });
+
+        const videos = host.querySelectorAll("video");
+        expect(videos).toHaveLength(1);
+        expect(videos[0].getAttribute("src")).toBe("https://hs.example.org/two.mp4");
+    });
+
+    describe("pop out", () => {
+        function mockPopoutWindow(): { pipWindow: Window; open: ReturnType<typeof vi.spyOn> } {
+            const pipDocument = document.implementation.createHTMLDocument("pip");
+            const pipWindow = {
+                document: pipDocument,
+                location: { pathname: "/haven/widget_popout.html" },
+                closed: false,
+                close: vi.fn(),
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn(),
+            } as unknown as Window;
+            Object.defineProperty(pipDocument, "readyState", { value: "complete" });
+            const open = vi.spyOn(window, "open").mockReturnValue(pipWindow);
+            return { pipWindow, open };
+        }
+
+        it("moves the floating video into Haven's pop-out page, still playing", async () => {
+            const { pipWindow, open } = mockPopoutWindow();
+            store.setHost(host);
+            await store.open({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" });
+            const video = host.querySelector("video")!;
+
+            await store.popOut();
+
+            const [url, name] = open.mock.calls[0];
+            expect(new URL(url as string).pathname).toMatch(/\/widget_popout\.html$/);
+            expect(name).toMatch(/^haven_widget_popout_/);
+            expect(store.poppedOut).toBe(true);
+            expect(host.querySelector("video")).toBeNull();
+            expect(pipWindow.document.body.contains(video)).toBe(true);
+            expect(pipWindow.document.title).toBe("Clip");
+            expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+        });
+
+        it("opens straight into a pop-out window when asked", async () => {
+            const { pipWindow } = mockPopoutWindow();
+            store.setHost(host);
+            await store.open(
+                { kind: "audio", src: "https://hs.example.org/song.mp3", title: "Song" },
+                {},
+                { popOut: true },
+            );
+
+            expect(store.poppedOut).toBe(true);
+            expect(pipWindow.document.querySelector("audio")).not.toBeNull();
+            expect(pipWindow.document.body.classList.contains("mx_MediaPip_audioWindow")).toBe(true);
+            expect(host.querySelector("audio")).toBeNull();
+        });
+
+        it("floats over the app when the window is refused", async () => {
+            vi.spyOn(window, "open").mockReturnValue(null);
+            store.setHost(host);
+            await store.open(
+                { kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" },
+                {},
+                { popOut: true },
+            );
+
+            expect(store.poppedOut).toBe(false);
+            expect(host.querySelector("video")).not.toBeNull();
+        });
+
+        it("closes the window along with the media", async () => {
+            const { pipWindow } = mockPopoutWindow();
+            await store.open(
+                { kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" },
+                {},
+                { popOut: true },
+            );
+            store.close();
+            expect(pipWindow.close).toHaveBeenCalled();
+        });
+
+        it("stops when the user closes the window", async () => {
+            const { pipWindow } = mockPopoutWindow();
+            await store.open(
+                { kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" },
+                {},
+                { popOut: true },
+            );
+            const onPageHide = (pipWindow.addEventListener as ReturnType<typeof vi.fn>).mock.calls.find(
+                ([type]) => type === "pagehide",
+            )![1] as () => void;
+            onPageHide();
+            expect(store.source).toBeNull();
+        });
+    });
+});

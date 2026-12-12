@@ -32,6 +32,9 @@ import { VideoBodyViewModel } from "../../../viewmodels/message-body/VideoBodyVi
 import { shouldImageFallbackToFileBody } from "../../../utils/media/imageEvents";
 import { type MediaEventHelper } from "../../../utils/MediaEventHelper";
 import { MBodyTileViewModel } from "../../../viewmodels/message-body/MBodyTileViewModel";
+import { MediaPipButtons, type PipHandoff, handOffVideo } from "../elements/MediaPipButtons";
+import { _t } from "../../../languageHandler";
+import { useAutoPipVideo } from "../../../utils/autoPip";
 
 type MBodyComponent = React.ComponentType<IBodyProps>;
 
@@ -149,6 +152,24 @@ export function VideoBodyFactory({
         vm.setOnPreviewClick((): void => setMediaVisible(true));
     }, [setMediaVisible, vm]);
 
+    // Haven: hands the video to picture-in-picture or a pop-out window, from where it was.
+    const getPipHandoff = async (): Promise<PipHandoff | null> => {
+        const title = mxEvent.getContent().body || _t("common|video");
+        const handoff = handOffVideo(videoRef.current, title);
+        if (handoff?.source.kind === "video" && handoff.source.src.startsWith("blob:") && mediaEventHelper) {
+            // A decrypted video's blob: URL goes when this message does, so hand over the data.
+            const blob = await mediaEventHelper.sourceBlob.value;
+            return { ...handoff, source: { ...handoff.source, src: "", blob } };
+        }
+        if (handoff) return handoff;
+        // An encrypted video that hasn't played yet isn't decrypted yet.
+        if (!mediaEventHelper?.media.isEncrypted) return null;
+        const blob = await mediaEventHelper.sourceBlob.value;
+        return { source: { kind: "video", src: "", blob, title } };
+    };
+    // Haven: and does so itself when the user scrolls away or leaves, if they've set it to.
+    useAutoPipVideo(() => (forExport || inhibitInteraction ? null : videoRef.current), getPipHandoff);
+
     const showFileBody =
         !forExport &&
         timelineRenderingType !== TimelineRenderingType.Room &&
@@ -161,6 +182,7 @@ export function VideoBodyFactory({
             className="mx_MVideoBody"
             containerClassName="mx_MVideoBody_container"
             videoRef={videoRef}
+            overlay={forExport || inhibitInteraction ? undefined : <MediaPipButtons getHandoff={getPipHandoff} />}
         >
             {showFileBody ? (
                 <FileBodyFactory

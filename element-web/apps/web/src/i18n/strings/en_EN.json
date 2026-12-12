@@ -1787,6 +1787,11 @@
     "markdown_viewer": {
         "open": "Open Markdown"
     },
+    "media_pip": {
+        "label_with_title": "Media player: %(title)s",
+        "picture_in_picture": "Picture in picture",
+        "pop_out": "Pop out"
+    },
     "member_list": {
         "count": {
             "one": "%(count)s Member",
@@ -3023,6 +3028,8 @@
             "Electron.enableContentProtection": "Prevent the window contents from being captured by other apps",
             "Electron.enableHardwareAcceleration": "Enable hardware acceleration (restart %(appName)s to take effect)",
             "always_show_menu_bar": "Always show the window menu bar",
+            "auto_pip_media": "Keep videos and music playing in picture in picture when you navigate away",
+            "auto_pip_media_description": "When you scroll something you're playing out of view, or go to another room, page or app, it carries on in a small player you can move around.",
             "autocomplete_delay": "Autocomplete delay (ms)",
             "blockquote_style": "Blockquote style",
             "blockquote_style_description": "How a line you start with > looks in messages you send.",
@@ -3042,7 +3049,7 @@
             "keyboard_view_shortcuts_button": "To view all keyboard shortcuts, <a>click here</a>.",
             "link_previews_description": "Shows information about links underneath messages",
             "link_previews_heading": "Link previews",
-            "media_heading": "Images, GIFs and videos",
+            "media_heading": "Media",
             "presence_description": "Share your activity and status with others.",
             "publish_timezone": "Publish timezone on public profile",
             "reset_embed_preferences": "Reset Embed Preferences",

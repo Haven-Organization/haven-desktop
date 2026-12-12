@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { type JSX, useEffect } from "react";
+import React, { createRef, type JSX, useEffect } from "react";
 import { logger } from "matrix-js-sdk/src/logger";
 import { type IContent } from "matrix-js-sdk/src/matrix";
 import { type MediaEventContent } from "matrix-js-sdk/src/types";
@@ -22,6 +22,8 @@ import MediaProcessingError from "./shared/MediaProcessingError";
 import { AudioPlayerViewModel } from "../../../viewmodels/room/timeline/event-tile/body/AudioPlayerViewModel";
 import { FileBodyFactory, renderMBody } from "./MBodyFactory";
 import { presentableTextForFile } from "../../../utils/FileUtils";
+import { MediaPipButtons, type PipHandoff } from "../elements/MediaPipButtons";
+import { watchAutoPip } from "../../../utils/autoPip";
 
 interface IState {
     error?: boolean;
@@ -68,7 +70,38 @@ export default class MAudioBody extends React.PureComponent<IBodyProps, IState> 
 
     protected onMount(playback: Playback): void {}
 
+    /** Haven: hands the file over to picture-in-picture or a pop-out window, from where it was. */
+    private getPipHandoff = async (): Promise<PipHandoff | null> => {
+        const playback = this.state.playback;
+        const helper = this.props.mediaEventHelper;
+        if (!playback || !helper) return null;
+        const time = playback.timeSeconds;
+        if (playback.isPlaying) void playback.pause();
+        const blob = await helper.sourceBlob.value;
+        const title = presentableTextForFile(
+            this.props.mxEvent.getContent<MediaEventContent>(),
+            undefined,
+            false,
+        ).trim();
+        return { source: { kind: "audio", src: "", blob, title }, playback: { time } };
+    };
+
+    /** Haven: the player on screen, watched for the user scrolling it away (see watchAutoPip). */
+    private playerRef = createRef<HTMLSpanElement>();
+    private stopAutoPip?: () => void;
+
+    public componentDidUpdate(): void {
+        // Haven: once the player is on screen.
+        if (this.stopAutoPip || !this.playerRef.current || this.props.inhibitInteraction) return;
+        this.stopAutoPip = watchAutoPip(this.playerRef.current, {
+            isPlaying: () => !!this.state.playback?.isPlaying,
+            getHandoff: this.getPipHandoff,
+        });
+    }
+
     public componentWillUnmount(): void {
+        // Haven: before the playback goes, so it can be handed over if it's still playing.
+        this.stopAutoPip?.();
         this.state.playback?.destroy();
     }
 
@@ -111,14 +144,20 @@ export default class MAudioBody extends React.PureComponent<IBodyProps, IState> 
         // At this point we should have a playable state
         return (
             <span className="mx_MAudioBody">
-                <AudioPlayer
-                    playback={this.state.playback}
-                    mediaName={presentableTextForFile(
-                        this.props.mxEvent.getContent<MediaEventContent>(),
-                        undefined,
-                        false,
+                {/* Haven: with Picture in picture and Pop out beside it */}
+                <span className="mx_MAudioBody_player" ref={this.playerRef}>
+                    <AudioPlayer
+                        playback={this.state.playback}
+                        mediaName={presentableTextForFile(
+                            this.props.mxEvent.getContent<MediaEventContent>(),
+                            undefined,
+                            false,
+                        )}
+                    />
+                    {!this.props.inhibitInteraction && (
+                        <MediaPipButtons variant="inline" getHandoff={this.getPipHandoff} />
                     )}
-                />
+                </span>
                 {this.showFileBody && renderMBody({ ...this.props, showFileInfo: false }, FileBodyFactory)}
             </span>
         );

@@ -57,6 +57,9 @@ import {
 } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
 import DialogButtons from "../../../../element-web/apps/web/src/components/views/elements/DialogButtons";
 import {
+    SiblingVideoPipButtons,
+} from "../../../../element-web/apps/web/src/components/views/elements/MediaPipButtons";
+import {
     useContextMenu,
     toRightOf,
     aboveRightOf,
@@ -2527,6 +2530,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                         onLoadedMetadata={onUnratioedImageLoad}
                         onClick={(e) => e.stopPropagation()}
                     />
+                    <SiblingVideoPipButtons title={fileName || body || "Video"} />
                 </SocialMediaFrame>
             );
         } else {
@@ -3127,6 +3131,9 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                                         style={repostedAspectRatioStyle}
                                         onClick={(e) => e.stopPropagation()}
                                     />
+                                    <SiblingVideoPipButtons
+                                        title={repostedMedia.filename ?? repostedMedia.body ?? "Video"}
+                                    />
                                 </SocialMediaFrame>
                             ) : null)}
                         {/* Repost of a repost: the nested original, one level deep - see
@@ -3270,6 +3277,9 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                                                         className="social_EventTile_repostCard_video"
                                                         style={nestedAspectRatioStyle}
                                                         onClick={(e) => e.stopPropagation()}
+                                                    />
+                                                    <SiblingVideoPipButtons
+                                                        title={nestedMedia.filename ?? nestedMedia.body ?? "Video"}
                                                     />
                                                 </SocialMediaFrame>
                                             ) : null)}

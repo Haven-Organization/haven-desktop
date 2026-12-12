@@ -10,6 +10,7 @@ import React, {
     type JSX,
     type MouseEventHandler,
     type PropsWithChildren,
+    type ReactNode,
     type ReactEventHandler,
     type Ref,
 } from "react";
@@ -125,6 +126,11 @@ interface VideoBodyViewProps {
      * Optional supplemental content rendered after the video frame.
      */
     children?: PropsWithChildren["children"];
+    /**
+     * Haven: shown over the video, inside its frame (which is positioned), once it's ready - e.g.
+     * picture-in-picture buttons.
+     */
+    overlay?: ReactNode;
 }
 
 /**
@@ -139,6 +145,7 @@ export function VideoBodyView({
     containerClassName,
     videoRef,
     children,
+    overlay,
 }: Readonly<VideoBodyViewProps>): JSX.Element {
     const {
         state,
@@ -235,6 +242,7 @@ export function VideoBodyView({
                     poster={poster}
                     onPlay={vm.onPlay}
                 />
+                {overlay}
             </div>
             {children}
         </span>

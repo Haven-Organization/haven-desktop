@@ -10,13 +10,14 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { EventType, MatrixEvent } from "matrix-js-sdk/src/matrix";
-import { render, screen, act } from "test-utils-rtl";
+import { render, screen, act, fireEvent, waitFor } from "test-utils-rtl";
 
 import { MockedPlayback } from "../../../audio/__mocks__";
 import { type Playback, PlaybackState } from "../../../audio/Playback";
 import MAudioBody from "./MAudioBody";
 import { PlaybackManager } from "../../../audio/PlaybackManager";
 import { type MediaEventHelper } from "../../../utils/MediaEventHelper";
+import { MediaPipStore } from "../../../stores/MediaPipStore";
 
 describe("<MAudioBody />", () => {
     let event: MatrixEvent;
@@ -30,7 +31,9 @@ describe("<MAudioBody />", () => {
     } as unknown as MediaEventHelper;
 
     beforeEach(() => {
-        const playback = new MockedPlayback(PlaybackState.Decoding, 50, 10) as unknown as Playback;
+        const playback = Object.assign(new MockedPlayback(PlaybackState.Decoding, 50, 10), {
+            pause: vi.fn().mockResolvedValue(undefined),
+        }) as unknown as Playback;
         vi.spyOn(PlaybackManager.instance, "createPlaybackInstance").mockReturnValue(playback);
 
         event = new MatrixEvent({
@@ -65,5 +68,24 @@ describe("<MAudioBody />", () => {
         expect(await screen.findByRole("region", { name: "Audio player" })).toBeInTheDocument();
         expect(screen.getByText("recording.ogg")).toBeInTheDocument();
         expect(screen.queryByText("Listen to this!")).not.toBeInTheDocument();
+    });
+
+    it("hands the file over to picture-in-picture, from where it was", async () => {
+        const blob = new Blob(["audio"]);
+        const helper = {
+            sourceBlob: { value: Object.assign(blob, { arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }) },
+        } as unknown as MediaEventHelper;
+        const open = vi.spyOn(MediaPipStore.instance, "open").mockResolvedValue();
+
+        await act(() => render(<MAudioBody mxEvent={event} mediaEventHelper={helper} />));
+        fireEvent.click(await screen.findByRole("button", { name: "Picture in picture" }));
+
+        await waitFor(() =>
+            expect(open).toHaveBeenCalledWith(
+                { kind: "audio", src: "", blob, title: "audio name" },
+                { time: expect.any(Number) },
+                { popOut: false },
+            ),
+        );
     });
 });

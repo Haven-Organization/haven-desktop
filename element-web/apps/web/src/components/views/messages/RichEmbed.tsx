@@ -10,7 +10,16 @@
  * with no preview embed right away.
  */
 
-import React, { type JSX, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+    type JSX,
+    type MutableRefObject,
+    type ReactNode,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import { type IPreviewUrlResponse } from "matrix-js-sdk/src/matrix";
 import { logger as rootLogger } from "matrix-js-sdk/src/logger";
 import { Button } from "@vector-im/compound-web";
@@ -29,15 +38,17 @@ import { getCustomTheme } from "../../../theme";
 import Modal from "../../../Modal";
 import ImageView from "../elements/ImageView";
 import {
+    EMBED_IFRAME_ALLOW,
+    EMBED_IFRAME_SANDBOX,
     getRichEmbedTarget,
     hasPreviewText,
     previewImageOnly,
     type RichEmbedTarget,
 } from "../../../utils/richEmbeds";
+import { YouTubeTimeTracker, youtubeEmbedSrc } from "../../../utils/youtubePlayerTime";
+import { MediaPipButtons, type PipHandoff, handOffVideo } from "../elements/MediaPipButtons";
+import { useAutoPip, useAutoPipVideo, withoutAutoPip } from "../../../utils/autoPip";
 
-/** Sandbox for the embedded players: they need their own scripts and cookies, and to open links. */
-const IFRAME_SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-presentation";
-const IFRAME_ALLOW = "autoplay; encrypted-media; fullscreen; picture-in-picture";
 const X_ORIGIN = "https://platform.twitter.com";
 
 const logger = rootLogger.getChild("RichEmbed");
@@ -161,6 +172,9 @@ export function RichEmbed({
     const [rememberChoice, setRememberChoice] = useState<boolean | null>(null);
     const rememberSite = rememberChoice ?? always;
 
+    // Haven: set by a YouTube or Twitch player to hand it over to picture-in-picture or a pop-out window.
+    const pipHandoffRef = useRef<(() => PipHandoff | null) | null>(null);
+
     const imageOnlyMxc = previewImageOnly(preview);
     const hasPreview = hasPreviewText(preview) && !imageOnlyMxc;
 
@@ -199,6 +213,7 @@ export function RichEmbed({
                     imageSrc={imageSrc}
                     preview={preview}
                     autoplay={choice === "embed"}
+                    pipHandoffRef={pipHandoffRef}
                 />
                 {(target.kind === "youtube" || target.kind === "twitch" || target.kind === "x") && (
                     <div className="mx_RichEmbed_bar">
@@ -212,13 +227,17 @@ export function RichEmbed({
                             <PopOutIcon width="16" height="16" aria-hidden />
                             {target.siteLabel}
                         </a>
+                        {target.kind !== "x" && (
+                            <MediaPipButtons variant="bar" getHandoff={() => pipHandoffRef.current?.() ?? null} />
+                        )}
                         {hasPreview && (
                             <button
                                 type="button"
                                 className="mx_RichEmbed_close"
                                 onClick={(e) => {
                                     e.stopPropagation();
-                                    setChoice("preview");
+                                    // Closing it doesn't move it to picture-in-picture.
+                                    withoutAutoPip(() => setChoice("preview"));
                                 }}
                             >
                                 <CloseIcon width="16" height="16" aria-hidden />
@@ -295,22 +314,24 @@ function EmbeddedMedia({
     imageSrc,
     preview,
     autoplay,
+    pipHandoffRef,
 }: {
     target: RichEmbedTarget;
     url: string;
     imageSrc: string;
     preview: PreviewState;
     autoplay: boolean;
+    pipHandoffRef: MutableRefObject<(() => PipHandoff | null) | null>;
 }): JSX.Element {
     switch (target.kind) {
         case "image":
             return <EmbeddedImage src={imageSrc} url={url} preview={preview} />;
         case "video":
-            return <EmbeddedVideo src={target.src} autoplay={autoplay} />;
+            return <EmbeddedVideo src={target.src} url={url} autoplay={autoplay} />;
         case "x":
             return <XPostEmbed src={target.src} />;
         default:
-            return <PlayerEmbed target={target} preview={preview} autoplay={autoplay} />;
+            return <PlayerEmbed target={target} preview={preview} autoplay={autoplay} pipHandoffRef={pipHandoffRef} />;
     }
 }
 
@@ -348,20 +369,30 @@ function EmbeddedImage({ src, url, preview }: { src: string; url: string; previe
     );
 }
 
-function EmbeddedVideo({ src, autoplay }: { src: string; autoplay: boolean }): JSX.Element {
+function EmbeddedVideo({ src, url, autoplay }: { src: string; url: string; autoplay: boolean }): JSX.Element {
     const [failed, setFailed] = useState(false);
+    const videoRef = useRef<HTMLVideoElement>(null);
+    // Haven: moves to picture-in-picture when the user scrolls away or leaves, if they've set it to.
+    useAutoPipVideo(
+        () => videoRef.current,
+        () => handOffVideo(videoRef.current, url),
+    );
     if (failed) return <EmbedFailed url={src} />;
     return (
-        <video
-            className="mx_RichEmbed_video"
-            src={src}
-            controls
-            playsInline
-            preload="metadata"
-            autoPlay={autoplay}
-            onClick={(e) => e.stopPropagation()}
-            onError={() => setFailed(true)}
-        />
+        <div className="mx_RichEmbed_videoFrame">
+            <video
+                ref={videoRef}
+                className="mx_RichEmbed_video"
+                src={src}
+                controls
+                playsInline
+                preload="metadata"
+                autoPlay={autoplay}
+                onClick={(e) => e.stopPropagation()}
+                onError={() => setFailed(true)}
+            />
+            <MediaPipButtons getHandoff={() => handOffVideo(videoRef.current, url)} />
+        </div>
     );
 }
 
@@ -384,15 +415,59 @@ function PlayerEmbed({
     target,
     preview,
     autoplay,
+    pipHandoffRef,
 }: {
     target: RichEmbedTarget;
     preview: PreviewState;
     autoplay: boolean;
+    pipHandoffRef: MutableRefObject<(() => PipHandoff | null) | null>;
 }): JSX.Element {
     const client = useMatrixClientContext();
     const [playing, setPlaying] = useState(autoplay);
     const title = typeof preview?.["og:title"] === "string" ? preview["og:title"] : target.siteLabel;
     const style = { aspectRatio: String(target.aspectRatio ?? 16 / 9) };
+    const isYouTube = target.kind === "youtube";
+
+    // Haven: where a YouTube player is, so picture-in-picture carries on from there.
+    const tracker = useRef<YouTubeTimeTracker | null>(null);
+    const iframeElement = useRef<HTMLIFrameElement | null>(null);
+    const iframeRef = useCallback(
+        (iframe: HTMLIFrameElement | null) => {
+            iframeElement.current = iframe;
+            tracker.current?.dispose();
+            tracker.current = iframe && isYouTube ? new YouTubeTimeTracker(iframe) : null;
+        },
+        [isYouTube],
+    );
+    useEffect(() => () => tracker.current?.dispose(), []);
+
+    // Hands the player over to picture-in-picture, from where it was, and goes back to the cover
+    // here so it doesn't play twice.
+    useEffect(() => {
+        pipHandoffRef.current = (): PipHandoff => {
+            const time = playing ? tracker.current?.currentTime : undefined;
+            setPlaying(false);
+            const src = new URL(target.src);
+            if (!isYouTube) src.searchParams.set("autoplay", "true");
+            return {
+                source: {
+                    kind: "iframe",
+                    src: src.toString(),
+                    title,
+                    provider: isYouTube ? "youtube" : "other",
+                    aspectRatio: target.aspectRatio,
+                },
+                playback: { time },
+            };
+        };
+    });
+
+    // Haven: a YouTube player moves to picture-in-picture when the user scrolls away or leaves, if
+    // they've set it to. Other players don't say whether they're playing, so they stay.
+    useAutoPip(iframeElement, {
+        isPlaying: () => playing && !!tracker.current?.playing,
+        getHandoff: () => pipHandoffRef.current?.() ?? null,
+    });
 
     if (!playing) {
         const ogImage = typeof preview?.["og:image"] === "string" ? preview["og:image"] : undefined;
@@ -417,17 +492,24 @@ function PlayerEmbed({
         );
     }
 
-    const src = new URL(target.src);
-    // The player only loads once the user has asked to play it.
-    src.searchParams.set("autoplay", target.kind === "youtube" ? "1" : "true");
+    // The player only loads once the user has asked to play it. A YouTube one also reports where it is.
+    let src: string;
+    if (isYouTube) {
+        src = youtubeEmbedSrc(target.src);
+    } else {
+        const url = new URL(target.src);
+        url.searchParams.set("autoplay", "true");
+        src = url.toString();
+    }
     return (
         <iframe
+            ref={iframeRef}
             className="mx_RichEmbed_player"
             style={style}
-            src={src.toString()}
+            src={src}
             title={title}
-            sandbox={IFRAME_SANDBOX}
-            allow={IFRAME_ALLOW}
+            sandbox={EMBED_IFRAME_SANDBOX}
+            allow={EMBED_IFRAME_ALLOW}
             allowFullScreen
             // The app's page sends no referrer, and YouTube's player refuses to play without one.
             referrerPolicy="strict-origin-when-cross-origin"
@@ -473,8 +555,8 @@ function XPostEmbed({ src }: { src: string }): JSX.Element {
             style={height ? { height: `${height}px` } : undefined}
             src={src}
             title="X"
-            sandbox={IFRAME_SANDBOX}
-            allow={IFRAME_ALLOW}
+            sandbox={EMBED_IFRAME_SANDBOX}
+            allow={EMBED_IFRAME_ALLOW}
             allowFullScreen
             loading="lazy"
         />

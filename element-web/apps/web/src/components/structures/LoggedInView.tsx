@@ -63,6 +63,7 @@ import { type SwitchSpacePayload } from "../../dispatcher/payloads/SwitchSpacePa
 import LeftPanelLiveShareWarning from "../views/beacon/LeftPanelLiveShareWarning";
 import HomePage from "./HomePage";
 import { PipContainer } from "./PipContainer";
+import { MediaPipView } from "../views/elements/MediaPipView";
 import { monitorSyncedPushRules } from "../../utils/pushRules/monitorSyncedPushRules";
 import { MatrixClientContextProvider } from "./MatrixClientContextProvider";
 import { Landmark, LandmarkNavigation } from "../../accessibility/LandmarkNavigation";
@@ -993,6 +994,8 @@ class LoggedInView extends React.Component<IProps, IState> {
                     </div>
                 </div>
                 <PipContainer />
+                {/* haven patch: a video in picture-in-picture, which plays on across rooms and apps */}
+                <MediaPipView />
                 {/* haven patch: an app popped out into its own window */}
                 <AppPopoutHost />
                 <NonUrgentToastContainer />
