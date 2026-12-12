@@ -7,7 +7,7 @@
  * what decides between this and SocialProfilePreview for a public/knockable room), or resolving it
  * failed outright (`reason: "error"` — see handleViewUser in SocialHomeView.tsx). Mirrors
  * SocialRoomView's own profile page layout (banner/avatar/name) so it doesn't look like a dead
- * end, but uses the user's own live Matrix profile (avatar_url/displayname) instead of a room's,
+ * end, but uses the user's own live Matrix profile (avatar_url/displayname/banner) instead of a room's,
  * and has no posts, no composer, no follow/edit actions.
  */
 
@@ -17,7 +17,9 @@ import { useMatrixClientContext } from "../../../../element-web/apps/web/src/con
 import BaseAvatar from "../../../../element-web/apps/web/src/components/views/avatars/BaseAvatar";
 import Modal from "../../../../element-web/apps/web/src/Modal";
 import ImageView from "../../../../element-web/apps/web/src/components/views/elements/ImageView";
+import AccessibleButton from "../../../../element-web/apps/web/src/components/views/elements/AccessibleButton";
 import { useLiveUserProfile } from "../utils/liveUserProfile";
+import { useUserBanner } from "../utils/useUserBanner";
 import { FormattedName, useProfileFormattedNameHtml } from "../../framework/formattedDisplayName/FormattedName";
 
 interface Props {
@@ -31,6 +33,7 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
     const profile = useLiveUserProfile(client, userId);
     const displayName = profile?.displayName || userId;
     const displayNameHtml = useProfileFormattedNameHtml(profile, displayName);
+    const bannerHttpUrl = useUserBanner(client, userId);
     const avatarHttpUrl = profile?.avatarUrl ? client.mxcUrlToHttp(profile.avatarUrl, 208, 208, "crop") : null;
 
     return (
@@ -43,7 +46,28 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
                 </div>
             )}
 
-            <div className="social_RoomView_banner" aria-hidden />
+            {/* The user's own profile banner, if they set one, even though their profile room can't be shown. */}
+            <div className="social_RoomView_bannerWrap">
+                {bannerHttpUrl ? (
+                    <AccessibleButton
+                        element="img"
+                        src={bannerHttpUrl}
+                        className="social_RoomView_banner social_RoomView_banner--clickable"
+                        alt={`${displayName} banner`}
+                        onClick={() => {
+                            Modal.createDialog(
+                                ImageView,
+                                { src: bannerHttpUrl, name: displayName },
+                                "mx_Dialog_lightbox",
+                                undefined,
+                                true,
+                            );
+                        }}
+                    />
+                ) : (
+                    <div className="social_RoomView_banner" aria-hidden />
+                )}
+            </div>
 
             <div className="social_RoomView_header">
                 <div className="social_RoomView_avatarWrap">
@@ -74,7 +98,7 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
                 </div>
             </div>
 
-            <div className="social_ContentEmpty">
+            <div className="social_ContentEmpty social_ContentEmpty--inset">
                 <p>
                     {reason === "private"
                         ? `${displayName}'s profile is private.`

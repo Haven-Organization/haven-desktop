@@ -469,6 +469,11 @@ $social-card-media-max-height: 420px;
     }
 }
 
+// Lined up with the profile header's own side padding, where the message sits directly under it.
+.social_ContentEmpty--inset {
+    padding-inline: var(--cpd-space-6x);
+}
+
 // ---------------------------------------------------------------------------
 // Shared buttons
 // ---------------------------------------------------------------------------
