@@ -52,16 +52,25 @@ export type UserIdentityWarningViewModelAction =
  */
 async function mapToViolations(cryptoApi: CryptoApi, members: RoomMember[]): Promise<ViolationPrompt[]> {
     const violationList = new Array<ViolationPrompt>();
-    for (const member of members) {
-        const verificationStatus = await cryptoApi.getUserVerificationStatus(member.userId);
-        if (verificationStatus.wasCrossSigningVerified() && !verificationStatus.isCrossSigningVerified()) {
-            violationList.push({ member, type: "VerificationViolation" });
-        } else if (verificationStatus.needsUserApproval) {
-            violationList.push({ member, type: "PinViolation" });
-        }
+    // Haven: check members in parallel batches. One at a time, each lookup waits its turn in the crypto
+    // layer, and a room with a couple of thousand members took many minutes to check.
+    for (let i = 0; i < members.length; i += VIOLATION_CHECK_BATCH_SIZE) {
+        const batch = members.slice(i, i + VIOLATION_CHECK_BATCH_SIZE);
+        const statuses = await Promise.all(batch.map((member) => cryptoApi.getUserVerificationStatus(member.userId)));
+        batch.forEach((member, j) => {
+            const verificationStatus = statuses[j];
+            if (verificationStatus.wasCrossSigningVerified() && !verificationStatus.isCrossSigningVerified()) {
+                violationList.push({ member, type: "VerificationViolation" });
+            } else if (verificationStatus.needsUserApproval) {
+                violationList.push({ member, type: "PinViolation" });
+            }
+        });
     }
     return violationList;
 }
+
+/** How many members {@link mapToViolations} checks at once. */
+const VIOLATION_CHECK_BATCH_SIZE = 100;
 
 /**
  * Finds the violation to prompt the user about, if any.
@@ -164,19 +173,24 @@ export function useUserIdentityWarningViewModel(room: Room): UserIdentityWarning
             if (!crypto) {
                 return;
             }
-            // Haven: load the prompt again once the change is saved. The banner otherwise waits for a
-            // UserTrustStatusChanged event, and when none comes it stays up after the user dismissed it.
+            // Haven: once the change is saved, hide this user's prompt and load the prompt again. The banner
+            // otherwise waits for a UserTrustStatusChanged event, and when none comes it stays up after the
+            // user dismissed it.
+            const onSaved = (): void => {
+                setCurrentPrompt((prompt) => (prompt?.member.userId === action.userId ? undefined : prompt));
+                loader.refresh();
+            };
             if (action.type === "PinUserIdentity") {
                 crypto
                     .pinCurrentUserIdentity(action.userId)
-                    .then(() => loader.refresh())
+                    .then(onSaved)
                     .catch((e) => {
                         logger.error("Error pinning user identity:", e);
                     });
             } else if (action.type === "WithdrawVerification") {
                 crypto
                     .withdrawVerificationRequirement(action.userId)
-                    .then(() => loader.refresh())
+                    .then(onSaved)
                     .catch((e) => {
                         logger.error("Error withdrawing verification requirement:", e);
                     });

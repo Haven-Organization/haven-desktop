@@ -188,6 +188,49 @@ describe("UserIdentityWarning", () => {
         );
     });
 
+    it("hides the warning after Dismiss while the next check is still running", async () => {
+        vi.spyOn(room, "getEncryptionTargetMembers").mockResolvedValue([mockRoomMember("@alice:example.org", "Alice")]);
+        const crypto = client.getCrypto()!;
+        let pinned = false;
+        vi.spyOn(crypto, "getUserVerificationStatus").mockImplementation(async () =>
+            // Once pinned, the check never finishes, as in a room with thousands of members
+            pinned ? new Promise(() => {}) : new UserVerificationStatus(false, false, false, true),
+        );
+        crypto.pinCurrentUserIdentity = vi.fn().mockImplementation(async () => {
+            pinned = true;
+        });
+        renderComponent(client, room);
+
+        await waitFor(() =>
+            expect(getWarningByText("Alice's (@alice:example.org) digital identity was reset.")).toBeInTheDocument(),
+        );
+        await userEvent.click(screen.getByRole("button")!);
+        await waitFor(() =>
+            expect(() => getWarningByText("Alice's (@alice:example.org) digital identity was reset.")).toThrow(),
+        );
+    });
+
+    it("checks members in parallel", async () => {
+        const members = Array.from({ length: 5 }, (_, i) => mockRoomMember(`@user${i}:example.org`, `User${i}`));
+        vi.spyOn(room, "getEncryptionTargetMembers").mockResolvedValue(members);
+        const crypto = client.getCrypto()!;
+        let inFlight = 0;
+        let maxInFlight = 0;
+        vi.spyOn(crypto, "getUserVerificationStatus").mockImplementation(async (userId) => {
+            inFlight++;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise((resolve) => setTimeout(resolve, 1));
+            inFlight--;
+            return new UserVerificationStatus(false, false, false, userId === "@user3:example.org");
+        });
+        renderComponent(client, room);
+
+        await waitFor(() =>
+            expect(getWarningByText("User3's (@user3:example.org) digital identity was reset.")).toBeInTheDocument(),
+        );
+        expect(maxInFlight).toBe(5);
+    });
+
     // This tests the basic functionality of the component.  If we have a room
     // member whose identity is in verification violation, we should display a warning.  When
     // the "Withdraw verification" button gets pressed, it should call `withdrawVerification`.
