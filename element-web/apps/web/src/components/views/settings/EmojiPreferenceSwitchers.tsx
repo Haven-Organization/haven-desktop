@@ -150,3 +150,33 @@ export function EmojiSkinToneSwitcher(): JSX.Element {
         />
     );
 }
+
+/** Haven: whether the emoji/sticker picker's rail has one button per room or one per pack. */
+export function EmojiPickerGroupingSwitcher(): JSX.Element {
+    const current = useSettingValue("Haven.emojiPickerGrouping");
+    const onChange = useCallback((grouping: string): void => {
+        void SettingsStore.setValue(
+            "Haven.emojiPickerGrouping",
+            null,
+            SettingLevel.ACCOUNT,
+            grouping as "room" | "pack",
+        );
+    }, []);
+
+    return (
+        <EmojiPreferenceDropdown
+            label={_t("settings|emoji_stickers|picker_grouping")}
+            description={_t("settings|emoji_stickers|picker_grouping_description")}
+            value={current}
+            onChange={onChange}
+            options={[
+                { value: "room", label: _t("settings|emoji_stickers|picker_grouping_room"), preview: "\u{1F3E0}" },
+                {
+                    value: "pack",
+                    label: _t("settings|emoji_stickers|picker_grouping_pack"),
+                    preview: "\u{1F5BC}\uFE0F",
+                },
+            ]}
+        />
+    );
+}

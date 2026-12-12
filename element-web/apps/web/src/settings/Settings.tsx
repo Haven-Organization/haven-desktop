@@ -47,6 +47,7 @@ import { FontWatcher } from "./watchers/FontWatcher";
 import ServerSupportUnstableFeatureController from "./controllers/ServerSupportUnstableFeatureController";
 import { WatchManager } from "./WatchManager";
 import { type CustomTheme } from "../theme";
+import { type RecentPackImages } from "../emojipicker/recentImages";
 import AnalyticsController from "./controllers/AnalyticsController";
 import FallbackIceServerController from "./controllers/FallbackIceServerController";
 import { type IRightPanelForRoomStored } from "../stores/right-panel/RightPanelStoreIPanelState.ts";
@@ -313,6 +314,8 @@ export interface Settings {
     "showMediaEventIds": IBaseSetting<{ [eventId: string]: boolean }>;
     "pdfViewerState": IBaseSetting<{ [mxcUri: string]: PdfViewerState }>;
     "SpotlightSearch.recentSearches": IBaseSetting<string[]>;
+    // Haven: custom emoji and stickers the user picks most - see emojipicker/recentImages.ts.
+    "Haven.recentPackImages": IBaseSetting<RecentPackImages>;
     "SpotlightSearch.showNsfwPublicRooms": IBaseSetting<boolean>;
     "room_directory_servers": IBaseSetting<string[]>;
     "integrationProvisioning": IBaseSetting<boolean>;
@@ -391,6 +394,9 @@ export interface Settings {
     // Haven: preferred skin tone for emoji that have one - see EmojiSkinTone's own doc in
     // shared-components' skinTone.ts. Applied by the emoji picker and emoji autocomplete.
     "Haven.emojiSkinTone": IBaseSetting<EmojiSkinTone>;
+    // Haven: whether the emoji/sticker picker's rail has one button per room or one per pack - see
+    // HavenEmojiPicker.tsx.
+    "Haven.emojiPickerGrouping": IBaseSetting<"room" | "pack">;
     // Haven: widens the new room list's Unreads filter to include plain activity unreads - see
     // UnreadFilter.ts's own doc.
     "Haven.showAllUnreadRoomsInUnreadsFilter": IBaseSetting<boolean>;
@@ -1162,6 +1168,13 @@ export const SETTINGS: Settings = {
         // For privacy
         shouldExportToRageshake: false,
     },
+    "Haven.recentPackImages": {
+        // not really a setting
+        supportedLevels: [SettingLevel.ACCOUNT],
+        default: { emoticon: [], sticker: [] },
+        // For privacy
+        shouldExportToRageshake: false,
+    },
     "showMediaEventIds": {
         // not really a setting
         supportedLevels: [SettingLevel.DEVICE],
@@ -1601,6 +1614,13 @@ export const SETTINGS: Settings = {
         displayName: _td("settings|emoji_stickers|emoji_skin_tone"),
         description: _td("settings|emoji_stickers|emoji_skin_tone_description"),
         default: "none" satisfies EmojiSkinTone,
+    },
+    // Haven: see HavenEmojiPicker.tsx. Account-level so it follows the user to every device.
+    "Haven.emojiPickerGrouping": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|emoji_stickers|picker_grouping"),
+        description: _td("settings|emoji_stickers|picker_grouping_description"),
+        default: "room",
     },
     // Haven: Social app - see social-actions.ts's own sendComment/crossPostReply. On by default
     // (matches the behavior this setting was added to make optional).

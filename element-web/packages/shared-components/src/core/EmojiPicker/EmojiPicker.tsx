@@ -79,6 +79,26 @@ export interface Category {
     /** Haven: renders via renderEmptyStateCategory instead of a grid of Emoji cells - e.g. "this
      *  room has no packs yet, create one". */
     isEmptyState?: boolean;
+    /** Haven: shown before the name in this category's header in the grid, e.g. the avatar of the
+     *  room a pack comes from. */
+    headerIcon?: React.ReactNode;
+    /** Haven: tooltip for {@link headerIcon}, e.g. the room's name. */
+    headerIconTitle?: string;
+    /** Haven: makes the name in this category's header a link that calls this, e.g. to open the
+     *  pack in its room's settings. */
+    onNameClick?: () => void;
+    /** Haven: categories next to each other in the list with the same rail group share one rail
+     *  button, e.g. all the packs from one room. */
+    railGroup?: CategoryRailGroup;
+}
+
+/** Haven: see {@link Category.railGroup}. */
+export interface CategoryRailGroup {
+    id: string;
+    /** The rail button's tooltip. */
+    name: string;
+    /** The rail button's icon. Falls back to the first category's own icon. */
+    icon?: React.ReactNode;
 }
 
 /** Haven: a category's own display name - `name` (a pack's runtime name) takes priority over
@@ -151,13 +171,22 @@ export interface EmojiPickerProps {
     /**
      * Recently used emoji (unicode strings, most relevant first) to show in the
      * "Frequently Used" category. The category is hidden when empty or omitted.
+     *
+     * Haven: an entry can also be a picked item itself, e.g. a custom emoji from one of
+     * extraCategories, or a sticker in "sticker" mode, where Frequently Used comes before
+     * stickerCategories once there's something in it.
      */
-    recentEmojis?: string[];
+    recentEmojis?: Array<string | PickerEmoji>;
     /**
      * Called with the chosen emoji unicode when it should be recorded as
      * recently used, i.e. when {@link onChoose} did not return `false`.
      */
     onRecordRecent?: (unicode: string) => void;
+    /**
+     * Haven: like onRecordRecent, for a chosen image (a custom emoji or sticker), which has no
+     * unicode of its own to record.
+     */
+    onRecordRecentImage?: (emoji: PickerEmoji) => void;
     /**
      * Optional action resolver used to map keyboard events to roving actions,
      * e.g. to apply app-level custom keybindings.
@@ -276,10 +305,22 @@ function makeFreeformEmoji(text: string): PickerEmoji {
  *  that isn't a real known emoji is a previously-sent freeform reaction - kept (as a stand-in
  *  PickerEmoji, see makeFreeformEmoji) rather than dropped like an actual unknown/removed emoji
  *  would be. */
-function resolveRecentEmojis(recentEmojis: string[] | undefined, tone: EmojiSkinTone): PickerEmoji[] {
+function resolveRecentEmojis(
+    recentEmojis: Array<string | PickerEmoji> | undefined,
+    tone: EmojiSkinTone,
+): PickerEmoji[] {
     const seen = new Set<string>();
     const result: PickerEmoji[] = [];
     for (const entry of recentEmojis ?? []) {
+        // Haven: an image (custom emoji or sticker) is already resolved, and is told apart by its
+        // hexcode, as two packs can share a shortcode.
+        if (typeof entry !== "string") {
+            const key = `image:${entry.hexcode}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            result.push(entry);
+            continue;
+        }
         // Haven: a recent that was picked in some other tone (👍🏽) isn't a base emoji, so look up
         // its base (👍) and re-apply the current tone - otherwise it would show as a freeform entry
         // and the same emoji would appear once per tone it was ever used in.
@@ -353,6 +394,7 @@ export function EmojiPicker({
     isEmojiDisabled,
     recentEmojis,
     onRecordRecent,
+    onRecordRecentImage,
     getAction,
     onOpenSettings,
     showQuickReactions = true,
@@ -392,11 +434,21 @@ export function EmojiPicker({
     // the stock unicode categories/Frequently Used/quick reactions are all meaningless - a sticker
     // can never be sent as a plain unicode m.reaction).
     const activeCategoryConfig = useMemo<Category[]>(() => {
-        if (mode === "sticker") return stickerCategories ?? [];
+        if (mode === "sticker") {
+            // Haven: Frequently Used first, once a sticker has been used.
+            const recentCategory = CATEGORY_CONFIG.find((cat) => cat.id === "recent");
+            return recentlyUsed.length > 0 && recentCategory
+                ? [recentCategory, ...(stickerCategories ?? [])]
+                : (stickerCategories ?? []);
+        }
         if (!extraCategories?.length) return CATEGORY_CONFIG;
         const recentIndex = CATEGORY_CONFIG.findIndex((cat) => cat.id === "recent");
-        return [...CATEGORY_CONFIG.slice(0, recentIndex + 1), ...extraCategories, ...CATEGORY_CONFIG.slice(recentIndex + 1)];
-    }, [mode, extraCategories, stickerCategories]);
+        return [
+            ...CATEGORY_CONFIG.slice(0, recentIndex + 1),
+            ...extraCategories,
+            ...CATEGORY_CONFIG.slice(recentIndex + 1),
+        ];
+    }, [mode, extraCategories, stickerCategories, recentlyUsed]);
 
     // Compute emoji to show in each category and which categories are enabled
     // (ie. non-empty, or an always-shown empty state) from the recently used list and the filter.
@@ -419,8 +471,7 @@ export function EmojiPicker({
                       []);
             // Haven: only the stock unicode categories are toned here - "recent" already was (see
             // resolveRecentEmojis), and a pack's own images have no skin variants to apply.
-            const isStock =
-                cat.id !== "recent" && !dataByExtraCategory?.[cat.id] && !dataByStickerCategory?.[cat.id];
+            const isStock = cat.id !== "recent" && !dataByExtraCategory?.[cat.id] && !dataByStickerCategory?.[cat.id];
             const filtered = filterEmojis(source, lcFilter);
             const emojis = isStock ? filtered.map((emoji) => applySkinTone(emoji, tone)) : filtered;
             dataByCategory[cat.id] = emojis;
@@ -432,9 +483,7 @@ export function EmojiPicker({
         return { dataByCategory, enabledCategories };
     }, [activeCategoryConfig, lcFilter, recentlyUsed, dataByExtraCategory, dataByStickerCategory, tone]);
 
-    const [selectedCategory, setSelectedCategory] = useState<CategoryKey>(
-        activeCategoryConfig[0]?.id ?? "recent",
-    );
+    const [selectedCategory, setSelectedCategory] = useState<CategoryKey>(activeCategoryConfig[0]?.id ?? "recent");
 
     const collectScrollElement = useCallback((ref: HTMLDivElement | null): void => {
         setScrollElement(ref);
@@ -620,17 +669,16 @@ export function EmojiPicker({
     const onClickEmoji = useCallback(
         (ev: ButtonEvent, emoji: PickerEmoji): void => {
             if (onChoose(emoji.unicode, emoji) !== false) {
-                // Haven: an image/pack emoji already reappears in its own rail category every time
-                // regardless (unlike a real emoji, which only shows up here once actually used), and
-                // the plain-unicode recent store has no way to represent its mxc/pack identity
-                // anyway - never fed in.
-                if (!emoji.imageUrl) onRecordRecent?.(emoji.unicode);
+                // Haven: an image (custom emoji or sticker) has no unicode to record; the caller
+                // records it its own way.
+                if (emoji.imageUrl) onRecordRecentImage?.(emoji);
+                else onRecordRecent?.(emoji.unicode);
             }
             if ((ev as React.KeyboardEvent).key === "Enter") {
                 onFinished();
             }
         },
-        [onChoose, onRecordRecent, onFinished],
+        [onChoose, onRecordRecent, onRecordRecentImage, onFinished],
     );
 
     // Base for the IDs of the individual emoji cells: the search box points at the
@@ -648,7 +696,22 @@ export function EmojiPicker({
                 return (
                     <div className={styles.category} data-category-id={category.id} role="gridcell">
                         <Heading as="h2" className={styles.categoryLabel}>
-                            {categoryName(category)}
+                            {category.headerIcon && (
+                                <span className={styles.categoryIcon} title={category.headerIconTitle}>
+                                    {category.headerIcon}
+                                </span>
+                            )}
+                            {category.onNameClick ? (
+                                <button
+                                    type="button"
+                                    className={styles.categoryNameLink}
+                                    onClick={category.onNameClick}
+                                >
+                                    {categoryName(category)}
+                                </button>
+                            ) : (
+                                <span className={styles.categoryName}>{categoryName(category)}</span>
+                            )}
                         </Heading>
                     </div>
                 );
@@ -764,7 +827,17 @@ export function EmojiPicker({
                                 />
                             )}
                         </AutoHideScrollbar>
-                        {showQuickReactions &&
+                        {/* Haven: stickers have no quick reactions, but still get the shelf naming the
+                            hovered one. Kept at full height while nothing is hovered so the grid
+                            doesn't change size. */}
+                        {mode === "sticker" &&
+                            (previewEmoji ? (
+                                <Preview emoji={previewEmoji} />
+                            ) : (
+                                <div className={styles.footer} aria-hidden="true" />
+                            ))}
+                        {mode !== "sticker" &&
+                            showQuickReactions &&
                             (previewEmoji ? (
                                 <Preview emoji={previewEmoji} />
                             ) : (

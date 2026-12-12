@@ -88,3 +88,8 @@ export function get(limit = 24): string[] {
     const sorted = orderBy(recents, "total", "desc");
     return sorted.slice(0, limit).map(({ emoji }) => emoji);
 }
+
+/** Haven: the recently used emoji with how many times each was used, most used first. */
+export function getEntries(limit = 24): RecentEmojiData {
+    return orderBy(getRecentEmoji(), "total", "desc").slice(0, limit);
+}

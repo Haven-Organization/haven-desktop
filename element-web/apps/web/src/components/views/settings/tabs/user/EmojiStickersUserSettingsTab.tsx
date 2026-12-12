@@ -35,7 +35,11 @@ import {
 } from "../../../../../utils/ImagePacks";
 import { PackEditor } from "../../emojistickers/PackEditor";
 import { PackRowMenu } from "../../emojistickers/PackRowMenu";
-import { EmojiSkinToneSwitcher, GunEmojiStyleSwitcher } from "../../EmojiPreferenceSwitchers";
+import {
+    EmojiSkinToneSwitcher,
+    GunEmojiStyleSwitcher,
+    EmojiPickerGroupingSwitcher,
+} from "../../EmojiPreferenceSwitchers";
 
 function packKey(pack: { roomId: string; stateKey: string }): string {
     return `${pack.roomId} ${pack.stateKey}`;
@@ -110,6 +114,7 @@ export default function EmojiStickersUserSettingsTab({ closeSettingsFn }: Props)
                     <SettingsFlag name="Haven.disableCustomEmojiPicker" level={SettingLevel.ACCOUNT} />
                     <EmojiSkinToneSwitcher />
                     <GunEmojiStyleSwitcher />
+                    <EmojiPickerGroupingSwitcher />
                 </SettingsSubsection>
                 {/* Haven: keep Favorite Packs last - the long list (and its Save bar) belongs at the bottom. */}
                 <SettingsSubsection
@@ -140,7 +145,11 @@ export default function EmojiStickersUserSettingsTab({ closeSettingsFn }: Props)
                                                 onChange={() => toggle(pack)}
                                             />
                                             {httpUrl ? (
-                                                <img className="mx_EmojiStickersUserSettingsTab_avatar" src={httpUrl} alt="" />
+                                                <img
+                                                    className="mx_EmojiStickersUserSettingsTab_avatar"
+                                                    src={httpUrl}
+                                                    alt=""
+                                                />
                                             ) : (
                                                 <div className="mx_EmojiStickersUserSettingsTab_avatar mx_EmojiStickersUserSettingsTab_avatar_placeholder" />
                                             )}

@@ -2709,6 +2709,10 @@
             "gun_emoji_style_revolver": "Revolver",
             "gun_emoji_style_water_pistol": "Water Pistol",
             "no_packs": "You haven't joined any rooms with emoji or sticker packs yet. Look for rooms with packs to join, or if you're a moderator in a room you're already in, you can create a pack for it from that room's own settings.",
+            "picker_grouping": "Group emoji & stickers in picker by",
+            "picker_grouping_description": "Whether the picker's side bar has one button for each room or one for each pack.",
+            "picker_grouping_pack": "By Pack",
+            "picker_grouping_room": "By Room",
             "send_image_pack_references": "Send pack information with emoji & stickers",
             "send_image_pack_references_description": "Lets recipients find and add the pack a custom emoji or sticker came from. Does not affect your own ability to find packs from others.",
             "title": "Emoji & Stickers"

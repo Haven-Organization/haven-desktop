@@ -18,6 +18,7 @@ import {
 import { type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
 
 import * as recent from "./recent";
+import * as recentImages from "./recentImages";
 import { useEmojiSkinTone } from "./useEmojiSkinTone";
 import { getWebRovingAction } from "../accessibility/RovingTabIndex";
 import { _t } from "../languageHandler";
@@ -50,6 +51,10 @@ import { Action } from "../dispatcher/actions";
 import { UserTab } from "../components/views/dialogs/UserTab";
 import { RoomSettingsTab } from "../components/views/dialogs/RoomSettingsDialog-tab";
 import { setPendingManagePackStateKey } from "../utils/pendingManagePack";
+import RoomAvatar from "../components/views/avatars/RoomAvatar";
+import { useSettingValue } from "../hooks/useSettings";
+import { MatrixClientPeg } from "../MatrixClientPeg";
+import { type OpenSpaceSettingsPayload } from "../dispatcher/payloads/OpenSpaceSettingsPayload";
 
 interface IProps {
     selectedEmojis?: Set<string>;
@@ -103,14 +108,83 @@ function thumbnailUrl(mxcUrl: string, client: MatrixClient, size: number): strin
     return media.getSquareThumbnailHttp(size) ?? media.srcHttp ?? undefined;
 }
 
+/** Haven: avatar sizes for a pack's room in the grid header and on the rail. */
+const HEADER_ROOM_AVATAR_SIZE = "20px";
+const RAIL_ROOM_AVATAR_SIZE = "28px";
+
+/** How the picker's rail groups packs - see the "Haven.emojiPickerGrouping" setting. */
+type PickerGrouping = "room" | "pack";
+
+/** Haven: puts the packs from each room next to each other, rooms in the order their first pack
+ *  appears, so the rail can give each room a single button. */
+function groupPacksByRoom(packs: RoomImagePack[]): RoomImagePack[] {
+    const byRoom = new Map<string, RoomImagePack[]>();
+    for (const pack of packs) {
+        const list = byRoom.get(pack.roomId);
+        if (list) list.push(pack);
+        else byRoom.set(pack.roomId, [pack]);
+    }
+    return [...byRoom.values()].flat();
+}
+
+/** What the user has picked, as it was when the picker opened. */
+interface RecentUsage {
+    unicode: recent.RecentEmojiData;
+    images: recentImages.RecentPackImage[];
+}
+
+/** How many items Frequently Used shows: three rows of emoji, or two of stickers. */
+const RECENT_EMOJI_LIMIT = 24;
+const RECENT_STICKER_LIMIT = 8;
+
+/**
+ * Haven: Frequently Used's items, most used first. In the emoji picker, the custom emoji the user
+ * has picked are counted alongside unicode emoji (a tie goes to the unicode one, as it was the
+ * only kind counted before); in the sticker picker, it's the stickers picked. Only images in one
+ * of this picker's packs show, so one from a pack that's gone (or not favorited) doesn't.
+ */
+function buildRecents(
+    stickerMode: boolean,
+    usage: RecentUsage,
+    dataByPackCategory: Record<string, PickerEmoji[]>,
+): Array<string | PickerEmoji> {
+    const byMxc = new Map<string, PickerEmoji>();
+    for (const items of Object.values(dataByPackCategory)) {
+        for (const item of items) {
+            if (isCustomEmoji(item) && !byMxc.has(item.mxcUrl)) byMxc.set(item.mxcUrl, item);
+        }
+    }
+    const images = usage.images.flatMap(({ mxc, total }) => {
+        const item = byMxc.get(mxc);
+        return item ? [{ item, total }] : [];
+    });
+    if (stickerMode) return images.slice(0, RECENT_STICKER_LIMIT).map(({ item }) => item);
+
+    const unicode = usage.unicode;
+    const merged: Array<string | PickerEmoji> = [];
+    let u = 0;
+    let i = 0;
+    while (merged.length < RECENT_EMOJI_LIMIT && (u < unicode.length || i < images.length)) {
+        if (i >= images.length || (u < unicode.length && unicode[u].total >= images[i].total)) {
+            merged.push(unicode[u++].emoji);
+        } else {
+            merged.push(images[i++].item);
+        }
+    }
+    return merged;
+}
+
 function buildPackCategories(
     room: Room | undefined,
     usage: ImagePackUsage,
+    grouping: PickerGrouping,
+    onOpenPack: (sourceRoom: Room, stateKey: string) => void,
 ): { categories: Category[]; dataByCategory: Record<string, PickerEmoji[]> } {
     if (!room) return { categories: [], dataByCategory: {} };
 
     const userId = room.client.getSafeUserId();
-    const packs: RoomImagePack[] = getEmoticonPacks(room, usage);
+    let packs: RoomImagePack[] = getEmoticonPacks(room, usage);
+    if (grouping === "room") packs = groupPacksByRoom(packs);
 
     const categories: Category[] = [];
     const dataByCategory: Record<string, PickerEmoji[]> = {};
@@ -138,6 +212,19 @@ function buildPackCategories(
             iconUrl: avatarMxc ? thumbnailUrl(avatarMxc, room.client, RAIL_ICON_SIZE) : undefined,
             manageRoomId: manageable ? pack.roomId : undefined,
             manageStateKey: manageable ? pack.stateKey : undefined,
+            // Haven: the room or space the pack comes from, before its name. The name opens the
+            // pack in that room's Emoji & Stickers settings.
+            headerIcon: packRoom ? <RoomAvatar room={packRoom} size={HEADER_ROOM_AVATAR_SIZE} /> : undefined,
+            headerIconTitle: packRoom?.name,
+            onNameClick: packRoom ? () => onOpenPack(packRoom, pack.stateKey) : undefined,
+            railGroup:
+                grouping === "room"
+                    ? {
+                          id: pack.roomId,
+                          name: packRoom?.name ?? name,
+                          icon: packRoom ? <RoomAvatar room={packRoom} size={RAIL_ROOM_AVATAR_SIZE} /> : undefined,
+                      }
+                    : undefined,
         } as Category & { manageRoomId?: string; manageStateKey?: string });
         const imageSize = usage === "sticker" ? STICKER_IMAGE_SIZE : EMOJI_IMAGE_SIZE;
         dataByCategory[id] = imagesForUsage(pack, usage).map(({ shortcode, image }) => {
@@ -204,6 +291,16 @@ function buildPackCategories(
             emoji: "🖼️",
             iconUrl: avatarMxc ? (mediaFromMxc(avatarMxc, room.client).srcHttp ?? undefined) : undefined,
             isEmptyState: true,
+            headerIcon: <RoomAvatar room={room} size={HEADER_ROOM_AVATAR_SIZE} />,
+            headerIconTitle: room.name,
+            railGroup:
+                grouping === "room"
+                    ? {
+                          id: room.roomId,
+                          name: room.name,
+                          icon: <RoomAvatar room={room} size={RAIL_ROOM_AVATAR_SIZE} />,
+                      }
+                    : undefined,
         } as Category & { createRoomId: string });
         dataByCategory[id] = [];
     }
@@ -217,6 +314,20 @@ function openSettings(): void {
 
 function openManagePack(roomId: string, stateKey?: string): void {
     if (stateKey !== undefined) setPendingManagePackStateKey(stateKey);
+    // Haven: a space's settings are a different dialog from a room's.
+    const space = MatrixClientPeg.get()?.getRoom(roomId);
+    if (space?.isSpaceRoom()) {
+        // Loaded here rather than at the top: the space settings dialog brings in much of the app,
+        // which would make a loop with the timeline modules that show this picker.
+        void import("../components/views/dialogs/SpaceSettingsDialog").then(({ SpaceSettingsTab }) =>
+            dis.dispatch<OpenSpaceSettingsPayload>({
+                action: Action.OpenSpaceSettings,
+                space,
+                initialTabId: SpaceSettingsTab.EmojiStickers,
+            }),
+        );
+        return;
+    }
     dis.dispatch({
         action: "open_room_settings",
         room_id: roomId,
@@ -240,7 +351,6 @@ export function HavenEmojiPicker({
     disableCustomEmoji,
 }: IProps): React.ReactNode {
     const [filter, setFilter] = useState("");
-    const recentEmojis = useMemo(() => recent.get(), []);
     const skinToneProps = useEmojiSkinTone();
 
     const stickerMode = mode === "sticker";
@@ -253,9 +363,39 @@ export function HavenEmojiPicker({
     // AnimatedThumbnailSupport's own docs.
     const animatedCacheVersion = useAnimatedImageCacheVersion();
     const animatedThumbnailSupportVersion = useAnimatedThumbnailSupportVersion();
+    const grouping = useSettingValue("Haven.emojiPickerGrouping");
+    const onManageClick = useCallback(
+        (roomId: string, stateKey?: string) => {
+            onFinished();
+            openManagePack(roomId, stateKey);
+        },
+        [onFinished],
+    );
+    const onOpenPack = useCallback(
+        (sourceRoom: Room, stateKey: string) => onManageClick(sourceRoom.roomId, stateKey),
+        [onManageClick],
+    );
     const { categories: packCategories, dataByCategory: dataByPackCategory } = useMemo(
-        () => buildPackCategories(packRoom, packUsage),
-        [packRoom, packUsage, animatedCacheVersion, animatedThumbnailSupportVersion],
+        () => buildPackCategories(packRoom, packUsage, grouping, onOpenPack),
+        [packRoom, packUsage, grouping, onOpenPack, animatedCacheVersion, animatedThumbnailSupportVersion],
+    );
+
+    // Haven: Frequently Used, with the custom emoji (or, for the sticker picker, the stickers) the
+    // user picks most, among those this room's picker has. Read once on open, like stock's recents,
+    // so it doesn't reshuffle under the pointer while the picker stays open.
+    const recentUsage = useMemo<RecentUsage>(
+        () => ({ unicode: recent.getEntries(RECENT_EMOJI_LIMIT), images: recentImages.get(packUsage) }),
+        [packUsage],
+    );
+    const recentEmojis = useMemo(
+        () => buildRecents(stickerMode, recentUsage, dataByPackCategory),
+        [stickerMode, recentUsage, dataByPackCategory],
+    );
+    const onRecordRecentImage = useCallback(
+        (emoji: PickerEmoji) => {
+            if (isCustomEmoji(emoji)) recentImages.add(packUsage, emoji.mxcUrl);
+        },
+        [packUsage],
     );
 
     // Haven: sticker mode has no unicode-emoji grid to fall back on, unlike emoji mode - with zero
@@ -282,14 +422,6 @@ export function HavenEmojiPicker({
     const canCreatePack = useMemo(
         () => (room ? canManageImagePacks(room, room.client.getSafeUserId()) : false),
         [room],
-    );
-
-    const onManageClick = useCallback(
-        (roomId: string, stateKey?: string) => {
-            onFinished();
-            openManagePack(roomId, stateKey);
-        },
-        [onFinished],
     );
 
     const onOpenSettings = useCallback(() => {
@@ -392,8 +524,9 @@ export function HavenEmojiPicker({
             isEmojiDisabled={isEmojiDisabled}
             getAction={getWebRovingAction}
             onOpenSettings={onOpenSettings}
-            recentEmojis={stickerMode ? undefined : recentEmojis}
+            recentEmojis={recentEmojis}
             onRecordRecent={recent.add}
+            onRecordRecentImage={onRecordRecentImage}
             showQuickReactions={showQuickReactions ?? !stickerMode}
             mode={mode}
             extraCategories={stickerMode ? undefined : packCategories}

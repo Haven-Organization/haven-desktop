@@ -545,3 +545,39 @@
 .quickHeader .shortcode {
     line-height: 1;
 }
+
+/* Haven: a pack header's room avatar and its name, which can be a link to the pack's settings. */
+.categoryLabel {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-2x);
+    min-width: 0;
+}
+
+.categoryIcon {
+    display: flex;
+    flex-shrink: 0;
+}
+
+.categoryName,
+.categoryNameLink {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.categoryNameLink {
+    border: none;
+    padding: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+        text-decoration: underline;
+    }
+}

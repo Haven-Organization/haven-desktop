@@ -630,7 +630,10 @@ describe("EmojiPicker", function () {
                     return el!;
                 });
                 await userEvent.click(img.closest('[role="button"]')!);
-                expect(onChoose).toHaveBeenCalledWith(":cat:", expect.objectContaining({ imageUrl: "https://example.org/cat.png" }));
+                expect(onChoose).toHaveBeenCalledWith(
+                    ":cat:",
+                    expect.objectContaining({ imageUrl: "https://example.org/cat.png" }),
+                );
             });
         });
 
@@ -676,7 +679,151 @@ describe("EmojiPicker", function () {
                     return el!;
                 });
                 await userEvent.click(img.closest('[role="button"]')!);
-                expect(onChoose).toHaveBeenCalledWith(":s1:", expect.objectContaining({ imageUrl: "https://example.org/s1.png" }));
+                expect(onChoose).toHaveBeenCalledWith(
+                    ":s1:",
+                    expect.objectContaining({ imageUrl: "https://example.org/s1.png" }),
+                );
+            });
+        });
+
+        describe("sticker preview shelf", () => {
+            it("names the hovered sticker in a shelf at the bottom", async () => {
+                const sticker = { ...makePackEmoji(":s1:", "https://example.org/s1.png"), label: "A happy cat" };
+                const { container } = render(
+                    <EmojiPicker
+                        onChoose={() => false}
+                        onFinished={vi.fn()}
+                        mode="sticker"
+                        stickerCategories={[{ id: "pack:stickers", emoji: "🎨", name: "Stickers Pack" }]}
+                        dataByStickerCategory={{ "pack:stickers": [sticker] }}
+                    />,
+                );
+
+                const img = await waitFor(() => {
+                    const el = container.querySelector<HTMLImageElement>('img[alt="A happy cat"]');
+                    expect(el).toBeInTheDocument();
+                    return el!;
+                });
+                expect(container.querySelector(`.${styles.previewFooter}`)).not.toBeInTheDocument();
+                await userEvent.hover(img.closest('[role="button"]')!);
+                expect(container.querySelector(`.${styles.previewName}`)?.textContent).toBe("A happy cat");
+            });
+        });
+
+        describe("frequently used images", () => {
+            it("adds a Frequently Used section to the sticker picker once a sticker has been used", async () => {
+                const sticker = { ...makePackEmoji(":s1:", "https://example.org/s1.png"), label: "A happy cat" };
+                const props = {
+                    onChoose: () => true,
+                    onFinished: vi.fn(),
+                    mode: "sticker" as const,
+                    stickerCategories: [{ id: "pack:stickers", emoji: "🎨", name: "Stickers Pack" }],
+                    dataByStickerCategory: { "pack:stickers": [sticker] },
+                };
+                const { container, rerender } = render(<EmojiPicker {...props} />);
+                await waitFor(() =>
+                    expect(container.querySelector('[data-category-id="pack:stickers"]')).not.toBeNull(),
+                );
+                expect(container.querySelector('[data-category-id="recent"]')).toBeNull();
+
+                rerender(<EmojiPicker {...props} recentEmojis={[sticker]} />);
+                await waitFor(() => expect(container.querySelector('[data-category-id="recent"]')).not.toBeNull());
+                const headers = [...container.querySelectorAll("[data-category-id]")].map((el) =>
+                    el.getAttribute("data-category-id"),
+                );
+                expect(headers[0]).toBe("recent");
+            });
+
+            it("records a chosen image with onRecordRecentImage, not onRecordRecent", async () => {
+                const sticker = { ...makePackEmoji(":s1:", "https://example.org/s1.png"), label: "A happy cat" };
+                const onRecordRecent = vi.fn();
+                const onRecordRecentImage = vi.fn();
+                const { container } = render(
+                    <EmojiPicker
+                        onChoose={() => true}
+                        onFinished={vi.fn()}
+                        mode="sticker"
+                        stickerCategories={[{ id: "pack:stickers", emoji: "🎨", name: "Stickers Pack" }]}
+                        dataByStickerCategory={{ "pack:stickers": [sticker] }}
+                        onRecordRecent={onRecordRecent}
+                        onRecordRecentImage={onRecordRecentImage}
+                    />,
+                );
+                const img = await waitFor(() => {
+                    const el = container.querySelector<HTMLImageElement>('img[alt="A happy cat"]');
+                    expect(el).toBeInTheDocument();
+                    return el!;
+                });
+                await userEvent.click(img.closest('[role="button"]')!);
+                expect(onRecordRecentImage).toHaveBeenCalledWith(sticker);
+                expect(onRecordRecent).not.toHaveBeenCalled();
+            });
+        });
+
+        describe("pack headers", () => {
+            it("shows the header icon with its tooltip, and makes the name a link when onNameClick is set", async () => {
+                const onNameClick = vi.fn();
+                const { container } = render(
+                    <EmojiPicker
+                        onChoose={() => false}
+                        onFinished={vi.fn()}
+                        mode="sticker"
+                        stickerCategories={[
+                            {
+                                id: "pack:stickers",
+                                emoji: "🎨",
+                                name: "Stickers Pack",
+                                headerIcon: <span data-testid="room-avatar" />,
+                                headerIconTitle: "Cat Room",
+                                onNameClick,
+                            },
+                        ]}
+                        dataByStickerCategory={{
+                            "pack:stickers": [makePackEmoji(":s1:", "https://example.org/s1.png")],
+                        }}
+                    />,
+                );
+
+                const icon = await screen.findByTestId("room-avatar");
+                expect(icon.parentElement).toHaveAttribute("title", "Cat Room");
+                const heading = container.querySelector(`.${styles.categoryLabel}`)!;
+                await userEvent.click(heading.querySelector("button")!);
+                expect(onNameClick).toHaveBeenCalled();
+            });
+        });
+
+        describe("rail groups", () => {
+            const grouped = (id: string, name: string, group?: string): Category => ({
+                id,
+                emoji: "📦",
+                name,
+                railGroup: group ? { id: group, name: `Room ${group}` } : undefined,
+            });
+
+            it("gives neighbouring categories in one group a single rail button that scrolls to the first", () => {
+                const categories = [
+                    grouped("pack:a1", "A1", "a"),
+                    grouped("pack:a2", "A2", "a"),
+                    grouped("pack:b", "B"),
+                ];
+                const { container } = render(
+                    <EmojiPicker
+                        onChoose={() => false}
+                        onFinished={vi.fn()}
+                        mode="sticker"
+                        stickerCategories={categories}
+                        dataByStickerCategory={{
+                            "pack:a1": [makePackEmoji(":a1:", "https://example.org/a1.png")],
+                            "pack:a2": [makePackEmoji(":a2:", "https://example.org/a2.png")],
+                            "pack:b": [makePackEmoji(":b:", "https://example.org/b.png")],
+                        }}
+                    />,
+                );
+
+                const titles = Array.from(container.querySelectorAll('nav[role="tablist"] > button')).map((tab) =>
+                    tab.getAttribute("title"),
+                );
+                expect(titles).toEqual(["Room a", "B"]);
             });
         });
 
@@ -725,7 +872,9 @@ describe("EmojiPicker", function () {
                         onFinished={vi.fn()}
                         extraCategories={[{ id: "pack:empty", emoji: "📦", name: "Empty Pack", isEmptyState: true }]}
                         dataByExtraCategory={{}}
-                        renderEmptyStateCategory={(category) => <div data-testid="empty-state">{category.name} is empty</div>}
+                        renderEmptyStateCategory={(category) => (
+                            <div data-testid="empty-state">{category.name} is empty</div>
+                        )}
                     />,
                 );
 

@@ -10,6 +10,7 @@ export {
     type EmojiPickerProps,
     type Category,
     type CategoryKey,
+    type CategoryRailGroup,
     categoryName,
 } from "./EmojiPicker";
 export { type PickerEmoji } from "./Emoji";

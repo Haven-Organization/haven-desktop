@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen } from "test-utils-rtl";
+import { act, render, screen, waitFor } from "test-utils-rtl";
 import userEvent from "@testing-library/user-event";
 import { stubClient, mkStubRoom } from "test-utils";
 
@@ -22,6 +22,9 @@ import { consumePendingManagePackStateKey } from "../utils/pendingManagePack";
 import dis from "../dispatcher/dispatcher";
 import { Action } from "../dispatcher/actions";
 import * as recent from "./recent";
+import * as recentImages from "./recentImages";
+import SettingsStore from "../settings/SettingsStore";
+import { SpaceSettingsTab } from "../components/views/dialogs/SpaceSettingsDialog";
 
 vi.mock("../dispatcher/dispatcher");
 
@@ -90,6 +93,87 @@ describe("HavenEmojiPicker", () => {
         const items = capturedProps.dataByExtraCategory[category.id];
         expect(items).toHaveLength(1);
         expect(items[0].shortcodes).toEqual(["tada"]);
+    });
+
+    describe("grouping by room", () => {
+        function setUpTwoRooms(): { room: ReturnType<typeof mkStubRoom>; other: ReturnType<typeof mkStubRoom> } {
+            const room = mkStubRoom("!room:example.org", "Room", client);
+            const other = mkStubRoom("!other:example.org", "Other Room", client);
+            vi.mocked(client.getRoom).mockImplementation((id) =>
+                id === room.roomId ? room : id === other.roomId ? other : null,
+            );
+            // Room A's packs are split up by Other Room's in the order getEmoticonPacks gives
+            vi.spyOn(ImagePacks, "getEmoticonPacks").mockReturnValue([
+                makePack({ roomId: room.roomId, stateKey: "a1" }),
+                makePack({ roomId: other.roomId, stateKey: "b" }),
+                makePack({ roomId: room.roomId, stateKey: "a2" }),
+            ]);
+            vi.spyOn(ImagePacks, "getRoomImagePacks").mockReturnValue([makePack()]);
+            vi.spyOn(ImagePacks, "canManageImagePacks").mockReturnValue(false);
+            vi.spyOn(ImagePacks, "packDisplayName").mockImplementation((_content, stateKey) => `Pack ${stateKey}`);
+            vi.spyOn(ImagePacks, "getPackAvatarMxc").mockReturnValue(undefined);
+            vi.spyOn(ImagePacks, "imagesForUsage").mockReturnValue([]);
+            return { room, other };
+        }
+
+        it("puts each room's packs together under one rail group by default", () => {
+            const { room, other } = setUpTwoRooms();
+
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} />);
+
+            const categories = capturedProps.extraCategories;
+            expect(categories.map((c: any) => c.name)).toEqual(["Pack a1", "Pack a2", "Pack b"]);
+            expect(categories.map((c: any) => c.railGroup?.id)).toEqual([room.roomId, room.roomId, other.roomId]);
+            expect(categories[2].railGroup.name).toBe("Other Room");
+            expect(categories[2].headerIconTitle).toBe("Other Room");
+        });
+
+        it("keeps one rail button per pack when set to group by pack", () => {
+            const { room } = setUpTwoRooms();
+            const realGetValue = SettingsStore.getValue;
+            vi.spyOn(SettingsStore, "getValue").mockImplementation((name: string, ...rest: any[]) =>
+                name === "Haven.emojiPickerGrouping"
+                    ? "pack"
+                    : (realGetValue as any).call(SettingsStore, name, ...rest),
+            );
+
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} />);
+
+            const categories = capturedProps.extraCategories;
+            expect(categories.map((c: any) => c.name)).toEqual(["Pack a1", "Pack b", "Pack a2"]);
+            expect(categories.every((c: any) => c.railGroup === undefined)).toBe(true);
+        });
+
+        it("opens a pack's room settings on that pack when its name is clicked", () => {
+            const { room, other } = setUpTwoRooms();
+            const onFinished = vi.fn();
+
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={onFinished} room={room} />);
+            capturedProps.extraCategories[2].onNameClick();
+
+            expect(onFinished).toHaveBeenCalled();
+            expect(consumePendingManagePackStateKey()).toBe("b");
+            expect(dis.dispatch).toHaveBeenCalledWith(expect.objectContaining({ room_id: other.roomId }));
+        });
+
+        it("opens a space's pack in the space's settings, on its Emoji & Stickers tab", async () => {
+            const { room, other } = setUpTwoRooms();
+            vi.spyOn(other, "isSpaceRoom").mockReturnValue(true);
+
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} />);
+            capturedProps.extraCategories[2].onNameClick();
+
+            await waitFor(() =>
+                expect(dis.dispatch).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        action: Action.OpenSpaceSettings,
+                        space: other,
+                        initialTabId: SpaceSettingsTab.EmojiStickers,
+                    }),
+                ),
+            );
+            expect(consumePendingManagePackStateKey()).toBe("b");
+        });
     });
 
     it("falls back to the full-original image for an animated pack image when animated-thumbnail support is unconfirmed", () => {
@@ -189,6 +273,79 @@ describe("HavenEmojiPicker", () => {
         expect(capturedProps.stickerCategories).toHaveLength(1);
         expect(capturedProps.stickerCategories[0].isEmptyState).toBe(true);
         expect(capturedProps.dataByStickerCategory[capturedProps.stickerCategories[0].id]).toEqual([]);
+    });
+
+    describe("frequently used", () => {
+        function setUpPack(shortcodes: string[]): ReturnType<typeof mkStubRoom> {
+            const room = mkStubRoom("!room:example.org", "Room", client);
+            const pack = makePack();
+            vi.spyOn(ImagePacks, "getEmoticonPacks").mockReturnValue([pack]);
+            vi.spyOn(ImagePacks, "getRoomImagePacks").mockReturnValue([pack]);
+            vi.spyOn(ImagePacks, "canManageImagePacks").mockReturnValue(false);
+            vi.spyOn(ImagePacks, "packDisplayName").mockReturnValue("Party Pack");
+            vi.spyOn(ImagePacks, "getPackAvatarMxc").mockReturnValue(undefined);
+            vi.spyOn(ImagePacks, "imagesForUsage").mockReturnValue(
+                shortcodes.map((shortcode) => ({
+                    shortcode,
+                    image: { url: `mxc://example.org/${shortcode}` },
+                })) as never,
+            );
+            return room;
+        }
+
+        function recentLabels(): string[] {
+            return capturedProps.recentEmojis.map((entry: any) =>
+                typeof entry === "string" ? entry : entry.shortcodes[0],
+            );
+        }
+
+        it("counts custom emoji alongside unicode emoji, most used first", () => {
+            const room = setUpPack(["cat", "dog"]);
+            vi.spyOn(recent, "getEntries").mockReturnValue([
+                { emoji: "👍", total: 5 },
+                { emoji: "😀", total: 2 },
+            ]);
+            const getImages = vi.spyOn(recentImages, "get").mockReturnValue([
+                { mxc: "mxc://example.org/dog", total: 7 },
+                { mxc: "mxc://example.org/cat", total: 2 },
+                { mxc: "mxc://example.org/gone", total: 9 },
+            ]);
+
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} />);
+
+            expect(getImages).toHaveBeenCalledWith("emoticon");
+            // An image from a pack the picker doesn't have isn't shown; a tie goes to the unicode emoji.
+            expect(recentLabels()).toEqual(["dog", "👍", "😀", "cat"]);
+        });
+
+        it("records a custom emoji picked", () => {
+            const room = setUpPack(["cat"]);
+            const add = vi.spyOn(recentImages, "add").mockImplementation(() => {});
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} />);
+
+            capturedProps.onRecordRecentImage(
+                makeCustomEmoji("cat", "mxc://example.org/cat", "Party Pack", "!room:example.org", "packA"),
+            );
+            expect(add).toHaveBeenCalledWith("emoticon", "mxc://example.org/cat");
+        });
+
+        it("shows the stickers picked most in the sticker picker, without unicode emoji", () => {
+            const room = setUpPack(["cat", "dog"]);
+            vi.spyOn(recent, "getEntries").mockReturnValue([{ emoji: "👍", total: 50 }]);
+            const getImages = vi
+                .spyOn(recentImages, "get")
+                .mockReturnValue([{ mxc: "mxc://example.org/cat", total: 3 }]);
+            const add = vi.spyOn(recentImages, "add").mockImplementation(() => {});
+
+            render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} mode="sticker" />);
+
+            expect(getImages).toHaveBeenCalledWith("sticker");
+            expect(recentLabels()).toEqual(["cat"]);
+            capturedProps.onRecordRecentImage(
+                makeCustomEmoji("dog", "mxc://example.org/dog", "Party Pack", "!room:example.org", "packA"),
+            );
+            expect(add).toHaveBeenCalledWith("sticker", "mxc://example.org/dog");
+        });
     });
 
     it("passes a plain unicode choice straight through to onChoose", () => {

@@ -7,7 +7,7 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-import React, { useCallback, useRef } from "react";
+import React, { useCallback, useMemo, useRef } from "react";
 import classNames from "classnames";
 import SettingsIcon from "@vector-im/compound-design-tokens/assets/web/icons/settings";
 
@@ -74,6 +74,39 @@ const getDefaultAction = (ev: React.KeyboardEvent): RovingAction | undefined => 
     }
 };
 
+/** Haven: one button on the rail - a single category, or several that share a rail group. */
+interface RailEntry {
+    key: string;
+    categories: Category[];
+    name: string;
+    icon: React.ReactNode;
+}
+
+/** Haven: collapses categories next to each other with the same rail group into one entry. */
+function buildRailEntries(categories: Category[]): RailEntry[] {
+    const entries: RailEntry[] = [];
+    for (const category of categories) {
+        const last = entries[entries.length - 1];
+        const group = category.railGroup;
+        if (group && last?.key === `group:${group.id}`) {
+            last.categories.push(category);
+            continue;
+        }
+        const ownIcon = category.iconUrl ? (
+            <img src={category.iconUrl} alt="" className={styles.anchorIcon} />
+        ) : (
+            category.emoji
+        );
+        entries.push({
+            key: group ? `group:${group.id}` : category.id,
+            categories: [category],
+            name: group ? group.name : categoryName(category),
+            icon: group?.icon ? <span className={styles.anchorIcon}>{group.icon}</span> : ownIcon,
+        });
+    }
+    return entries;
+}
+
 /**
  * The tab bar at the top of the emoji picker with a tab for each category.
  */
@@ -87,37 +120,48 @@ export const Tabs: React.FC<Props> = ({
     onOpenSettings,
     stockLayout = false,
 }) => {
+    const entries = useMemo(() => buildRailEntries(categories), [categories]);
+
+    /** The first category of an entry that can be scrolled to, if any. */
+    const firstEnabled = useCallback(
+        (entry: RailEntry): Category | undefined =>
+            entry.categories.find((category) => enabledCategories.includes(category.id)),
+        [enabledCategories],
+    );
+
     const findNearestEnabled = useCallback(
         (index: number, delta: number): number | undefined => {
-            index += categories.length;
-            const cats = [...categories, ...categories, ...categories];
+            index += entries.length;
+            const all = [...entries, ...entries, ...entries];
 
-            while (index < cats.length && index >= 0) {
-                if (enabledCategories.includes(cats[index].id)) return index % categories.length;
+            while (index < all.length && index >= 0) {
+                if (firstEnabled(all[index])) return index % entries.length;
                 index += delta > 0 ? 1 : -1;
             }
         },
-        [categories, enabledCategories],
+        [entries, firstEnabled],
     );
 
     const changeCategoryAbsolute = useCallback(
         (index: number, delta = 1): void => {
-            const category = categories[findNearestEnabled(index, delta)!];
+            const entry = entries[findNearestEnabled(index, delta)!];
+            const category = entry && firstEnabled(entry);
             if (category) {
                 onAnchorClick(category.id);
-                tabRefs.current[category.id]?.current?.focus();
+                tabRefs.current[entry.key]?.current?.focus();
             }
         },
-        [categories, findNearestEnabled, onAnchorClick],
+        [entries, findNearestEnabled, firstEnabled, onAnchorClick],
     );
+
+    const selectedIndex = entries.findIndex((entry) => entry.categories.some((c) => c.id === selectedCategory));
 
     const changeCategoryRelative = useCallback(
         (delta: number): void => {
             // Move to the next/previous category using the selected as the current.
-            const current = categories.findIndex((c) => c.id === selectedCategory);
-            changeCategoryAbsolute(current + delta, delta);
+            changeCategoryAbsolute(selectedIndex + delta, delta);
         },
-        [categories, selectedCategory, changeCategoryAbsolute],
+        [selectedIndex, changeCategoryAbsolute],
     );
 
     // Implements ARIA Tabs with Automatic Activation pattern
@@ -139,7 +183,7 @@ export const Tabs: React.FC<Props> = ({
                     changeCategoryAbsolute(0);
                     break;
                 case RovingAction.End:
-                    changeCategoryAbsolute(categories.length - 1, -1);
+                    changeCategoryAbsolute(entries.length - 1, -1);
                     break;
                 default:
                     handled = false;
@@ -150,22 +194,22 @@ export const Tabs: React.FC<Props> = ({
                 ev.stopPropagation();
             }
         },
-        [getAction, changeCategoryRelative, changeCategoryAbsolute, categories.length],
+        [getAction, changeCategoryRelative, changeCategoryAbsolute, entries.length],
     );
 
     // Haven: was gated on `!tabRefs.current.recent` - a one-time-population guard that assumed
     // "recent" is always among `categories`, which sticker mode's own category list never includes
-    // (see EmojiPicker.tsx's own mode doc). Keyed on the actual category id set instead, so this
-    // still only (re-)populates when the categories genuinely changed, in either mode.
-    const tabRefs = useRef({} as Record<CategoryKey, React.RefObject<HTMLButtonElement | null>>);
-    const categoryIdsKey = categories.map((c) => c.id).join(",");
+    // (see EmojiPicker.tsx's own mode doc). Keyed on the actual rail entries instead, so this still
+    // only (re-)populates when they genuinely changed, in either mode.
+    const tabRefs = useRef({} as Record<string, React.RefObject<HTMLButtonElement | null>>);
+    const entryKeys = entries.map((entry) => entry.key).join(",");
     const populatedKeyRef = useRef<string>("");
-    if (populatedKeyRef.current !== categoryIdsKey) {
-        populatedKeyRef.current = categoryIdsKey;
+    if (populatedKeyRef.current !== entryKeys) {
+        populatedKeyRef.current = entryKeys;
         tabRefs.current = {};
-        for (const category of categories) {
+        for (const entry of entries) {
             // oxlint-disable-next-line react/immutability
-            tabRefs.current[category.id] = React.createRef<HTMLButtonElement>();
+            tabRefs.current[entry.key] = React.createRef<HTMLButtonElement>();
         }
     }
 
@@ -176,34 +220,32 @@ export const Tabs: React.FC<Props> = ({
             aria-label={_t("emoji|categories")}
             onKeyDown={onKeyDown}
         >
-            {categories.map((category) => {
+            {entries.map((entry, index) => {
+                const selected = index === selectedIndex;
+                const target = firstEnabled(entry);
                 const classes = classNames(styles.anchor, {
                     [styles.anchorStock]: stockLayout,
-                    [styles.anchorSelected]: category.id === selectedCategory,
+                    [styles.anchorSelected]: selected,
                 });
                 return (
                     <button
                         type="button"
-                        disabled={!enabledCategories.includes(category.id)}
-                        key={category.id}
-                        ref={tabRefs.current[category.id]}
+                        disabled={!target}
+                        key={entry.key}
+                        ref={tabRefs.current[entry.key]}
                         className={classes}
-                        onClick={() => onAnchorClick(category.id)}
-                        title={categoryName(category)}
+                        onClick={() => target && onAnchorClick(target.id)}
+                        title={entry.name}
                         role="tab"
-                        tabIndex={category.id === selectedCategory ? 0 : -1} // roving
-                        aria-selected={category.id === selectedCategory}
+                        tabIndex={selected ? 0 : -1} // roving
+                        aria-selected={selected}
                         // Normally with tabs, this would be the ID of a tabpanel role but this isn't a real
                         // tab control, it controls a scroller and virtuoso doesn't render sections that are
                         // off screen so they may not be in the DOM anyway. We point it at the whole scrollable
                         // region instead.
                         aria-controls={pickerBodyId}
                     >
-                        {category.iconUrl ? (
-                            <img src={category.iconUrl} alt="" className={styles.anchorIcon} />
-                        ) : (
-                            category.emoji
-                        )}
+                        {entry.icon}
                     </button>
                 );
             })}
