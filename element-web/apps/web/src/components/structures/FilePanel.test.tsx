@@ -11,6 +11,7 @@ Please see LICENSE files in the repository root for full details.
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import React from "react";
 import {
+    Direction,
     EventStatus,
     EventTimelineSet,
     Filter,
@@ -136,6 +137,20 @@ describe("FilePanel", () => {
 
             expect(spy).toHaveBeenCalledWith(expect.any(Filter), { includeThreadedEvents: true });
             expect(spy.mock.results[0].value.includeThreadedEvents).toBe(true);
+        });
+
+        it("starts loading older files from the latest sync", async () => {
+            vi.spyOn(cli.store, "getSyncToken").mockReturnValue("s_sync");
+            const spy = vi.spyOn(room, "getOrCreateFilteredTimelineSet");
+
+            render(
+                <FilePanel roomId={room.roomId} onClose={vi.fn()} />,
+                clientAndSDKContextRenderOptions(cli, SDKContextClass.instance),
+            );
+            await screen.findByText("No files in this room");
+
+            const liveTimeline = (spy.mock.results[0].value as EventTimelineSet).getLiveTimeline();
+            expect(liveTimeline.getPaginationToken(Direction.Backward)).toBe("s_sync");
         });
 
         it("shows a file being sent in a thread", async () => {

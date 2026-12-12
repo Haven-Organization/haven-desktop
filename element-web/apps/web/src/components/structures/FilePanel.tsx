@@ -12,7 +12,7 @@ import {
     Filter,
     type EventTimelineSet,
     type IRoomTimelineData,
-    type Direction,
+    Direction,
     type MatrixEvent,
     MatrixEventEvent,
     type Room,
@@ -35,6 +35,9 @@ import Measured from "../views/elements/Measured";
 import EmptyState from "../views/right_panel/EmptyState";
 import { ScopedRoomContextProvider } from "../../contexts/ScopedRoomContext.tsx";
 import { EventPresentationContextProvider } from "../../utils/EventPresentationContextProvider";
+
+// haven patch: file timeline sets whose starting point has already been checked, see fetchFileEventsServer
+const startedFileTimelineSets = new WeakSet<EventTimelineSet>();
 
 interface IProps {
     roomId: string;
@@ -162,7 +165,23 @@ class FilePanel extends React.Component<IProps, IState> {
         });
 
         filter.filterId = await client.getOrCreateFilter("FILTER_FILES_" + client.credentials.userId, filter);
-        return room.getOrCreateFilteredTimelineSet(filter, { includeThreadedEvents: true });
+        const timelineSet = room.getOrCreateFilteredTimelineSet(filter, { includeThreadedEvents: true });
+
+        // haven patch: with includeThreadedEvents the SDK starts the set from the live timeline's forward
+        // token, which sync never sets, so the set looks like it is at the start of the room and older files
+        // never load. Start it from the latest sync token instead, which /messages accepts.
+        const liveTimeline = timelineSet.getLiveTimeline();
+        const syncToken = client.store.getSyncToken();
+        if (syncToken && !startedFileTimelineSets.has(timelineSet)) {
+            startedFileTimelineSets.add(timelineSet);
+            if (
+                !liveTimeline.getPaginationToken(Direction.Backward) &&
+                !liveTimeline.getNeighbouringTimeline(Direction.Backward)
+            ) {
+                liveTimeline.setPaginationToken(syncToken, Direction.Backward);
+            }
+        }
+        return timelineSet;
     }
 
     private onPaginationRequest = (
