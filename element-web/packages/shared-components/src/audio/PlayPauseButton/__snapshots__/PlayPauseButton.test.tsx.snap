@@ -31,7 +31,7 @@ exports[`PlayPauseButton > renders the button in default state 1`] = `
   </button>
   <span
     class="_tooltip_1a21r_8 _invisible_1a21r_21"
-    style="position: absolute;"
+    style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
   >
     <span
       class="_clamp_1a21r_28"
@@ -75,7 +75,7 @@ exports[`PlayPauseButton > renders the button in disabled state 1`] = `
   </button>
   <span
     class="_tooltip_1a21r_8 _invisible_1a21r_21"
-    style="position: absolute;"
+    style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
   >
     <span
       class="_clamp_1a21r_28"
@@ -119,7 +119,7 @@ exports[`PlayPauseButton > renders the button in playing state 1`] = `
   </button>
   <span
     class="_tooltip_1a21r_8 _invisible_1a21r_21"
-    style="position: absolute;"
+    style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
   >
     <span
       class="_clamp_1a21r_28"

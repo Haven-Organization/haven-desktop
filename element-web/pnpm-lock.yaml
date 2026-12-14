@@ -290,7 +290,7 @@ patchedDependencies:
   '@storybook/react@10.6.9': 544eb702406c645a0674377a638d35917f3da20947e5f7f1329f00ce85ba255c
   '@tanstack/virtual-core@3': 764c42cedcc501c8f5ee54723bbc3ca26a8a59d35f5b35a9ec6afdc3436149e7
   '@types/auto-launch': b60dc9846a11a1684ce52c55493f29ea398d3dc44b88f66ab44e9843d6c01538
-  '@vector-im/compound-web@10.5.0': 41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245
+  '@vector-im/compound-web@10.5.0': 92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99
   '@vector-im/matrix-wysiwyg': 7bdf6150f2905bc2f055a6bcaa7b9d78fa7ffde82e800bcc454ac7b0096bd65e
   knip: b6261929beedee701787dd4061927d6a96fd102b4e2042f45a462413bf241515
   linkify-html: 1761c1eabe25d9fae83f74f27a20b3d24515840a4a8747bb04828df46bcfdea2
@@ -549,7 +549,7 @@ importers:
         version: 11.3.0(@types/react@19.3.3)(react@19.3.1)
       '@vector-im/compound-web':
         specifier: 'catalog:'
-        version: 10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
+        version: 10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
       '@vector-im/matrix-wysiwyg':
         specifier: 2.40.0
         version: 2.40.0(patch_hash=7bdf6150f2905bc2f055a6bcaa7b9d78fa7ffde82e800bcc454ac7b0096bd65e)(react@19.3.1)
@@ -1045,7 +1045,7 @@ importers:
         version: 11.3.0(@types/react@19.3.3)(react@19.3.1)
       '@vector-im/compound-web':
         specifier: ^10.0.0
-        version: 10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
+        version: 10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
       motion:
         specifier: ^14.0.0
         version: 14.14.0(react-dom@19.3.1)(react@19.3.1)
@@ -1124,7 +1124,7 @@ importers:
         version: 11.3.0(@types/react@19.3.3)(react@19.3.1)
       '@vector-im/compound-web':
         specifier: ^10.0.0
-        version: 10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
+        version: 10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
       styled-components:
         specifier: ^6.1.18
         version: 6.7.0(react-dom@19.3.1)(react@19.3.1)
@@ -1195,7 +1195,7 @@ importers:
         version: 11.3.0(@types/react@19.3.3)(react@19.3.1)
       '@vector-im/compound-web':
         specifier: ^10.0.0
-        version: 10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
+        version: 10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
       matrix-widget-api:
         specifier: ^1.20.0
         version: 1.20.0
@@ -1514,7 +1514,7 @@ importers:
         version: typescript@7.0.2
       '@vector-im/compound-web':
         specifier: 'catalog:'
-        version: 10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
+        version: 10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.3.0(vite@8.4.0)
@@ -15506,7 +15506,7 @@ snapshots:
   '@element-hq/element-call-component@0.29.0(@vector-im/compound-design-tokens@11.3.0)(@vector-im/compound-web@10.5.0)(matrix-js-sdk@https://codeload.github.com/matrix-org/matrix-js-sdk/tar.gz/6642a605d9320a80057df5493375ee64a23d7777)(react-dom@19.3.1)(react@19.3.1)':
     dependencies:
       '@vector-im/compound-design-tokens': 11.3.0(@types/react@19.3.3)(react@19.3.1)
-      '@vector-im/compound-web': 10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
+      '@vector-im/compound-web': 10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)
       matrix-js-sdk: https://codeload.github.com/matrix-org/matrix-js-sdk/tar.gz/6642a605d9320a80057df5493375ee64a23d7777(patch_hash=6067bd3dfd864e72e1728e87a52965f14a596b557b8be0023a755e7fb9e40c5c)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -18840,7 +18840,7 @@ snapshots:
       '@types/react': 19.3.3
       react: 19.3.1
 
-  '@vector-im/compound-web@10.5.0(patch_hash=41a0e68de036e999f98913c89c6dfb0a1a21545b9de29218b83ea81eabed2245)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)':
+  '@vector-im/compound-web@10.5.0(patch_hash=92f3292468ba524ef48d1673dd6f69924134e505d7ce7ec0fe129daf60621c99)(@fontsource/inconsolata@5.3.0)(@fontsource/inter@5.3.0)(@types/react-dom@19.3.0)(@types/react@19.3.3)(@vector-im/compound-design-tokens@11.3.0)(react-dom@19.3.1)(react@19.3.1)':
     dependencies:
       '@floating-ui/react': 0.27.20(react-dom@19.3.1)(react@19.3.1)
       '@floating-ui/react-dom': 2.1.9(react-dom@19.3.1)(react@19.3.1)

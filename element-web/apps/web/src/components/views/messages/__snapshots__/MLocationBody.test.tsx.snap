@@ -69,7 +69,7 @@ exports[`MLocationBody > <MLocationBody> > without error > renders map correctly
     </div>
     <span
       class="_tooltip _invisible"
-      style="position: absolute;"
+      style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
     >
       <span
         class="_clamp"
@@ -123,7 +123,7 @@ exports[`MLocationBody > <MLocationBody> > without error > renders marker correc
     </div>
     <span
       class="_tooltip _invisible"
-      style="position: absolute;"
+      style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
     >
       <span
         class="_clamp"

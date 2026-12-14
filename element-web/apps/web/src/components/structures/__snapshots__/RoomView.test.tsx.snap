@@ -572,7 +572,7 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
               </svg>
               <span
                 class="_tooltip _invisible"
-                style="position: absolute;"
+                style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
               >
                 <span
                   class="_clamp"
@@ -783,7 +783,7 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
               </button>
               <span
                 class="_tooltip _invisible"
-                style="position: absolute;"
+                style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
               >
                 <span
                   class="_clamp"
@@ -887,7 +887,7 @@ exports[`RoomView > for a local room > in state NEW > that is encrypted > should
             </svg>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -1231,7 +1231,7 @@ exports[`RoomView > for a local room > in state NEW > that is encrypted > should
               </button>
               <span
                 class="_tooltip _invisible"
-                style="position: absolute;"
+                style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
               >
                 <span
                   class="_clamp"
@@ -1435,7 +1435,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -1473,7 +1473,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -1512,7 +1512,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -1551,7 +1551,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -1578,7 +1578,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
             </div>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -1730,7 +1730,7 @@ exports[`RoomView > should hide the header when hideHeader=true 1`] = `
                 </svg>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -1941,7 +1941,7 @@ exports[`RoomView > should hide the header when hideHeader=true 1`] = `
                 </button>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -2073,7 +2073,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2111,7 +2111,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2150,7 +2150,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2189,7 +2189,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2216,7 +2216,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
             </div>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -2298,7 +2298,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                 </svg>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -2509,7 +2509,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                 </button>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -2641,7 +2641,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2679,7 +2679,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2718,7 +2718,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2757,7 +2757,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -2784,7 +2784,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
             </div>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -2866,7 +2866,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                 </svg>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -3077,7 +3077,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                 </button>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -3209,7 +3209,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3247,7 +3247,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3286,7 +3286,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3325,7 +3325,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3352,7 +3352,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
             </div>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -3477,7 +3477,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 </svg>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -3518,7 +3518,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3556,7 +3556,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3595,7 +3595,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3634,7 +3634,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -3661,7 +3661,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
             </div>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -3753,7 +3753,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 </span>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -3964,7 +3964,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 </button>
                 <span
                   class="_tooltip _invisible"
-                  style="position: absolute;"
+                  style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                 >
                   <span
                     class="_clamp"
@@ -4127,7 +4127,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -4166,7 +4166,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -4205,7 +4205,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -4232,7 +4232,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
             </div>
             <span
               class="_tooltip _invisible"
-              style="position: absolute;"
+              style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
             >
               <span
                 class="_clamp"
@@ -4345,7 +4345,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
               </button>
               <span
                 class="_tooltip _invisible"
-                style="position: absolute;"
+                style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
               >
                 <span
                   class="_clamp"
@@ -4405,7 +4405,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                     </svg>
                     <span
                       class="_tooltip _invisible"
-                      style="position: absolute;"
+                      style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                     >
                       <span
                         class="_clamp"
@@ -4616,7 +4616,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                     </button>
                     <span
                       class="_tooltip _invisible"
-                      style="position: absolute;"
+                      style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
                     >
                       <span
                         class="_clamp"

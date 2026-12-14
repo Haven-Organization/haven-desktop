@@ -25,7 +25,7 @@ exports[`link-tooltip > wraps single anchor 1`] = `
     </span>
     <span
       class="_tooltip_6bwuf_8 _invisible_6bwuf_21"
-      style="position: absolute;"
+      style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
     >
       <span
         class="_clamp_6bwuf_28"

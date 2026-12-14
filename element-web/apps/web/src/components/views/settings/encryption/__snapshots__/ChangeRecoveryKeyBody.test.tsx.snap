@@ -79,7 +79,7 @@ exports[`<ChangeRecoveryKeyBody /> > flow to change the recovery key > should as
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -204,7 +204,7 @@ exports[`<ChangeRecoveryKeyBody /> > flow to change the recovery key > should as
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -451,7 +451,7 @@ exports[`<ChangeRecoveryKeyBody /> > flow to set up a recovery key > should ask 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"
@@ -576,7 +576,7 @@ exports[`<ChangeRecoveryKeyBody /> > flow to set up a recovery key > should ask 
           </button>
           <span
             class="_tooltip _invisible"
-            style="position: absolute;"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
           >
             <span
               class="_clamp"

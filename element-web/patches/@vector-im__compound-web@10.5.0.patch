@@ -69,7 +69,7 @@ index 5c10580..62bea59 100644
 -	if (!open && purpose !== "label") return null;
 +	if (!open && purpose === "label") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
 +		className: (0, classnames.default)(require_Tooltip_module.default.tooltip, require_Tooltip_module.default.invisible),
-+		style: { position: "absolute" },
++		style: { position: "absolute", top: 0, left: 0, width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
 +		children
 +	});
 +	if (!open) return null;
@@ -96,7 +96,7 @@ index 05b6a45..711c342 100644
 -	if (!open && purpose !== "label") return null;
 +	if (!open && purpose === "label") return /* @__PURE__ */ jsx("span", {
 +		className: classNames(Tooltip_module_default.tooltip, Tooltip_module_default.invisible),
-+		style: { position: "absolute" },
++		style: { position: "absolute", top: 0, left: 0, width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
 +		children
 +	});
 +	if (!open) return null;
@@ -179,7 +179,7 @@ index faf73d8..af61049 100644
 +    // menu buttons, each wrapped in a label tooltip via IconButton's `tooltip` prop, were
 +    // overflowing their row and squeezing the room name down to zero width).
 +    return (
-+      <span className={classNames(styles.tooltip, styles.invisible)} style={{ position: "absolute" }}>
++      <span className={classNames(styles.tooltip, styles.invisible)} style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>
 +        {children}
 +      </span>
 +    );
