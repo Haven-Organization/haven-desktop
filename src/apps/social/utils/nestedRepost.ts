@@ -128,6 +128,18 @@ function isBareRepost(content: Content, relation: RepostRelation): boolean {
 const BARE_REPOST_MSGTYPES = new Set(["m.text", "m.notice", "m.emote"]);
 
 /**
+ * Whether `content` is a plain MSC4501 repost of `eventId`'s post with nothing of the reposter's
+ * own, as opposed to a quote post. Networks count quotes separately, so only these count toward a
+ * post's reposts.
+ */
+export function isPureRepostOf(content: Content | undefined, eventId?: string): boolean {
+    const relation = content?.[MSC4501_RELATES_TO_KEY] as RepostRelation | undefined;
+    if (relation?.rel_type !== MSC4501_REL_TYPE_REPOST || typeof relation.event_id !== "string") return false;
+    if (eventId !== undefined && relation.event_id !== eventId) return false;
+    return isBareRepost(content!, relation);
+}
+
+/**
  * For a plain repost (one with no words or media of the reposter's own), the post it reposted, so
  * reposting it can repost that post instead. undefined for anything else: an ordinary post, a quote
  * post (whose words are the point of reposting it), or a repost without a copy to fall back on.

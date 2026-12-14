@@ -108,6 +108,7 @@ import { type RepostContent, sendRepost, sendPostReadReceipt } from "../utils/so
 import { tryRouteSocialPermalink } from "../utils/permalinkRouting";
 import { onPostReactionsLoaded } from "../utils/postReactions";
 import { useDirectReplyCount } from "../utils/threadReplies";
+import { baseEmoji, combinedCount, useMatrixReposters, usePostCounts } from "../utils/postCounts";
 import { holdScrollPosition } from "../utils/holdScrollPosition";
 import { calculateRoomVia } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import { useProfileRoomLink } from "../utils/useProfileRoomLink";
@@ -1580,11 +1581,10 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     const [boostBusy, setBoostBusy] = useState(false);
     // Haven: a boost sent from a room we're only peeking (not joined) still succeeds - it always
     // lands in our own profile room - but sendRepost skips the 🔁 reaction it would otherwise also
-    // put on the original, since we can't react in a room we're not in. isReposted/
-    // repostReactionCount below are both purely reaction-count-based (see their own derivation),
-    // so they'd never reflect a boost sent this way even though it genuinely went through. This is
-    // the local, optimistic stand-in for that one case - set once sendRepost confirms the reaction
-    // didn't go out, and never cleared, since the real reaction truly never reaches the server for
+    // put on the original, since we can't react in a room we're not in. isReposted is purely
+    // reaction-based, and the repost count only picks the boost up once its record syncs back. This
+    // is the local, optimistic stand-in for that one case - set once sendRepost confirms the
+    // reaction didn't go out, and never cleared, since the reaction never reaches the server for
     // this to later reconcile against.
     const [optimisticRepostNoReaction, setOptimisticRepostNoReaction] = useState(false);
     const eventId = event.getId();
@@ -1637,12 +1637,32 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         };
     }, [reactions]);
     const likeReactionCount = reactionGroups.find((g) => g.content === "👍")?.events.length ?? 0;
-    const repostReactionCount = reactionGroups.find((g) => g.content === "🔁")?.events.length ?? 0;
+    // Haven: 🔁 reactions plus MSC4501 repost records of this post, each person once.
+    const matrixReposters = useMatrixReposters(
+        client,
+        eventId,
+        reactionGroups.find((g) => g.content === "🔁")?.events ?? [],
+    );
+    // Haven: counts the post's bridge reports from its source network (see utils/postCounts),
+    // combined with the Matrix side's own. Every skin tone of 👍 is a like there.
+    const externalCounts = usePostCounts(client, room, event);
+    const matrixLikeCount = externalCounts
+        ? reactionGroups.reduce((n, g) => (baseEmoji(g.content) === "👍" ? n + g.events.length : n), 0)
+        : likeReactionCount;
     // Haven: see optimisticRepostNoReaction's own doc above - folds the optimistic "I boosted, but
     // the reaction never reached the server" state into the same two values the real, reaction-
     // based ones feed, so the button below doesn't need to know which case it's rendering.
     const displayIsReposted = isReposted || optimisticRepostNoReaction;
-    const displayRepostReactionCount = repostReactionCount + (optimisticRepostNoReaction ? 1 : 0);
+    if (optimisticRepostNoReaction) matrixReposters.add(client.getSafeUserId());
+    const displayRepostReactionCount = combinedCount(
+        "reposts",
+        matrixReposters.size,
+        externalCounts?.reposts,
+        externalCounts,
+    );
+    const displayLikeCount = combinedCount("likes", matrixLikeCount, externalCounts?.likes, externalCounts);
+    const displayReplyCount = combinedCount("replies", displayedReplyCount, externalCounts?.replies, externalCounts);
+    const quoteCount = externalCounts?.quotes ?? 0;
     const myUserId = client.getSafeUserId();
     const canReact =
         room.getMyMembership() === KnownMembership.Join && room.currentState.maySendEvent(EventType.Reaction, myUserId);
@@ -3444,12 +3464,13 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                     reactions={reactions}
                     canReact={canReact}
                     canSelfRedact={canSelfRedact}
+                    externalCounts={externalCounts}
                 />
             </div>
 
             {/* Action bar - icon-only (see social_EventTile_actionBtn/social_LikeButton's own CSS):
                 counts always show next to Reply's icon, Repost's icon (👍/🔁 reactions.md convention
-                - see repostReactionCount above), and Like's (via LikeButton's own count prop) when
+                - see matrixReposters above), and Like's (via LikeButton's own count prop) when
                 > 0. These are each button's own single source of truth for that number now -
                 SocialReactionsRow filters both 👍 and 🔁 out of its own pills to avoid showing the
                 same count twice. */}
@@ -3461,7 +3482,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                     title="Reply"
                 >
                     <ReplyIcon />
-                    {displayedReplyCount > 0 && <span>{displayedReplyCount}</span>}
+                    {displayReplyCount > 0 && <span>{displayReplyCount}</span>}
                 </button>
 
                 <button
@@ -3484,12 +3505,14 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                     title="Quote post"
                 >
                     <span style={{ fontSize: 18 }}>❝</span>
+                    {/* Haven: quotes have no Matrix equivalent, so only the source network's count. */}
+                    {quoteCount > 0 && <span>{quoteCount}</span>}
                 </button>
 
                 <LikeButton
                     event={event}
                     isLiked={isLiked}
-                    count={likeReactionCount}
+                    count={displayLikeCount}
                     onLike={handleLike}
                     onReact={handleReact}
                     disabled={likeBusy || !onLike}

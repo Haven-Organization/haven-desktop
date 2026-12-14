@@ -40,6 +40,7 @@ import {
     getReactionGroups,
     getMyReactions,
 } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
+import { baseEmoji, combinedCount, type ExternalReaction, type PostCounts } from "../utils/postCounts";
 
 interface Props {
     client: MatrixClient;
@@ -47,6 +48,29 @@ interface Props {
     reactions?: Relations | null;
     canReact: boolean;
     canSelfRedact: boolean;
+    /** Counts the post's bridge reports from its source network, if any (see utils/postCounts). */
+    externalCounts?: PostCounts;
+}
+
+/** Whether the network's reaction `ext` is the same reaction as the Matrix key `content`. */
+function matchesExternal(content: string, ext: ExternalReaction): boolean {
+    if (ext.mxc) return content === ext.mxc || content === ext.key;
+    return content === ext.key;
+}
+
+/** The network's reactions with no Matrix reaction of the same key, as pills of their own. */
+function externalOnlyReactions(
+    groups: ReturnType<typeof getReactionGroups>,
+    counts: PostCounts | undefined,
+): ExternalReaction[] {
+    return (counts?.reactions ?? []).filter(
+        (ext) =>
+            ext.count > 0 &&
+            // Likes and reposts have their own action-bar buttons.
+            baseEmoji(ext.key) !== "👍" &&
+            ext.key !== "🔁" &&
+            !groups.some(({ content }) => matchesExternal(content, ext)),
+    );
 }
 
 // 👍 and 🔁 each have their own dedicated action-bar button (LikeButton, Repost) that always shows
@@ -60,7 +84,14 @@ function filterActionBarReactions(groups: ReturnType<typeof getReactionGroups>):
     return groups.filter(({ content }) => content !== "👍" && content !== "🔁");
 }
 
-export function SocialReactionsRow({ client, mxEvent, reactions, canReact, canSelfRedact }: Props): JSX.Element | null {
+export function SocialReactionsRow({
+    client,
+    mxEvent,
+    reactions,
+    canReact,
+    canSelfRedact,
+    externalCounts,
+}: Props): JSX.Element | null {
     const userId = client.getUserId() ?? undefined;
     const [reactionGroups, setReactionGroups] = useState(() => filterActionBarReactions(getReactionGroups(reactions)));
     const [myReactions, setMyReactions] = useState(() => getMyReactions(reactions, userId));
@@ -71,7 +102,8 @@ export function SocialReactionsRow({ client, mxEvent, reactions, canReact, canSe
         () =>
             new ReactionsRowViewModel({
                 isActionable: isContentActionable(mxEvent),
-                reactionGroupCount: reactionGroups.length,
+                reactionGroupCount:
+                    reactionGroups.length + externalOnlyReactions(reactionGroups, externalCounts).length,
                 canReact,
                 addReactionButtonActive: false,
             }),
@@ -90,8 +122,10 @@ export function SocialReactionsRow({ client, mxEvent, reactions, canReact, canSe
         const nextReactionGroups = filterActionBarReactions(getReactionGroups(reactions));
         setReactionGroups(nextReactionGroups);
         setMyReactions(getMyReactions(reactions, userId));
-        vm.setReactionGroupCount(nextReactionGroups.length);
-    }, [reactions, userId, vm]);
+        vm.setReactionGroupCount(
+            nextReactionGroups.length + externalOnlyReactions(nextReactionGroups, externalCounts).length,
+        );
+    }, [reactions, userId, vm, externalCounts]);
 
     useEffect(() => {
         vm.setActionable(isContentActionable(mxEvent));
@@ -147,11 +181,14 @@ export function SocialReactionsRow({ client, mxEvent, reactions, canReact, canSe
                 return reactionEvent.getRelation()?.key === content;
             });
 
+            // Haven: the same reaction from the post's source network, as its bridge reports it.
+            const external = externalCounts?.reactions?.find((ext) => matchesExternal(content, ext));
+
             return (
                 <ReactionsRowButtonAdapter
                     key={content}
                     content={content}
-                    count={deduplicatedEvents.length}
+                    count={combinedCount("reactions", deduplicatedEvents.length, external?.count, externalCounts)}
                     mxEvent={mxEvent}
                     reactionEvents={deduplicatedEvents}
                     myReactionEvent={myReactionEvent}
@@ -166,12 +203,39 @@ export function SocialReactionsRow({ client, mxEvent, reactions, canReact, canSe
             );
         });
 
+        // Haven: reactions only seen on the source network. Clicking one reacts with it on Matrix.
+        for (const ext of externalOnlyReactions(reactionGroups, externalCounts)) {
+            const content = ext.mxc ?? ext.key;
+            mappedItems.push(
+                <ReactionsRowButtonAdapter
+                    key={`external:${content}`}
+                    content={content}
+                    count={ext.count}
+                    mxEvent={mxEvent}
+                    reactionEvents={[]}
+                    customReactionImagesEnabled={customReactionImagesEnabled}
+                    disabled={!canReact}
+                    reactions={reactions}
+                />,
+            );
+        }
+
         if (!mappedItems.length) {
             return undefined;
         }
 
         return snapshot.showAllButtonVisible ? mappedItems.slice(0, MAX_ITEMS_WHEN_LIMITED) : mappedItems;
-    }, [reactionGroups, myReactions, mxEvent, customReactionImagesEnabled, canReact, canSelfRedact, snapshot.showAllButtonVisible]);
+    }, [
+        reactionGroups,
+        myReactions,
+        mxEvent,
+        customReactionImagesEnabled,
+        canReact,
+        canSelfRedact,
+        snapshot.showAllButtonVisible,
+        externalCounts,
+        reactions,
+    ]);
 
     if (!snapshot.isVisible || !items?.length) {
         return null;
