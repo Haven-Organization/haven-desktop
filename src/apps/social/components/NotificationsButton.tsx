@@ -24,13 +24,31 @@ import { useFeatureEnabled } from "../../../../element-web/apps/web/src/hooks/us
 
 interface Props {
     onToggle: () => void;
+    /** In a profile or group page's bar (SocialRoomBar), rather than floating over the page. */
+    inline?: boolean;
+    /** Whether the notifications panel is open, shown as the room header shows an open panel. */
+    active?: boolean;
 }
 
-export function NotificationsButton({ onToggle }: Props): JSX.Element | null {
+export function NotificationsButton({ onToggle, inline, active }: Props): JSX.Element | null {
     const notificationsEnabled = useFeatureEnabled("feature_notifications");
     const globalNotificationState = useGlobalNotificationState();
 
     if (!notificationsEnabled) return null;
+
+    if (inline) {
+        return (
+            <Tooltip label="Notifications">
+                <IconButton
+                    indicator={notificationLevelToIndicator(globalNotificationState.level)}
+                    onClick={onToggle}
+                    aria-label="Notifications"
+                >
+                    <NotificationsIcon className={active ? "mx_RoomHeader_toggled" : undefined} />
+                </IconButton>
+            </Tooltip>
+        );
+    }
 
     return (
         <div className="social_NotificationsButton">

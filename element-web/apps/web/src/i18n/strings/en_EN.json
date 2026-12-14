@@ -688,8 +688,6 @@
         "action_create_room": "Create room",
         "action_create_video_room": "Create video room",
         "alias_heading_profile": "Profile address",
-        "allow_anyone_to_post": "Allow anyone to post",
-        "allow_anyone_to_post_description": "When disabled you will need to add trusted users to post",
         "ask_to_follow": "Ask to Follow",
         "encrypted_video_room_warning": "You can't disable this later. The room will be encrypted but the embedded call will not.",
         "encrypted_warning": "You can't disable this later. Bridges & most bots won't work yet.",
@@ -2483,6 +2481,7 @@
             "privileged_users_section": "Privileged Users",
             "redact": "Remove messages sent by others",
             "send_event_type": "Send %(eventType)s events",
+            "software.haven.social.root_post": "Post to the profile or group's timeline",
             "state_default": "Change settings",
             "title": "Roles & Permissions",
             "users_default": "Default role"

@@ -39,6 +39,7 @@ import { DirectoryGroupTile } from "../components/GroupTile";
 import { SocialEventTile } from "../components/SocialEventTile";
 import { useLoadMoreSentinel } from "../utils/useLoadMoreSentinel";
 import { isSocialRoom, MSC4501_ROOM_TYPE_GROUP } from "../utils/room-classifier";
+import { isSocialChatMessage } from "../utils/socialChat";
 import { replyCountFor } from "../utils/thread-relations";
 import { sendComment, sendLike, undoLike } from "../utils/social-actions";
 import { processSlashCommand } from "../utils/socialSlashCommands";
@@ -338,7 +339,9 @@ function PostsTab({
         .map((result) => result.context.getEvent())
         .filter(isPostResult)
         .map((event) => ({ event, room: client.getRoom(event.getRoomId()) }))
-        .filter((post): post is { event: MatrixEvent; room: Room } => !!post.room);
+        .filter((post): post is { event: MatrixEvent; room: Room } => !!post.room)
+        // A profile or group's chat isn't posts (socialChat.ts).
+        .filter((post) => !isSocialChatMessage(post.room, post.event));
 
     if (posts.length === 0) {
         return (

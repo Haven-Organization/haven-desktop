@@ -48,6 +48,7 @@ import {
     plainRepostContent,
     type RelatedPost,
 } from "./postFallback";
+import { canPostAtRoot } from "./socialChat";
 
 /** Dispatched whenever the user's MSC4501 profile_room_id link is set or cleared, so any mounted
  *  component with its own cached copy (e.g. useProfileRoomLink) knows to re-fetch it — needed
@@ -453,7 +454,9 @@ function postsAreRoomMessages(): boolean {
 export function canPostIn(room: Room, userId: string): boolean {
     return (
         room.getMyMembership() === KnownMembership.Join &&
-        room.currentState.maySendEvent(currentPostEventType(), userId)
+        room.currentState.maySendEvent(currentPostEventType(), userId) &&
+        // Who may post at the top level, rather than only chat (socialChat.ts).
+        canPostAtRoot(room, userId)
     );
 }
 

@@ -58,7 +58,7 @@ const LocationShareMenu: React.FC<Props> = ({
     const matrixClient = useContext(MatrixClientContext);
     const enabledShareTypes = getEnabledShareTypes(relation);
     const isLiveShareEnabled = useFeatureEnabled("feature_location_share_live");
-    const { timelineRenderingType } = useScopedRoomContext("timelineRenderingType");
+    const { timelineRenderingType, socialChat } = useScopedRoomContext("timelineRenderingType", "socialChat");
 
     const multipleShareTypesEnabled = enabledShareTypes.length > 1;
 
@@ -79,6 +79,7 @@ const LocationShareMenu: React.FC<Props> = ({
                   relation,
                   openMenu,
                   replyToEvent ? { event: replyToEvent, timelineRenderingType } : undefined,
+                  socialChat,
               );
 
     const onLiveShareEnableSubmit = (): void => {

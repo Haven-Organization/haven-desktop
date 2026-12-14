@@ -72,7 +72,7 @@ const MessageComposerButtons: React.FC<IProps> = (props: IProps) => {
     const matrixClient = useContext(MatrixClientContext);
     const roomUploadVM = useRoomUploadViewModel();
     const roomUploadSnapshot = useViewModel(roomUploadVM);
-    const { room, narrow } = useScopedRoomContext("room", "narrow");
+    const { room, narrow, socialChat } = useScopedRoomContext("room", "narrow", "socialChat");
 
     const isWysiwygLabEnabled = useSettingValue("feature_wysiwyg_composer");
 
@@ -106,7 +106,7 @@ const MessageComposerButtons: React.FC<IProps> = (props: IProps) => {
             )),
             showStickersButton(props),
             voiceRecordingButton(props, narrow),
-            props.showPollsButton ? pollButton(room, props.relation) : null,
+            props.showPollsButton ? pollButton(room, props.relation, socialChat) : null,
             showLocationButton(props, room, matrixClient),
         ];
     } else {
@@ -133,7 +133,7 @@ const MessageComposerButtons: React.FC<IProps> = (props: IProps) => {
         moreButtons = [
             showStickersButton(props),
             voiceRecordingButton(props, narrow),
-            props.showPollsButton ? pollButton(room, props.relation) : null,
+            props.showPollsButton ? pollButton(room, props.relation, socialChat) : null,
             showLocationButton(props, room, matrixClient),
         ];
     }
@@ -217,13 +217,15 @@ function voiceRecordingButton(props: IProps, narrow: boolean): ReactElement | nu
     );
 }
 
-function pollButton(room: Room, relation?: IEventRelation): ReactElement {
-    return <PollButton key="polls" room={room} relation={relation} />;
+function pollButton(room: Room, relation?: IEventRelation, socialChat?: boolean): ReactElement {
+    return <PollButton key="polls" room={room} relation={relation} socialChat={socialChat} />;
 }
 
 interface IPollButtonProps {
     room: Room;
     relation?: IEventRelation;
+    /** Haven: set in a profile or group's chat, whose polls are chat (socialChat.ts). */
+    socialChat?: boolean;
 }
 
 class PollButton extends React.PureComponent<IPollButtonProps> {
@@ -250,6 +252,7 @@ class PollButton extends React.PureComponent<IPollButtonProps> {
                 {
                     room: this.props.room,
                     threadId,
+                    socialChat: this.props.socialChat,
                 },
                 "mx_CompoundDialog",
                 false, // isPriorityModal

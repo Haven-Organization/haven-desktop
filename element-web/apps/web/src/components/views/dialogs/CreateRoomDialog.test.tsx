@@ -263,6 +263,39 @@ describe("<CreateRoomDialog />", () => {
         });
     });
 
+    describe("for a Social group", () => {
+        it("sets who can post as power levels", async () => {
+            const onFinished = vi.fn();
+            getComponent({ onFinished, showAllowAnyonePost: true, entityNoun: "group" });
+            await flushPromises();
+
+            expect(screen.getByLabelText("Anyone can post")).toBeChecked();
+            fireEvent.click(screen.getByLabelText("Only trusted members post, others can chat"));
+            fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Dogs" } });
+            fireEvent.click(screen.getByRole("button", { name: /^Create/ }));
+            await flushPromises();
+
+            expect(onFinished).toHaveBeenCalledWith(
+                true,
+                expect.objectContaining({
+                    createOpts: expect.objectContaining({
+                        power_level_content_override: {
+                            users_default: 1,
+                            events_default: 0,
+                            events: { "software.haven.social.root_post": 10 },
+                        },
+                    }),
+                }),
+            );
+        });
+
+        it("starts a profile on only its owner posting", async () => {
+            getComponent({ showAllowAnyonePost: true, entityNoun: "profile" });
+            await flushPromises();
+            expect(screen.getByLabelText("Only you post, others can chat")).toBeChecked();
+        });
+    });
+
     describe("for a knock room", () => {
         describe("when feature is disabled", () => {
             it("should not have the option to create a knock room", async () => {

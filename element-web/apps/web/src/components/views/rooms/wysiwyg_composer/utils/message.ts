@@ -36,12 +36,13 @@ import { Action } from "../../../../../dispatcher/actions";
 import { addReplyToMessageContent } from "../../../../../utils/Reply";
 import { attachRelation, attachUrlPreviews } from "../../../../../utils/messages";
 import { linksIn } from "../../../../../utils/UrlUtils";
+import { withSocialChatMarker } from "../../../../../../../../../src/apps/social/utils/socialChat";
 
 export interface SendMessageParams {
     mxClient: MatrixClient;
     relation?: IEventRelation;
     replyToEvent?: MatrixEvent;
-    roomContext: Pick<IRoomState, "timelineRenderingType" | "room">;
+    roomContext: Pick<IRoomState, "timelineRenderingType" | "room" | "socialChat">;
     /**
      * The composer's URL previews to bundle with the message, or undefined if URL previews are
      * turned off for the sender.
@@ -138,6 +139,8 @@ export async function sendMessage(
 
     const threadId = relation?.event_id && relation?.rel_type === THREAD_RELATION_TYPE.name ? relation.event_id : null;
 
+    // Haven: a message from a profile or group's chat is chat, not a post.
+    content = withSocialChatMarker(room, content, roomContext.socialChat);
     const prom = doMaybeLocalRoomAction(
         roomId,
         (actualRoomId: string) => mxClient.sendMessage(actualRoomId, threadId, content),

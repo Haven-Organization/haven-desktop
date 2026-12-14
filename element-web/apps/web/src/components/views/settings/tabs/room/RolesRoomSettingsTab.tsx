@@ -26,6 +26,11 @@ import MatrixClientContext from "../../../../../contexts/MatrixClientContext";
 import { PowerLevelSelector } from "../../PowerLevelSelector";
 import { ElementCallEventType, ElementCallMemberEventType } from "../../../../../call-types";
 import { objectClone } from "../../../../../utils/objects.ts";
+import {
+    rootPostLevelForSettings,
+    SOCIAL_ROOT_POST_LEVEL_KEY,
+} from "../../../../../../../../../src/apps/social/utils/socialChat";
+import { isSocialRoom } from "../../../../../../../../../src/apps/social/utils/room-classifier";
 
 interface IEventShowOpts {
     isState?: boolean;
@@ -281,6 +286,8 @@ export default class RolesRoomSettingsTab extends React.Component<IProps, RolesR
             [EventType.RoomPinnedEvents]: _td("room_settings|permissions|m.room.pinned_events"),
             // TODO: Enable support for m.widget event type (https://github.com/vector-im/element-web/issues/13111)
             "im.vector.modular.widgets": isSpaceRoom ? null : _td("room_settings|permissions|m.widget"),
+            // Haven: who can post in a profile or group rather than only chat (socialChat.ts).
+            [SOCIAL_ROOT_POST_LEVEL_KEY]: _td("room_settings|permissions|software.haven.social.root_post"),
         };
         // MSC3401: Native Group VoIP signaling
         if (!SdkConfig.get("element_call").disable) {
@@ -330,6 +337,11 @@ export default class RolesRoomSettingsTab extends React.Component<IProps, RolesR
             parseIntWithDefault(plContent.state_default, powerLevelDescriptors.state_default.defaultValue),
             parseIntWithDefault(plContent.events_default, powerLevelDescriptors.events_default.defaultValue),
         );
+        // Haven: who may post in a profile or group, shown even before the room has set it, at the
+        // level it behaves as, so it can be chosen here (socialChat.ts).
+        if (isSocialRoom(room) && !(SOCIAL_ROOT_POST_LEVEL_KEY in eventsLevels)) {
+            eventsLevels[SOCIAL_ROOT_POST_LEVEL_KEY] = rootPostLevelForSettings(room);
+        }
         const userLevels = plContent.users || {};
         const banLevel = parseIntWithDefault(plContent.ban, powerLevelDescriptors.ban.defaultValue);
         const defaultUserLevel = parseIntWithDefault(

@@ -44,6 +44,7 @@ import { shouldForceDisableEncryption } from "../../../../../utils/crypto/should
 import { Caption } from "../../../typography/Caption";
 import { MEGOLM_ENCRYPTION_ALGORITHM } from "../../../../../utils/crypto";
 import { socialRoomKind } from "../../../../../../../../../src/apps/social/utils/room-classifier";
+import { SocialPostingSetting } from "../../../../../../../../../src/apps/social/components/SocialPostingSetting";
 
 interface IProps {
     room: Room;
@@ -664,6 +665,8 @@ export default class SecurityRoomSettingsTab extends React.Component<IProps, ISt
                             )}
                         </SettingsFieldset>
                         {this.renderJoinRule()}
+                        {/* Haven: who can post in a profile or group, and who only chats. */}
+                        {socialRoomKind(room) && <SocialPostingSetting room={room} />}
                         {historySection}
                     </SettingsSection>
                 </Form.Root>

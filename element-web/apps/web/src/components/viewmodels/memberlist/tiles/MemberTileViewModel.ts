@@ -18,6 +18,7 @@ import { type RoomMember } from "../../../../models/rooms/RoomMember";
 import { _t, _td } from "../../../../languageHandler";
 import { E2EStatus } from "../../../../utils/ShieldUtils";
 import { isSocialRoom } from "../../../../../../../../src/apps/social/utils/room-classifier";
+import { hasRootPostLevel, requiredRootPostLevel } from "../../../../../../../../src/apps/social/utils/socialChat";
 
 interface MemberTileViewModelProps {
     member: RoomMember;
@@ -137,15 +138,15 @@ export function useMemberTileViewModel(props: MemberTileViewModelProps): MemberT
     if (powerStatus) {
         userLabel = _t(PowerLabel[powerStatus]);
     } else if (!props.member.isInvite) {
-        // Haven: Social-only "Trusted" tag - a member who's been explicitly given permission to
-        // post in a profile/group that otherwise restricts posting (Send Messages power level
-        // above Default), but who isn't powerful enough to already get one of the tags above. See
-        // CreateRoomDialog's own "Allow anyone to post" toggle, the usual way a room ends up in
-        // this restricted state to begin with.
+        // Haven: Social-only "Trusted" tag - a member given permission to post (or to send
+        // anything) in a profile/group that otherwise restricts it, but who isn't powerful enough
+        // to already get one of the tags above. See socialChat.ts's posting choices.
         const room = MatrixClientPeg.safeGet().getRoom(member.roomId);
-        const eventsDefault =
-            room?.currentState.getStateEvents(EventType.RoomPowerLevels, "")?.getContent()?.events_default ?? 0;
-        if (room && isSocialRoom(room) && eventsDefault > 0 && member.powerLevel >= eventsDefault) {
+        const content = room?.currentState.getStateEvents(EventType.RoomPowerLevels, "")?.getContent() ?? {};
+        const usersDefault = Number.isSafeInteger(content.users_default) ? content.users_default : 0;
+        const eventsDefault = Number.isSafeInteger(content.events_default) ? content.events_default : 0;
+        const restricted = room ? Math.max(eventsDefault, hasRootPostLevel(room) ? requiredRootPostLevel(room) : 0) : 0;
+        if (room && isSocialRoom(room) && restricted > usersDefault && member.powerLevel >= restricted) {
             userLabel = _t("member_list|trusted_label");
         }
     }

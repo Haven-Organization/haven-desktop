@@ -30,6 +30,7 @@ import { attachMentions } from "../../../utils/messages";
 import { addReplyToMessageContent } from "../../../utils/Reply";
 import defaultDispatcher from "../../../dispatcher/dispatcher";
 import { type TimelineRenderingType } from "../../../contexts/RoomContext";
+import { withSocialChatMarker } from "../../../../../../../src/apps/social/utils/socialChat";
 
 export enum LocationShareType {
     Own = "Own",
@@ -140,6 +141,8 @@ export const shareLocation =
         relation: IEventRelation | undefined,
         openMenu: () => void,
         reply?: LocationReply,
+        // Haven: set when sharing from a profile or group's chat (socialChat.ts).
+        socialChat?: boolean,
     ): ShareLocationFn =>
     async ({ uri, timestamp }): Promise<void> => {
         if (!uri) return;
@@ -159,9 +162,12 @@ export const shareLocation =
             if (reply) {
                 addReplyToMessageContent(content, reply.event);
             }
+            // Haven: otherwise, from a profile or group's chat, it's chat rather than a post.
+            const sent =
+                socialChat && !threadId ? withSocialChatMarker(client.getRoom(roomId), content, true) : content;
             await doMaybeLocalRoomAction(
                 roomId,
-                (actualRoomId: string) => client.sendMessage(actualRoomId, threadId, content),
+                (actualRoomId: string) => client.sendMessage(actualRoomId, threadId, sent),
                 client,
             );
             if (reply) {

@@ -42,6 +42,8 @@ import { rememberedParentId, rememberedThreadRootId, rememberPostRelation } from
 import { ensureThreadRepliesLoaded, getLoadedThreadReplies } from "../utils/threadReplies";
 import { ensurePostReactionsLoaded } from "../utils/postReactions";
 import { getMyReactions } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
+import { SocialBackButton } from "../components/SocialRoomBar";
+import { NotificationsButton } from "../components/NotificationsButton";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -178,6 +180,13 @@ interface Props {
     event: MatrixEvent;
     room: Room;
     onBack: () => void;
+    /** Whether the notifications panel is open, and what toggles it, for the bar's own
+     *  notifications button. Without these, the page leaves notifications to SocialHomeView's
+     *  floating button. */
+    notificationsOpen?: boolean;
+    onToggleNotifications?: () => void;
+    /** Told whether the bar (with its own notifications button) is showing. */
+    onBarShown?: (shown: boolean) => void;
     /** Forwarded to SocialEventTile — see SocialEventTile's Props doc. */
     pillsGeneration?: number;
     /** Forwarded to SocialEventTile — navigates to the sender's Social profile. */
@@ -210,6 +219,9 @@ export function SocialPostView({
     event,
     room,
     onBack,
+    notificationsOpen = false,
+    onToggleNotifications,
+    onBarShown,
     pillsGeneration,
     onViewUser,
     onOpenUserPanel,
@@ -222,6 +234,14 @@ export function SocialPostView({
     const client = useMatrixClientContext();
     const myUserId = client.getUserId() ?? "";
     const focusedEventId = event.getId()!;
+
+    // The bar has its own notifications button, in place of SocialHomeView's floating one.
+    const hasBarNotifications = !!onToggleNotifications;
+    useEffect(() => {
+        if (!hasBarNotifications) return;
+        onBarShown?.(true);
+        return () => onBarShown?.(false);
+    }, [hasBarNotifications, onBarShown]);
 
     // Use a tick counter so useMemo re-reads room/thread state on any update.
     const [tick, setTick] = useState(0);
@@ -619,9 +639,10 @@ export function SocialPostView({
     return (
         <div className="social_PostView">
             <div className="social_PostView_backBar">
-                <button className="social_BackBtn" onClick={onBack}>
-                    ← Back
-                </button>
+                <SocialBackButton onClick={onBack} />
+                {onToggleNotifications && (
+                    <NotificationsButton onToggle={onToggleNotifications} inline active={notificationsOpen} />
+                )}
             </div>
 
             {/* Ancestor chain + focused post. &_ancestors draws one continuous line down the avatar

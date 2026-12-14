@@ -47,6 +47,7 @@ describe("shareLocation", () => {
         client = {
             getSafeUserId: vi.fn().mockReturnValue(userId),
             sendMessage: vi.fn(),
+            getRoom: vi.fn().mockReturnValue(null),
         } as unknown as MatrixClient;
 
         // shareLocation adds fields to the content, so give each call its own copy

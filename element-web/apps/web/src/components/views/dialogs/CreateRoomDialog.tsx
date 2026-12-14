@@ -35,6 +35,9 @@ import { privateShouldBeEncrypted } from "../../../utils/rooms";
 import SettingsStore from "../../../settings/SettingsStore";
 import { SettingLevel } from "../../../settings/SettingLevel";
 import { UIFeature } from "../../../settings/UIFeature";
+import { postingModeLevels, type SocialPostingMode } from "../../../../../../../src/apps/social/utils/socialChat";
+import { SocialPostingModeRadios } from "../../../../../../../src/apps/social/components/SocialPostingSetting";
+import SettingsFieldset from "../settings/SettingsFieldset";
 
 interface IProps {
     type?: RoomType;
@@ -56,9 +59,9 @@ interface IProps {
      */
     defaultAskToJoin?: boolean;
     /**
-     * Haven: shows the "Allow anyone to post" toggle (and, when Public + enabled, its spam-risk
-     * warning) - Social-only, see createSocialRoom.ts. Left off entirely for the stock New Room
-     * flow, which has no such concept.
+     * Haven: shows the choice of who can post (and, when Public with anyone posting, its
+     * spam-risk warning) - Social-only, see createSocialRoom.ts and socialChat.ts. Left off
+     * entirely for the stock New Room flow, which has no such concept.
      */
     showAllowAnyonePost?: boolean;
     onFinished(proceed?: false): void;
@@ -113,15 +116,14 @@ interface IState {
      */
     canChangeEncryption: boolean;
     /**
-     * Haven: whether any member (rather than just those explicitly given permission) can send
-     * messages in the room - only meaningful when showAllowAnyonePost is set. See
-     * roomCreateOptions's own doc for how this becomes an actual power level.
+     * Haven: who can post in the profile or group, and who can only chat - only meaningful when
+     * showAllowAnyonePost is set. See roomCreateOptions for how this becomes power levels.
      */
-    allowAnyonePost: boolean;
+    postingMode: SocialPostingMode;
     /**
      * Haven: live-mirrors the account-wide "Social.crossPostReplies" setting (Settings > Apps >
      * Social's own identical toggle) - only shown when entityNoun === "profile" (see render()).
-     * Unlike allowAnyonePost above, this isn't part of the room being created at all - it's a
+     * Unlike postingMode above, this isn't part of the room being created at all - it's a
      * direct, immediate read/write of that same account setting (see onCrossPostRepliesChange),
      * surfaced here too since cross-posting is meaningless until a profile room exists to
      * cross-post *into*, which is exactly the moment this dialog is open for.
@@ -167,9 +169,8 @@ export default class CreateRoomDialog extends React.Component<IProps, IState> {
             noFederate: SdkConfig.get().default_federate === false,
             nameIsValid: false,
             canChangeEncryption: false,
-            // Haven: off by default - a newly created profile/group starts curated (only
-            // explicitly-permitted members can post) until the owner opens it up.
-            allowAnyonePost: false,
+            // Haven: a profile's owner posts and everyone else chats; a group's members all post.
+            postingMode: props.entityNoun === "profile" ? "trusted" : "anyone",
             // Haven: the account setting's own current value, not a fixed default - this toggle
             // reads/writes the same real setting Settings > Apps > Social's own identical one
             // does, so it needs to reflect whatever that's already set to, not always start on.
@@ -212,13 +213,14 @@ export default class CreateRoomDialog extends React.Component<IProps, IState> {
             createOpts.visibility = this.state.isPublicKnockRoom ? Visibility.Public : Visibility.Private;
         }
 
-        // Haven: when "Allow anyone to post" is off, only members explicitly given permission
-        // (power level >= 10) can send messages - everyone else can still read/react/join. See
-        // IState.allowAnyonePost's own doc.
-        if (this.props.showAllowAnyonePost && !this.state.allowAnyonePost) {
+        // Haven: who can post and who can only chat, as power levels (socialChat.ts). Members
+        // start at level 1, trusted ones at 10. createSocialRoom.ts merges its own events onto these.
+        if (this.props.showAllowAnyonePost) {
+            const levels = postingModeLevels(this.state.postingMode);
             createOpts.power_level_content_override = {
                 ...createOpts.power_level_content_override,
-                events_default: 10,
+                ...levels,
+                events: { ...createOpts.power_level_content_override?.events, ...levels.events },
             };
         }
 
@@ -319,8 +321,8 @@ export default class CreateRoomDialog extends React.Component<IProps, IState> {
         this.setState({ isPublicKnockRoom: evt.target.checked });
     };
 
-    private onAllowAnyonePostChange: ChangeEventHandler<HTMLInputElement> = (evt): void => {
-        this.setState({ allowAnyonePost: evt.target.checked });
+    private onPostingModeChange = (postingMode: SocialPostingMode): void => {
+        this.setState({ postingMode });
     };
 
     // Haven: writes the real account setting immediately on toggle, same as a plain SettingsFlag
@@ -497,16 +499,16 @@ export default class CreateRoomDialog extends React.Component<IProps, IState> {
         let spamWarningSection: JSX.Element | undefined;
         if (this.props.showAllowAnyonePost) {
             allowAnyonePostSection = (
-                <SettingsToggleInput
-                    name="allow-anyone-post"
-                    label={_t("create_room|allow_anyone_to_post")}
-                    onChange={this.onAllowAnyonePostChange}
-                    checked={this.state.allowAnyonePost}
-                    helpMessage={_t("create_room|allow_anyone_to_post_description")}
-                />
+                <SettingsFieldset legend="Who can post">
+                    <SocialPostingModeRadios
+                        kind={this.props.entityNoun === "profile" ? "profile" : "group"}
+                        value={this.state.postingMode}
+                        onChange={this.onPostingModeChange}
+                    />
+                </SettingsFieldset>
             );
 
-            if (this.state.joinRule === JoinRule.Public && this.state.allowAnyonePost) {
+            if (this.state.joinRule === JoinRule.Public && this.state.postingMode === "anyone") {
                 spamWarningSection = (
                     <Alert type="critical" title={_t("create_room|public_open_posting_warning_title")}>
                         {_t("create_room|public_open_posting_warning")}

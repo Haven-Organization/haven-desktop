@@ -22,7 +22,11 @@ function profileRoom(roomId: string, name: string, canPost: boolean): Room {
     const room = mkStubRoom(roomId, name, createTestClient());
     vi.mocked(room.currentState.getStateEvents).mockImplementation(((type: string, key?: string) =>
         type === "m.room.create" && key === ""
-            ? { getContent: () => ({ type: MSC4501_ROOM_TYPE_PROFILE }) }
+            ? {
+                  getContent: () => ({ type: MSC4501_ROOM_TYPE_PROFILE }),
+                  // Your own profile when you can post: its owner can always post at the top level.
+                  getSender: () => (canPost ? room.client.getSafeUserId() : "@someone:example.org"),
+              }
             : key === undefined
               ? []
               : null) as any);

@@ -29,12 +29,15 @@ import Field from "./Field";
 import AccessibleButton from "./AccessibleButton";
 import Spinner from "./Spinner";
 import { doMaybeLocalRoomAction } from "../../../utils/local-room";
+import { withSocialChatMarker } from "../../../../../../../src/apps/social/utils/socialChat";
 
 interface IProps {
     room: Room;
     threadId?: string;
     editingMxEvent?: MatrixEvent; // Truthy if we are editing an existing poll
     onFinished(pollCreated?: boolean): void;
+    /** Haven: set in a profile or group's chat, whose polls are chat (socialChat.ts). */
+    socialChat?: boolean;
 }
 
 enum FocusTarget {
@@ -171,7 +174,12 @@ export default class PollCreateDialog extends ScrollableBaseModal<IProps, IState
                     actualRoomId,
                     this.props.threadId ?? null,
                     pollEvent.type as keyof TimelineEvents,
-                    pollEvent.content as TimelineEvents[keyof TimelineEvents],
+                    // Haven: a poll from a profile or group's chat is chat.
+                    withSocialChatMarker(
+                        this.props.room,
+                        pollEvent.content,
+                        this.props.socialChat && !this.props.threadId,
+                    ) as TimelineEvents[keyof TimelineEvents],
                 ),
             this.matrixClient,
         )

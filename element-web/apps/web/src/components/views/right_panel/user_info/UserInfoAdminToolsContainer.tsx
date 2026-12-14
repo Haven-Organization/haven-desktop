@@ -21,6 +21,8 @@ import { useMuteButtonViewModel } from "../../../viewmodels/right_panel/user_inf
 import { useBanButtonViewModel } from "../../../viewmodels/right_panel/user_info/admin/UserInfoBanButtonViewModel";
 import { useRoomKickButtonViewModel } from "../../../viewmodels/right_panel/user_info/admin/UserInfoKickButtonViewModel";
 import { useRedactMessagesButtonViewModel } from "../../../viewmodels/right_panel/user_info/admin/UserInfoRedactButtonViewModel";
+import { isSocialRoom } from "../../../../../../../../src/apps/social/utils/room-classifier";
+import { PostingToggleButton } from "../../../../../../../../src/apps/social/components/PostingToggleButton";
 
 const Container: React.FC<{
     children: ReactNode;
@@ -151,6 +153,7 @@ export const UserInfoAdminToolsContainer: React.FC<IBaseRoomProps> = ({
     let banButton;
     let muteButton;
     let redactButton;
+    let postingButton;
 
     const vm = useUserInfoAdminToolsContainerViewModel({ room, member, powerLevels });
 
@@ -204,9 +207,24 @@ export const UserInfoAdminToolsContainer: React.FC<IBaseRoomProps> = ({
         );
     }
 
-    if (kickButton || banButton || muteButton || redactButton || children) {
+    // Haven: in a profile or group room, whether the member can post or only chat (socialChat.ts).
+    // Shown where Mute is, as both change the member's power level.
+    if (vm.shouldShowMuteButton && isSocialRoom(room)) {
+        postingButton = (
+            <PostingToggleButton
+                room={room}
+                member={member}
+                isUpdating={isUpdating}
+                startUpdating={startUpdating}
+                stopUpdating={stopUpdating}
+            />
+        );
+    }
+
+    if (kickButton || banButton || muteButton || redactButton || postingButton || children) {
         return (
             <Container>
+                {postingButton}
                 {muteButton}
                 {redactButton}
                 {kickButton}

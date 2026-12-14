@@ -106,6 +106,7 @@ import {
     isMarkedProfileRoomOf,
     MSC4501_PROFILE_USER_ID_KEY,
 } from "../utils/room-classifier";
+import { isSocialChatMessage } from "../utils/socialChat";
 import {
     type SocialFeedFilter,
     loadSocialFeedFilter,
@@ -134,6 +135,8 @@ import { SocialUserProfileView } from "./SocialUserProfileView";
 import { SocialProfilePreview } from "./SocialProfilePreview";
 
 import { SOCIAL_HOME_ACTION } from "../homeAction";
+import RoomContext from "../../../../element-web/apps/web/src/contexts/RoomContext";
+import { ScopedRoomContextProvider } from "../../../../element-web/apps/web/src/contexts/ScopedRoomContext";
 export { SOCIAL_HOME_ACTION } from "../homeAction";
 
 // ---------------------------------------------------------------------------
@@ -229,6 +232,8 @@ function isFeedEvent(event: MatrixEvent, room: Room, filter: SocialFeedFilter): 
     // the Feed showed nothing below the composer.
     if (event.isRedacted()) return false;
     if (senderExcludedFromFeed(event.getSender() ?? null, filter)) return false;
+    // A profile or group's chat stays out of the Feed (socialChat.ts).
+    if (isSocialChatMessage(room, event)) return false;
 
     const type = event.getType();
     if (isSocialPostEventType(type)) return true;
@@ -348,6 +353,8 @@ function SocialHomeViewInner(): JSX.Element {
     const client = useMatrixClientContext();
     const myUserId = client.getUserId() ?? "";
     const sdkContext = useContext(SDKContext);
+    // RoomContext's defaults, as Social isn't inside a room view (see the right panel below).
+    const defaultRoomContext = useContext(RoomContext);
     const profileRoomId = useProfileRoomLink(client, myUserId);
     // .social_Content itself persists across Feed <-> thread-view transitions (only its children
     // get swapped/unmounted) - see FeedPane's own use of this for scroll-position save/restore.
@@ -537,10 +544,17 @@ function SocialHomeViewInner(): JSX.Element {
     // RightPanelStore entirely for this case and can't leak into real rooms' state.
     const [rightPanelRoomId, setRightPanelRoomId] = useState<string | null>(null);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
+    // Bumped on every right panel change, so a profile or group page's bar shows which card is
+    // open even when only the card changes, not the room (SocialRoomBar).
+    const [, setRightPanelChanges] = useState(0);
+    // Whether the page has a bar with its own notifications button (a profile or group page's,
+    // or a post page's), in place of the one floating over the page.
+    const [roomBarShown, setRoomBarShown] = useState(false);
 
     useEffect(() => {
         const onRightPanelStoreUpdate = (): void => {
             setRightPanelRoomId((cur) => (cur !== null && sdkContext.rightPanelStore.isOpenForRoom(cur) ? cur : null));
+            setRightPanelChanges((n) => n + 1);
         };
         sdkContext.rightPanelStore.on(UPDATE_EVENT, onRightPanelStoreUpdate);
         return () => {
@@ -982,16 +996,40 @@ function SocialHomeViewInner(): JSX.Element {
     }, [client]);
 
     const rightPanelRoom = rightPanelRoomId ? client.getRoom(rightPanelRoomId) : null;
+    // The right panel card open for a room, if any, for a profile or group page's bar.
+    const openPanelPhaseFor = (roomId: string): RightPanelPhases | null =>
+        rightPanelRoomId === roomId && !notificationsOpen
+            ? (sdkContext.rightPanelStore.currentCardForRoom(roomId)?.phase ?? null)
+            : null;
     const rightPanel = notificationsOpen ? (
         <aside className="mx_RightPanel" id="mx_RightPanel" data-testid="right-panel">
             <NotificationPanel onClose={() => setNotificationsOpen(false)} />
         </aside>
     ) : rightPanelRoom ? (
-        <RightPanel
+        // Haven: the room context the regular room view gives its right panel, which some cards
+        // need, like the chat (TimelineCard) watching the room view store. Without it they got
+        // RoomContext's default, which has no store, and crashed.
+        <ScopedRoomContextProvider
+            {...defaultRoomContext}
             room={rightPanelRoom}
-            resizeNotifier={sdkContext.resizeNotifier}
-            permalinkCreator={new RoomPermalinkCreator(rightPanelRoom)}
-        />
+            roomId={rightPanelRoom.roomId}
+            roomViewStore={sdkContext.roomViewStore}
+            roomLoading={false}
+            membersLoaded
+            matrixClientIsReady
+            canSendMessages={rightPanelRoom.maySendMessage()}
+            canReact={rightPanelRoom.currentState.maySendEvent(EventType.Reaction, client.getSafeUserId())}
+            canSelfRedact={rightPanelRoom.currentState.maySendEvent(EventType.RoomRedaction, client.getSafeUserId())}
+            showUrlPreview
+            // What's sent from here is the room's chat, not posts (socialChat.ts).
+            socialChat
+        >
+            <RightPanel
+                room={rightPanelRoom}
+                resizeNotifier={sdkContext.resizeNotifier}
+                permalinkCreator={new RoomPermalinkCreator(rightPanelRoom)}
+            />
+        </ScopedRoomContextProvider>
     ) : undefined;
 
     // Social rooms are never opened via the normal RoomView, so nothing else
@@ -1143,6 +1181,10 @@ function SocialHomeViewInner(): JSX.Element {
                 onViewUser={handleViewUser}
                 onOpenUserPanel={handleOpenUserPanel}
                 onOpenRoomPanel={openRightPanelForRoom}
+                openPanelPhase={openPanelPhaseFor(room.roomId)}
+                notificationsOpen={notificationsOpen}
+                onToggleNotifications={toggleNotifications}
+                onBarShown={setRoomBarShown}
                 onNavigateToProfile={navigateToProfile}
                 scrollContainerRef={contentRef}
                 onRoomClick={viewRoom}
@@ -1156,6 +1198,9 @@ function SocialHomeViewInner(): JSX.Element {
     } else if (nav.section === "feed") {
         mainContent = (
             <FeedPane
+                notificationsOpen={notificationsOpen}
+                onToggleNotifications={toggleNotifications}
+                onBarShown={setRoomBarShown}
                 rooms={rooms}
                 myUserId={myUserId}
                 profileRoomId={profileRoomId}
@@ -1209,6 +1254,10 @@ function SocialHomeViewInner(): JSX.Element {
                 onViewUser={handleViewUser}
                 onOpenUserPanel={handleOpenUserPanel}
                 onOpenRoomPanel={openRightPanelForRoom}
+                openPanelPhase={profileRoomId ? openPanelPhaseFor(profileRoomId) : null}
+                notificationsOpen={notificationsOpen}
+                onToggleNotifications={toggleNotifications}
+                onBarShown={setRoomBarShown}
                 closeThreadToken={closeThreadToken}
                 onRefresh={() => setRooms(client.getRooms())}
                 scrollContainerRef={contentRef}
@@ -1257,7 +1306,7 @@ function SocialHomeViewInner(): JSX.Element {
     return (
         <MainSplit panel={rightPanel} defaultSize={420} analyticsRoomType="user_profile">
             <div className="social_Layout">
-                <NotificationsButton onToggle={toggleNotifications} />
+                {!roomBarShown && <NotificationsButton onToggle={toggleNotifications} />}
                 <Resizable
                     className="social_Sidebar_resizeWrapper"
                     size={{ width: sidebarWidth, height: "100%" }}
@@ -1433,6 +1482,9 @@ function NavButton({
 // ---------------------------------------------------------------------------
 
 function FeedPane({
+    notificationsOpen,
+    onToggleNotifications,
+    onBarShown,
     rooms,
     myUserId,
     profileRoomId,
@@ -1452,6 +1504,10 @@ function FeedPane({
     openThreadTarget,
     initialScrollRestore,
 }: {
+    /** For a post page's bar (SocialPostView), as SocialRoomView takes them. */
+    notificationsOpen: boolean;
+    onToggleNotifications: () => void;
+    onBarShown: (shown: boolean) => void;
     rooms: Room[];
     myUserId: string;
     profileRoomId: string | null | undefined;
@@ -2017,6 +2073,9 @@ function FeedPane({
                 event={threadView.event}
                 room={threadView.room}
                 onBack={() => setThreadView(null)}
+                notificationsOpen={notificationsOpen}
+                onToggleNotifications={onToggleNotifications}
+                onBarShown={onBarShown}
                 onFocusEvent={(e) => setThreadView({ event: e, room: threadView.room })}
                 onNavigateToThread={(event, room) => setThreadView({ event, room })}
                 highlightFocusedPost={!!threadView.highlight}
@@ -2307,6 +2366,10 @@ function ProfilePane({
     onViewUser,
     onOpenUserPanel,
     onOpenRoomPanel,
+    openPanelPhase,
+    notificationsOpen,
+    onToggleNotifications,
+    onBarShown,
     onRefresh,
     scrollContainerRef,
     closeThreadToken,
@@ -2319,6 +2382,11 @@ function ProfilePane({
     onViewUser: (userId: string) => void;
     onOpenUserPanel: (userId: string, room: Room) => void;
     onOpenRoomPanel: (room: Room, phase: RightPanelPhases, state?: Record<string, unknown>) => void;
+    /** For the page's bar (SocialRoomBar), as SocialRoomView takes them. */
+    openPanelPhase: RightPanelPhases | null;
+    notificationsOpen: boolean;
+    onToggleNotifications: () => void;
+    onBarShown: (shown: boolean) => void;
     onRefresh: () => void;
     scrollContainerRef: React.RefObject<HTMLElement | null>;
     /** Forwarded to SocialRoomView - see its own doc on why this is needed even when profileRoom's
@@ -2346,6 +2414,10 @@ function ProfilePane({
                 onViewUser={onViewUser}
                 onOpenUserPanel={onOpenUserPanel}
                 onOpenRoomPanel={onOpenRoomPanel}
+                openPanelPhase={openPanelPhase}
+                notificationsOpen={notificationsOpen}
+                onToggleNotifications={onToggleNotifications}
+                onBarShown={onBarShown}
                 onRoomClick={onViewRoom}
                 scrollContainerRef={scrollContainerRef}
                 closeThreadToken={closeThreadToken}

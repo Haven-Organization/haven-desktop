@@ -226,6 +226,11 @@ interface IRoomProps extends RoomViewProps {
 
 export interface IRoomState {
     room?: Room;
+    /**
+     * Haven: set for a profile or group's chat sidebar, so what's sent from it is marked as chat
+     * rather than posted (socialChat.ts).
+     */
+    socialChat?: boolean;
     roomId?: string;
     roomAlias?: string;
     roomLoading: boolean;

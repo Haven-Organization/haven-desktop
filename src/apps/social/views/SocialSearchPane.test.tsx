@@ -43,6 +43,7 @@ describe("<SocialSearchPane />", () => {
         relations: { getChildEventsForEvent: () => undefined },
         getThread: () => null,
         findEventById: () => undefined,
+        getMember: () => null,
     } as unknown as Room;
     let client: MatrixClient;
 
@@ -52,6 +53,9 @@ describe("<SocialSearchPane />", () => {
             getId: () => "$post",
             getRoomId: () => socialRoom.roomId,
             getWireContent: () => ({}),
+            getContent: () => ({ msgtype: "m.text", body: "zoomies" }),
+            getType: () => "m.room.message",
+            getSender: () => "@bob:example.com",
             isRelation: () => false,
         } as unknown as MatrixEvent;
         client = {

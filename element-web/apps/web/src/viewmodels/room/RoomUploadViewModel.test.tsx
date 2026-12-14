@@ -167,6 +167,7 @@ describe("RoomUploadViewModel", () => {
                 replyEvent,
                 client,
                 TimelineRenderingType.Thread,
+                false,
             );
         });
     });
@@ -232,6 +233,7 @@ describe("RoomUploadViewModel", () => {
                 replyEvent,
                 client,
                 TimelineRenderingType.Thread,
+                false,
             );
         });
     });
@@ -270,6 +272,7 @@ describe("RoomUploadViewModel", () => {
                 undefined,
                 client,
                 TimelineRenderingType.Room,
+                false,
             );
         });
     });

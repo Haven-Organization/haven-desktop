@@ -52,6 +52,7 @@ describe("<VoiceRecordComposerTile/>", () => {
 
         const room = {
             roomId,
+            currentState: { getStateEvents: () => null },
         } as unknown as Room;
 
         voiceRecordComposerTile = createRef();
@@ -129,6 +130,7 @@ describe("<VoiceRecordComposerTile/>", () => {
         it("reply with voice recording", async () => {
             const room = {
                 roomId,
+                currentState: { getStateEvents: () => null },
             } as unknown as Room;
 
             const replyToEvent = mkEvent({

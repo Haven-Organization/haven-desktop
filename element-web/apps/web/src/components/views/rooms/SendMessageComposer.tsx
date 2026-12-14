@@ -70,6 +70,7 @@ import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacksFromModel } from "../../..
 import { type MessageComposerUrlPreviewViewModel } from "../../../viewmodels/composer/MessageComposerUrlPreviewViewModel";
 import { linksIn } from "../../../utils/UrlUtils";
 import { type MessageComposerUrlPreviewSnapshot } from "@element-hq/web-shared-components";
+import { withSocialChatMarker } from "../../../../../../../src/apps/social/utils/socialChat";
 
 // The prefix used when persisting editor drafts to localstorage.
 export const EDITOR_STATE_STORAGE_PREFIX = "mx_cider_state_";
@@ -509,6 +510,8 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
             const threadId =
                 this.props.relation?.rel_type === THREAD_RELATION_TYPE.name ? this.props.relation.event_id : null;
 
+            // Haven: a message from a profile or group's chat is chat, not a post.
+            content = withSocialChatMarker(this.props.room, content, this.context.socialChat);
             const prom = doMaybeLocalRoomAction(
                 roomId,
                 (actualRoomId: string) => this.props.mxClient.sendMessage(actualRoomId, threadId ?? null, content!),

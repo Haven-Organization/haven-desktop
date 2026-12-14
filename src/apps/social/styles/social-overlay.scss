@@ -326,6 +326,11 @@ $social-card-media-max-height: 420px;
     }
 }
 
+// On a profile or group page, below its bar (SocialRoomBar.tsx, 64px) rather than over it.
+.social_RoomView:has(> .social_RoomBar) > .social_ScrollToTopButton {
+    top: calc(64px + 28px);
+}
+
 // ---------------------------------------------------------------------------
 // Sidebar nav button
 // ---------------------------------------------------------------------------
@@ -865,7 +870,9 @@ $social-card-media-max-height: 420px;
         cursor: pointer;
         font: var(--cpd-font-body-sm-regular);
         color: $secondary-content;
-        transition: background 0.1s, color 0.1s;
+        transition:
+            background 0.1s,
+            color 0.1s;
 
         svg {
             width: 20px;
@@ -1001,6 +1008,18 @@ $social-card-media-max-height: 420px;
     &_backBar {
         padding: var(--cpd-space-3x) var(--cpd-space-6x);
         border-bottom: 1px solid $quinary-content;
+    }
+
+    // "You can't post in this group." with its Open chat button, in place of the composer.
+    &_cantPost {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--cpd-space-3x);
+        padding: var(--cpd-space-3x) var(--cpd-space-6x);
+        border-bottom: 1px solid $quinary-content;
+        font: var(--cpd-font-body-md-regular);
+        color: $secondary-content;
     }
 
     &_bannerWrap {
@@ -1854,12 +1873,15 @@ $social-card-media-max-height: 420px;
     width: 100%;
     max-width: $social-pane-max-width;
 
+    // Round Back on the left, notifications on the right (SocialBackButton, NotificationsButton).
     &_backBar {
-        padding: var(--cpd-space-3x) var(--cpd-space-6x);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--cpd-space-2x) var(--cpd-space-3x) var(--cpd-space-2x) calc(var(--cpd-space-3x) + var(--cpd-space-1-5x));
         border-bottom: 1px solid $quinary-content;
         flex-shrink: 0;
     }
-
 
     // Ancestor chain + focused post, in DOM order root-first, ending at the focused post - see
     // SocialPostView.tsx's own header comment for why the focused post isn't always the root.
@@ -2323,7 +2345,6 @@ $social-card-media-max-height: 420px;
         max-height: $social-card-media-max-height;
     }
 }
-
 
 // ---------------------------------------------------------------------------
 // Room name label at top of post (X/Twitter community style)
@@ -3304,4 +3325,46 @@ $social-card-media-max-height: 420px;
     &:hover {
         text-decoration: none;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Profile/group page bar (SocialRoomBar.tsx): a room header (.mx_RoomHeader), kept at the top of
+// the page as it scrolls under it.
+// ---------------------------------------------------------------------------
+
+.social_RoomBar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    flex-shrink: 0;
+
+    &_spacer {
+        flex: 1;
+    }
+
+    // The room header's hover color is for the room info button it is filled with; until this bar
+    // shows the room's name, nothing in it is that button.
+    &:not(.social_RoomBar--collapsed):hover {
+        background-color: $background;
+    }
+}
+
+// The round Back button on a Social page's bar (SocialBackButton): an outline arrow, which looked
+// fainter than the bars' solid icons, so it gets the primary color and a ring, with a backing that
+// keeps it readable over a banner.
+.social_BackIconBtn {
+    flex-shrink: 0;
+    color: $primary-content !important;
+    border: 1px solid $tertiary-content;
+    background-color: color-mix(in srgb, $background 60%, transparent);
+
+    &:hover {
+        border-color: $primary-content;
+    }
+}
+
+// Who can post, in a profile or group's settings, before the room has chosen (SocialPostingSetting).
+.social_PostingSetting_unchosen {
+    margin: var(--cpd-space-2x) 0 0;
+    color: $primary-content;
 }

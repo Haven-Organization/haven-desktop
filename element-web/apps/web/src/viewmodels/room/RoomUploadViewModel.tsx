@@ -60,6 +60,8 @@ export class RoomUploadViewModel
     implements UploadButtonViewActions
 {
     private readonly uploadSelectFns = new Map<string, ComposerApiFileUploadOption["onSelected"]>();
+    /** Haven: set in a profile or group's chat, whose files are chat (socialChat.ts). */
+    public socialChat = false;
     // haven apps-framework patch: room/client/timelineRenderingType/replyToEvent/threadRelation
     // widened from private to protected so a subclass can read them - Social's own
     // SocialRoomUploadViewModel (src/apps/social/utils/SocialRoomUploadViewModel.ts) needs them to
@@ -151,6 +153,7 @@ export class RoomUploadViewModel
                 this.replyToEvent,
                 this.client,
                 this.timelineRenderingType,
+                this.socialChat,
             );
         } catch (ex) {
             logger.warn("Failed to handle file upload transfer", ex);
@@ -173,6 +176,7 @@ export class RoomUploadViewModel
                 this.replyToEvent,
                 this.client,
                 this.timelineRenderingType,
+                this.socialChat,
             );
         } catch (ex) {
             logger.warn("Failed to handle drag and drop data transfer", ex);
@@ -251,10 +255,11 @@ export function RoomUploadContextProvider({
     threadRelation?: IEventRelation;
     createViewModel?: RoomUploadViewModelFactory;
 }): ReactNode {
-    const { room, timelineRenderingType, replyToEvent } = useScopedRoomContext(
+    const { room, timelineRenderingType, replyToEvent, socialChat } = useScopedRoomContext(
         "room",
         "timelineRenderingType",
         "replyToEvent",
+        "socialChat",
     );
     const client = useMatrixClientContext();
     const uploadInput = useRef<HTMLInputElement>(null);
@@ -285,6 +290,10 @@ export function RoomUploadContextProvider({
     useEffect(() => {
         vm.setReplyToEvent(replyToEvent);
     }, [vm, replyToEvent]);
+
+    useEffect(() => {
+        vm.socialChat = !!socialChat;
+    }, [vm, socialChat]);
 
     useEffect(() => {
         vm.setThreadRelation(threadRelation);

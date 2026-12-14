@@ -61,6 +61,7 @@ import { PosthogAnalytics } from "./PosthogAnalytics.ts";
 import { cacheUploadedMedia } from "./utils/UploadedMediaCache";
 import { stripFileMetadata } from "./utils/media/stripFileMetadata";
 import { MetadataStripError } from "./utils/media/MetadataStripError";
+import { withSocialChatMarker } from "../../../../src/apps/social/utils/socialChat";
 
 export class UploadCanceledError extends Error {}
 export class UploadFailedError extends Error {
@@ -421,6 +422,8 @@ export default class ContentMessages {
      * @param replyToEvent - The event being replied to, if any.
      * @param matrixClient - The Matrix client to use for sending the files.
      * @param context - The context in which the files are being sent.
+     * @param socialChat - Haven: set when sending from a profile or group's chat, whose files are
+     *     marked as chat (socialChat.ts).
      * @returns A promise that resolves when the files have been sent.
      */
     public async sendContentListToRoom(
@@ -430,6 +433,7 @@ export default class ContentMessages {
         replyToEvent: MatrixEvent | undefined,
         matrixClient: MatrixClient,
         context = TimelineRenderingType.Room,
+        socialChat = false,
     ): Promise<void> {
         if (matrixClient.isGuest()) {
             dis.dispatch({ action: "require_registration" });
@@ -509,6 +513,7 @@ export default class ContentMessages {
                         replyToEvent ?? undefined,
                         loopPromiseBefore,
                         stripThisFile,
+                        socialChat,
                     ),
                 matrixClient,
             );
@@ -584,6 +589,8 @@ export default class ContentMessages {
         replyToEvent: MatrixEvent | undefined,
         promBefore?: Promise<any>,
         stripMetadata: boolean = SettingsStore.getValue("feature_strip_upload_metadata"),
+        // Haven: see sendContentListToRoom's own socialChat.
+        socialChat = false,
     ): Promise<void> {
         const fileName = file.name || _t("common|attachment");
         const content: Omit<MediaEventContent, "info"> & { info: Partial<MediaEventInfo> } = {
@@ -677,7 +684,9 @@ export default class ContentMessages {
             if (upload.cancelled) throw new UploadCanceledError();
             const threadId = relation?.rel_type === THREAD_RELATION_TYPE.name ? relation.event_id : null;
 
-            const response = await matrixClient.sendMessage(roomId, threadId ?? null, content as MediaEventContent);
+            // Haven: a file sent from a profile or group's chat is chat.
+            const sent = withSocialChatMarker(matrixClient.getRoom(roomId), content, socialChat && !threadId);
+            const response = await matrixClient.sendMessage(roomId, threadId ?? null, sent as MediaEventContent);
 
             if (SettingsStore.getValue("Performance.addSendMessageTimingMetadata")) {
                 sendRoundTripMetric(matrixClient, roomId, response.event_id);

@@ -53,6 +53,8 @@ interface IProps {
     timelineRenderingType?: TimelineRenderingType;
     showComposer?: boolean;
     composerRelation?: IEventRelation;
+    /** Haven: which events the timeline shows, e.g. only a profile or group's chat. */
+    eventFilter?: (event: MatrixEvent) => boolean;
 }
 
 interface IState {
@@ -110,6 +112,9 @@ export default class TimelineCard extends React.Component<IProps, IState> {
     }
 
     private onRoomViewStoreUpdate = async (_initial?: boolean): Promise<void> => {
+        // Haven: Social shows this card for its own rooms while the room view store follows
+        // whichever room the regular room view has open; that room's state isn't this one's.
+        if (this.context.roomViewStore.getRoomId() !== this.props.room.roomId) return;
         const newState: Pick<IState, any> = {
             initialEventId: this.context.roomViewStore.getInitialEventId(),
             isInitialEventHighlighted: this.context.roomViewStore.isInitialEventHighlighted(),
@@ -243,6 +248,7 @@ export default class TimelineCard extends React.Component<IProps, IState> {
                                     eventId={this.state.initialEventId}
                                     highlightedEventId={highlightedEventId}
                                     onScroll={this.onScroll}
+                                    eventFilter={this.props.eventFilter}
                                 />
                             </EventPresentationContextProvider>
                         </div>

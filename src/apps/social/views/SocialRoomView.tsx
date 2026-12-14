@@ -64,6 +64,9 @@ import {
     getVerifiedProfileUserId,
     getProfileOwnerUserId,
 } from "../utils/room-classifier";
+import { isSocialChatMessage } from "../utils/socialChat";
+import { SocialRoomBar } from "../components/SocialRoomBar";
+
 import { useLoadMoreSentinel } from "../utils/useLoadMoreSentinel";
 import { useRoomMembership } from "../utils/useRoomMembership";
 
@@ -83,9 +86,13 @@ import {
     updateRoomAvatar,
     updateRoomBanner,
     removeRoomBanner,
+    canPostIn,
 } from "../utils/social-actions";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { peekPendingFocusEvent } from "../utils/pendingFocusEvent";
+
+/** The bar's height (.mx_RoomHeader), which the page's header scrolls under. */
+const SOCIAL_ROOM_BAR_HEIGHT = 64;
 
 interface Props {
     room: Room;
@@ -100,6 +107,13 @@ interface Props {
     onOpenUserPanel?: (userId: string, room: Room) => void;
     /** Opens the right panel to a given phase, scoped to this room — used by the header bar. */
     onOpenRoomPanel?: (room: Room, phase: RightPanelPhases, state?: Record<string, unknown>) => void;
+    /** The right panel card open for this room, if any, for the bar's buttons (SocialRoomBar). */
+    openPanelPhase?: RightPanelPhases | null;
+    /** Whether the notifications panel is open, and what toggles it, for the bar's button. */
+    notificationsOpen?: boolean;
+    onToggleNotifications?: () => void;
+    /** Told whether the bar (with its own notifications button) is showing: not while a thread is. */
+    onBarShown?: (shown: boolean) => void;
     /** Forwarded to SocialEventTile/SocialPostView — see SocialEventTile's Props doc. */
     onNavigateToProfile?: () => void;
     /** Forwarded to SocialEventTile/SocialPostView — see SocialEventTile's Props doc. */
@@ -174,6 +188,8 @@ function buildPostData(events: MatrixEvent[], myUserId: string, room: Room): Pos
             // transparently substitutes the target event's displayed body with the latest edit,
             // so showing the raw edit event too would just duplicate that same content.
             if (e.isRelation(RelationType.Replace)) return false;
+            // The room's chat shows in its chat sidebar instead (socialChat.ts).
+            if (isSocialChatMessage(room, e)) return false;
             const type = e.getType();
             return (
                 isSocialPostEventType(type) ||
@@ -217,6 +233,10 @@ export function SocialRoomView({
     onViewUser,
     onOpenUserPanel,
     onOpenRoomPanel,
+    openPanelPhase = null,
+    notificationsOpen = false,
+    onToggleNotifications,
+    onBarShown,
     onNavigateToProfile,
     onRoomClick,
     scrollContainerRef,
@@ -761,8 +781,9 @@ export function SocialRoomView({
         await removeRoomBanner(client, room.roomId);
     }, [client, room.roomId]);
 
-    // Can the user compose posts? Profile rooms restrict posting to the owner.
-    const canPost = isJoined && (isOwnProfile || !isProfileRoom(room));
+    // Can the user compose posts? Who may post at the top level is the room's own choice (a
+    // profile's owner, by default); everyone else chats in its chat sidebar (socialChat.ts).
+    const canPost = isJoined && canPostIn(room, myUserId);
 
     // "Scroll to top" button (SocialScrollToTopButton.tsx) - same pattern as FeedPane's own in
     // SocialHomeView.tsx: shown once the composer scrolls out of view of the actual scrolling
@@ -796,6 +817,27 @@ export function SocialRoomView({
         observer.observe(target);
         return () => observer.disconnect();
     }, [canPost, scrollContainerRef, threadEvent]);
+
+    // The bar shows the room's name, banner and topic once the page's own header has scrolled
+    // under it (SocialRoomBar), like a room's header.
+    const [headerUnderBar, setHeaderUnderBar] = useState(false);
+    useEffect(() => {
+        const target = headerRef.current;
+        if (!target || !scrollContainerRef?.current) return;
+        const observer = new IntersectionObserver(([entry]) => setHeaderUnderBar(!entry.isIntersecting), {
+            root: scrollContainerRef.current,
+            rootMargin: `-${SOCIAL_ROOM_BAR_HEIGHT}px 0px 0px 0px`,
+        });
+        observer.observe(target);
+        return () => observer.disconnect();
+    }, [scrollContainerRef, threadEvent]);
+
+    // The page's bar, or a thread's in its place (SocialPostView), has its own notifications
+    // button. Rerun as a thread closes, after the thread's bar has said it's gone.
+    useEffect(() => {
+        onBarShown?.(true);
+    }, [onBarShown, threadEvent]);
+    useEffect(() => () => onBarShown?.(false), [onBarShown]);
     const scrollToTop = useCallback(() => {
         const el = scrollContainerRef?.current;
         if (!el) return;
@@ -837,6 +879,9 @@ export function SocialRoomView({
                 event={threadEvent}
                 room={threadRoom}
                 onBack={() => setThreadEvent(null)}
+                notificationsOpen={notificationsOpen}
+                onToggleNotifications={onToggleNotifications}
+                onBarShown={onBarShown}
                 onFocusEvent={(e) => {
                     setThreadEvent(e);
                     setHighlightThreadEvent(false);
@@ -866,12 +911,24 @@ export function SocialRoomView({
     return (
         <div className="social_RoomView">
             {!composerVisible && <SocialScrollToTopButton onClick={scrollToTop} />}
-            {onBack && (
-                <div className="social_RoomView_backBar">
-                    <button className="social_BackBtn" onClick={onBack}>
-                        ← Back
-                    </button>
-                </div>
+            {onOpenRoomPanel && onToggleNotifications ? (
+                <SocialRoomBar
+                    room={room}
+                    onBack={onBack}
+                    collapsed={headerUnderBar}
+                    openPhase={openPanelPhase}
+                    notificationsOpen={notificationsOpen}
+                    onToggleNotifications={onToggleNotifications}
+                    onOpenRoomPanel={onOpenRoomPanel}
+                />
+            ) : (
+                onBack && (
+                    <div className="social_RoomView_backBar">
+                        <button className="social_BackBtn" onClick={onBack}>
+                            ← Back
+                        </button>
+                    </div>
+                )
             )}
 
             {/* Banner */}
@@ -1070,6 +1127,23 @@ export function SocialRoomView({
                     </div>
                 </div>
             </div>
+
+            {/* In a group the user can't post in, say so where the composer would be. On a profile
+                that's the norm, so it goes unsaid. */}
+            {isJoined && !canPost && !isProfileRoom(room) && (
+                <div className="social_RoomView_cantPost">
+                    <span>You can't post in this group.</span>
+                    {onOpenRoomPanel && (
+                        <button
+                            type="button"
+                            className="social_RoomView_cantPostChat"
+                            onClick={() => onOpenRoomPanel(room, RightPanelPhases.Timeline)}
+                        >
+                            Open chat
+                        </button>
+                    )}
+                </div>
+            )}
 
             {/* Compose box — only when user can post */}
             {canPost && (

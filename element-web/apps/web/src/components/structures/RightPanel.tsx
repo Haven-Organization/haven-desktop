@@ -35,6 +35,8 @@ import { DocumentViewerCard } from "../views/right_panel/DocumentViewerCard";
 import { type XOR } from "../../@types/common";
 import ExtensionsCard from "../views/right_panel/ExtensionsCard";
 import MemberListView from "../views/rooms/MemberList/MemberListView";
+import { isSocialRoom } from "../../../../../../src/apps/social/utils/room-classifier";
+import { belongsInSocialChat } from "../../../../../../src/apps/social/utils/socialChat";
 
 interface BaseProps {
     overwriteCard?: IRightPanelCard; // used to display a custom card and ignoring the RightPanelStore (used for UserView)
@@ -211,6 +213,12 @@ export default class RightPanel extends React.Component<Props, IState> {
                             onClose={this.onClose}
                             permalinkCreator={this.props.permalinkCreator}
                             e2eStatus={this.props.e2eStatus}
+                            // Haven: a profile or group's chat, without its posts (socialChat.ts).
+                            eventFilter={
+                                isSocialRoom(this.props.room)
+                                    ? (event) => belongsInSocialChat(this.props.room!, event)
+                                    : undefined
+                            }
                         />
                     );
                 }

@@ -38,6 +38,7 @@ import RoomContext from "../../../contexts/RoomContext";
 import { type IUpload, type VoiceMessageRecording } from "../../../audio/VoiceMessageRecording";
 import { createVoiceMessageContent } from "../../../utils/createVoiceMessageContent";
 import AccessibleButton from "../elements/AccessibleButton";
+import { withSocialChatMarker } from "../../../../../../../src/apps/social/utils/socialChat";
 
 interface IProps {
     room: Room;
@@ -139,10 +140,12 @@ export default class VoiceRecordComposerTile extends React.PureComponent<IProps,
                 await this.disposeRecording();
                 return;
             }
+            // Haven: otherwise, from a profile or group's chat, it's chat rather than a post.
+            const sent = withSocialChatMarker(this.props.room, content, this.context.socialChat);
             // we don't care if it fails, it'll get queued.
             void doMaybeLocalRoomAction(
                 this.props.room.roomId,
-                (actualRoomId: string) => MatrixClientPeg.safeGet().sendMessage(actualRoomId, content),
+                (actualRoomId: string) => MatrixClientPeg.safeGet().sendMessage(actualRoomId, sent),
                 this.props.room.client,
             );
         } catch (e) {

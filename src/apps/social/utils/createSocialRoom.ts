@@ -40,9 +40,8 @@ async function openCreateSocialRoomDialog(
             ...opts.createOpts,
             creation_content: { ...opts.createOpts?.creation_content, type: roomType },
             // Reactions and the profile-owner marker get their own fixed power levels regardless
-            // of the "Allow anyone to post" toggle (which only ever governs events_default, set
-            // above by CreateRoomDialog itself) - merge onto it rather than replace, so that
-            // toggle's choice survives.
+            // of the choice of who can post (whose power levels CreateRoomDialog sets itself, see
+            // socialChat.ts) - merge onto it rather than replace, so that choice survives.
             ...(entityNoun === "profile"
                 ? {
                       power_level_content_override: {

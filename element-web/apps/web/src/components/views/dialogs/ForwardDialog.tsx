@@ -66,6 +66,7 @@ import SettingsStore from "../../../settings/SettingsStore";
 import { parseEvent } from "../../../editor/deserialize";
 import EditorModel from "../../../editor/model";
 import StyledCheckbox from "../elements/StyledCheckbox";
+import { SOCIAL_CHAT_KEY } from "../../../../../../../src/apps/social/utils/socialChat";
 
 const AVATAR_SIZE = 30;
 
@@ -209,6 +210,8 @@ const Entry: React.FC<IEntryProps<any>> = ({ room, type, content, matrixClient: 
 const transformEvent = (event: MatrixEvent, cli: MatrixClient): { type: string; content: IContent } => {
     const {
         "m.relates_to": _, // strip relations - in future we will attach a relation pointing at the original event
+        // Haven: a chat message forwarded to a profile or group is judged afresh, not kept as chat.
+        [SOCIAL_CHAT_KEY]: _socialChat,
         // We're taking a shallow copy here to avoid https://github.com/vector-im/element-web/issues/10924
         ...content
     } = event.getContent();

@@ -28,6 +28,7 @@ import { addReplyToMessageContent } from "../../../utils/Reply";
 import dis from "../../../dispatcher/dispatcher";
 import { Action } from "../../../dispatcher/actions";
 import { type FocusComposerPayload } from "../../../dispatcher/payloads/FocusComposerPayload";
+import { withSocialChatMarker } from "../../../../../../../src/apps/social/utils/socialChat";
 
 interface IEmojiButtonProps {
     addEmoji: (unicode: string, custom?: CustomEmojiChoice) => boolean;
@@ -90,7 +91,11 @@ export function EmojiButton({
     // the "Replying" box afterward, the same as sending a text message or an attachment already
     // does. Not plumbed through as props (unlike `room`/`relation` above) since this component was
     // never given them and every other composer action already reaches for context directly here.
-    const { replyToEvent, timelineRenderingType } = useScopedRoomContext("replyToEvent", "timelineRenderingType");
+    const { replyToEvent, timelineRenderingType, socialChat } = useScopedRoomContext(
+        "replyToEvent",
+        "timelineRenderingType",
+        "socialChat",
+    );
     // Haven: which of the composer-only Emoji/Stickers tabs is active - always starts on Emoji.
     // Not meaningful for ReactionPicker.tsx's own separate EmojiPicker usage (stickers can never
     // be reactions - see EmojiPicker's IProps.mode doc), which is why this tab switcher lives here
@@ -193,11 +198,13 @@ export function EmojiButton({
                 ...(Object.keys(imageSourcePacks).length > 0 ? { [IMAGE_SOURCE_PACKS_KEY]: imageSourcePacks } : {}),
             };
             if (replyToEvent) addReplyToMessageContent(content, replyToEvent);
+            // Haven: a sticker from a profile or group's chat is chat.
+            const sent = withSocialChatMarker(room, content, socialChat && !threadId);
             void doMaybeLocalRoomAction(
                 room.roomId,
                 (actualRoomId: string) =>
                     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                    room.client.sendEvent(actualRoomId, threadId, EventType.Sticker, content as any),
+                    room.client.sendEvent(actualRoomId, threadId, EventType.Sticker, sent as any),
                 room.client,
             );
             if (replyToEvent) {
@@ -213,7 +220,7 @@ export function EmojiButton({
             onFinished();
             return true;
         },
-        [room, relation, onFinished, replyToEvent, timelineRenderingType],
+        [room, relation, onFinished, replyToEvent, timelineRenderingType, socialChat],
     );
 
     let contextMenu: React.ReactElement | null = null;
