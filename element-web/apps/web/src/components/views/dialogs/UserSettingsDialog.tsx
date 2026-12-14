@@ -66,6 +66,8 @@ import { useDehydrationSupported } from "../settings/useDehydrationSupported";
 
 interface IProps {
     initialTabId?: UserTab;
+    /** Haven: with the Apps tab, the app whose own settings page it opens on. */
+    initialAppId?: string;
     showMsc4108QrCode?: boolean;
     /*
      * If true, the Account tab's status control starts in custom status mode,
@@ -301,7 +303,7 @@ export default function UserSettingsDialog(props: IProps): JSX.Element {
                     UserTab.Apps,
                     _td("settings|apps|title"),
                     <AppsGridIcon />,
-                    <AppsUserSettingsTab />,
+                    <AppsUserSettingsTab initialAppId={props.initialAppId} />,
                     // Not one of PosthogScreenTracker's own known screen names (see
                     // SessionManager's own identical omission above) - left untracked rather than
                     // repurposing an unrelated existing screen name.

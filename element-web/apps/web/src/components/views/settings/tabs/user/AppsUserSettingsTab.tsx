@@ -80,14 +80,15 @@ function logFailure(what: string): (e: unknown) => void {
     return (e) => logger.warn(`Couldn't ${what}`, e);
 }
 
-export default function AppsUserSettingsTab(): JSX.Element {
+export default function AppsUserSettingsTab({ initialAppId }: { initialAppId?: string } = {}): JSX.Element {
     const client = useMatrixClientContext();
     // Re-render when the user's apps or their choices about them change.
     useWidgetAppEntries(client);
     useGameAppEntries(client);
     const prefs = useAppPreferences(client);
     const apps = getAllApps();
-    const [openAppId, setOpenAppId] = useState<string | null>(null);
+    // Opened on an app's own settings from its right-click menu (AppContextMenu.tsx).
+    const [openAppId, setOpenAppId] = useState<string | null>(initialAppId ?? null);
     const [busy, setBusy] = useState(false);
     const openApp = apps.find((app) => app.id === openAppId);
     if (openApp?.SettingsComponent) {

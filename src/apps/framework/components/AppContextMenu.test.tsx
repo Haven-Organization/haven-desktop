@@ -53,6 +53,29 @@ describe("app right-click menus", () => {
         expect(item.querySelector("input")!.checked).toBe(pinned);
     });
 
+    it("opens an app's own settings, and has no Settings item for an app without any", () => {
+        const dispatch = vi.spyOn(defaultDispatcher, "dispatch").mockImplementation(() => {});
+        show(false);
+        expect(screen.queryByRole("menuitem", { name: "Settings" })).toBeNull();
+
+        render(
+            <AppContextMenu
+                app={{ ...app, SettingsComponent: () => null }}
+                client={client}
+                pinned={false}
+                onFinished={() => {}}
+                left={0}
+                top={0}
+            />,
+        );
+        fireEvent.click(screen.getByRole("menuitem", { name: "Settings" }));
+        expect(dispatch).toHaveBeenCalledWith({
+            action: "view_user_settings",
+            initialTabId: "USER_APPS_TAB",
+            props: { initialAppId: "builtin" },
+        });
+    });
+
     it("disables an app that can't be removed, once confirmed", async () => {
         const dialog = answer(true);
         show(false);

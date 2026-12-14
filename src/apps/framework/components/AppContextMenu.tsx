@@ -9,7 +9,13 @@
 import React, { type JSX } from "react";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { CheckboxInput } from "@vector-im/compound-web";
-import { ArrowRightIcon, BlockIcon, DeleteIcon, PopOutIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
+import {
+    ArrowRightIcon,
+    BlockIcon,
+    DeleteIcon,
+    PopOutIcon,
+    SettingsIcon,
+} from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import {
     MenuItemCheckbox,
@@ -22,6 +28,8 @@ import IconizedContextMenu, {
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
+import { type OpenToTabPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/OpenToTabPayload";
+import { UserTab } from "../../../../element-web/apps/web/src/components/views/dialogs/UserTab";
 import { setAppPinned } from "../pinnedApps";
 import { idsShownAs } from "../registry";
 import { findWidgetApp, goToRoomLabel, widgetAppRoomId } from "../widgetApps/widgetApps";
@@ -100,6 +108,21 @@ export function AppContextMenu({ app, client, pinned, hideHeader, onFinished, ..
                             onFinished();
                             // Straight from the click, so popup blockers allow the window.
                             popOutApp(client, app);
+                        }}
+                    />
+                )}
+                {app.SettingsComponent && (
+                    <IconizedContextMenuOption
+                        icon={<SettingsIcon />}
+                        label="Settings"
+                        onClick={() => {
+                            onFinished();
+                            // The app's own page in Settings > Apps.
+                            defaultDispatcher.dispatch<OpenToTabPayload>({
+                                action: Action.ViewUserSettings,
+                                initialTabId: UserTab.Apps,
+                                props: { initialAppId: app.id },
+                            });
                         }}
                     />
                 )}
