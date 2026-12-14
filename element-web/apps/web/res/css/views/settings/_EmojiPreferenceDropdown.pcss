@@ -9,6 +9,10 @@ Please see LICENSE files in the repository root for full details.
    matching SettingsToggleInput's own label/help text), the dropdown on the right. */
 .mx_EmojiPreferenceDropdown {
     display: flex;
+    /* Fill the settings column, so every row's dropdown ends at the same right edge. The column
+       sizes rows to their content otherwise (justify-items: flex-start), and a row with a short
+       description came out narrower. */
+    justify-self: stretch;
     align-items: center;
     justify-content: space-between;
     gap: var(--cpd-space-6x);

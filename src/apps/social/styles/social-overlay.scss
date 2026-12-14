@@ -3275,16 +3275,25 @@ $social-card-media-max-height: 420px;
 }
 
 .social_RepostOfRepostExample_post {
+    // As wide as a post in the feed at most: the pane's width less its padding (.social_Pane).
+    box-sizing: border-box;
+    max-width: calc(#{$social-pane-max-width} - 2 * var(--cpd-space-6x));
     padding: var(--cpd-space-3x);
     border: 1px solid $quinary-content;
     border-radius: 8px;
 
     .social_EventTile_repostCard {
+        position: relative;
         margin-bottom: 0;
     }
 
     .social_EventTile_repostCard_header {
         margin-bottom: var(--cpd-space-2x);
+    }
+
+    // Only shown: there's nothing to verify.
+    .social_RepostVerificationBadge {
+        cursor: default;
     }
 }
 

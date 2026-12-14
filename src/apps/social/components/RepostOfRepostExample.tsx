@@ -8,6 +8,8 @@
  */
 
 import React, { type JSX, useEffect, useState } from "react";
+import { Tooltip } from "@vector-im/compound-web";
+import { CheckCircleSolidIcon, ErrorSolidIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import BaseAvatar from "../../../../element-web/apps/web/src/components/views/avatars/BaseAvatar";
 import { useSettingValue } from "../../../../element-web/apps/web/src/hooks/useSettings";
@@ -30,6 +32,26 @@ function HeaderLine({ name, kind }: { name: string; kind: "post" | "repost" }): 
     );
 }
 
+/**
+ * The verification badge a repost's card shows in the feed (RepostVerificationBadge in
+ * SocialEventTile.tsx), drawn the same way: verified, or not checked as reposting didn't wait to.
+ */
+function ExampleBadge({ verified }: { verified: boolean }): JSX.Element {
+    return verified ? (
+        <Tooltip label="Post source verified.">
+            <div className="social_RepostVerificationBadge social_RepostVerificationBadge--verified">
+                <CheckCircleSolidIcon width="14" height="14" />
+            </div>
+        </Tooltip>
+    ) : (
+        <Tooltip label="Verification attempt failed. Unable to access event.">
+            <div className="social_RepostVerificationBadge social_RepostVerificationBadge--failed">
+                <ErrorSolidIcon width="14" height="14" />
+            </div>
+        </Tooltip>
+    );
+}
+
 function CardHeader({ name }: { name: string }): JSX.Element {
     return (
         <div className="social_EventTile_repostCard_header">
@@ -39,9 +61,10 @@ function CardHeader({ name }: { name: string }): JSX.Element {
     );
 }
 
-function AliceCard({ nested }: { nested?: boolean }): JSX.Element {
+function AliceCard({ nested, verified }: { nested?: boolean; verified?: boolean }): JSX.Element {
     return (
         <div className={`social_EventTile_repostCard${nested ? " social_EventTile_repostCard--nested" : ""}`}>
+            {verified !== undefined && <ExampleBadge verified={verified} />}
             <CardHeader name="Alice" />
             <div className="social_EventTile_repostCard_body">{ALICE_POST}</div>
         </div>
@@ -88,12 +111,14 @@ export function RepostOfRepostExample(): JSX.Element {
                 {original ? (
                     <>
                         <HeaderLine name="Alice" kind="post" />
-                        <AliceCard />
+                        {/* Always reposts Alice's post without checking Bob's copy of it. */}
+                        <AliceCard verified={mode !== "always"} />
                     </>
                 ) : (
                     <>
                         <HeaderLine name="Bob" kind="repost" />
                         <div className="social_EventTile_repostCard">
+                            <ExampleBadge verified />
                             <CardHeader name="Bob" />
                             <div className="social_EventTile_repostCard_nestedWrap">
                                 <HeaderLine name="Alice" kind="post" />
