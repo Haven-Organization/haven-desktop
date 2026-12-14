@@ -2486,6 +2486,7 @@ $social-card-media-max-height: 420px;
 }
 
 .social_RepostPreview_sender {
+    display: block;
     font: var(--cpd-font-body-sm-semibold);
     color: $primary-content;
 }

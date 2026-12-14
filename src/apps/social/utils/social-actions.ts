@@ -49,6 +49,7 @@ import {
     type RelatedPost,
 } from "./postFallback";
 import { canPostAtRoot } from "./socialChat";
+import { getPerMessageProfile } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
 
 /** Dispatched whenever the user's MSC4501 profile_room_id link is set or cleared, so any mounted
  *  component with its own cached copy (e.g. useProfileRoomLink) knows to re-fetch it — needed
@@ -606,11 +607,12 @@ async function crossPostReply(
     const parentEvent = client.getRoom(roomId)?.findEventById(parentEventId);
     if (!parentEvent) return;
 
+    const displayname = postAuthorDisplayName(parentEvent);
     const repliedTo: RepostContent = {
         event_id: parentEventId,
         room_id: roomId,
         sender: parentEvent.getSender() ?? "",
-        ...(parentEvent.sender?.name ? { displayname: parentEvent.sender.name } : {}),
+        ...(displayname ? { displayname } : {}),
         content: parentEvent.getContent(),
     };
     await crossPostReplyToProfile(client, profileRoomId, body, repliedTo, formattedBody);
@@ -628,6 +630,18 @@ async function crossPostReply(
 function roomViaFor(client: MatrixClient, roomId: string): string[] {
     const room: Room | null = client.getRoom(roomId);
     return room ? calculateRoomVia(room) : [];
+}
+
+/**
+ * The name a repost, quote post or cross-posted reply gives `event`'s author: the post's MSC4144
+ * per-message profile name when it has one (a bridge posting as several people), otherwise the
+ * sender's plain display name in the room. Never js-sdk's disambiguated "Name (@user:server)".
+ */
+export function postAuthorDisplayName(event: MatrixEvent): string | undefined {
+    const profileName = getPerMessageProfile(event)?.displayname;
+    if (profileName) return profileName;
+    const raw = event.sender?.rawDisplayName;
+    return raw && raw !== event.getSender() ? raw : undefined;
 }
 
 export interface RepostContent {
@@ -669,6 +683,7 @@ export async function sendRepost(
     body: string,
     reposted: RepostContent,
     file?: File,
+    formatted?: { formattedBody?: string; isEmote?: boolean },
 ): Promise<{ reactionSent: boolean }> {
     const via = roomViaFor(client, reposted.room_id);
     const related: RelatedPost = { ...reposted, via };
@@ -695,7 +710,13 @@ export async function sendRepost(
     } else {
         content = file
             ? await buildMediaMessageContent(client, targetRoomId, file, body)
-            : { body, msgtype: "m.text", format: "plain" };
+            : {
+                  body,
+                  msgtype: formatted?.isEmote ? "m.emote" : "m.text",
+                  ...(formatted?.formattedBody
+                      ? { format: "org.matrix.custom.html", formatted_body: formatted.formattedBody }
+                      : { format: "plain" }),
+              };
         content[MSC4501_RELATES_TO_KEY] = { ...relation, content: reposted.content };
         if (!isPlainRepost && postsAreRoomMessages()) addQuoteFallback(content, related);
     }

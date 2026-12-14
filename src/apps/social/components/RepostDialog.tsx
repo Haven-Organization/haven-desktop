@@ -13,6 +13,7 @@ import React, { type JSX, useCallback } from "react";
 import { type MatrixEvent, type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import { sendRepost, type RepostContent } from "../utils/social-actions";
+import { applyMarkdownAndEmote } from "../utils/socialSlashCommands";
 import { PostComposerDialog } from "./PostComposerDialog";
 import { RepostPreview } from "./RepostPreview";
 
@@ -31,8 +32,18 @@ export function RepostDialog({ client, reposted, permalink, previewEvent, onFini
     const handleSubmit = useCallback(
         async (body: string, targetRoomId: string, file?: File): Promise<void> => {
             // Sent blank, it's a plain repost: its body is a link to the post, as the Repost button's is.
-            const text = !body.trim() && !file ? permalink : body;
-            await sendRepost(client, targetRoomId, text, reposted, file);
+            if (!body.trim() && !file) {
+                await sendRepost(client, targetRoomId, permalink, reposted);
+                return;
+            }
+            // A quote's words get the same markdown, emote and custom emoji handling as a post's.
+            // A file's caption gets it from buildMediaMessageContent.
+            if (file) {
+                await sendRepost(client, targetRoomId, body, reposted, file);
+                return;
+            }
+            const formatted = applyMarkdownAndEmote(body, client, targetRoomId);
+            await sendRepost(client, targetRoomId, formatted.body, reposted, undefined, formatted);
         },
         [client, reposted, permalink],
     );

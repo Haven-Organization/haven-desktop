@@ -17,6 +17,8 @@ import { resolvePostBody } from "../utils/postBody";
 import { useMediaPreviewUrl } from "../utils/mediaPreview";
 import { mediaFromMxc } from "../../../../element-web/apps/web/src/customisations/Media";
 import { MSC4501_BODY_KEY } from "../utils/room-classifier";
+import { postAuthorName } from "../utils/postAuthorName";
+import { FormattedName } from "../../framework/formattedDisplayName/FormattedName";
 
 interface Props {
     event: MatrixEvent;
@@ -27,7 +29,10 @@ interface Props {
 }
 
 export function RepostPreview({ event, senderName, className }: Props): JSX.Element {
-    const sender = senderName || event.sender?.name || event.getSender() || "";
+    // Haven: the author's formatted name when the post names them as the preview does.
+    const author = postAuthorName(event);
+    const sender = senderName || author.name;
+    const senderHtml = sender === author.name ? author.html : undefined;
     // org.matrix.msc4501.social.body takes priority over stock body when filled out (see
     // postBody.ts), same as everywhere else Social shows post content.
     const content = event.getContent();
@@ -81,7 +86,7 @@ export function RepostPreview({ event, senderName, className }: Props): JSX.Elem
                 size="24px"
             />
             <div className="social_RepostPreview_content">
-                <div className="social_RepostPreview_sender">{sender}</div>
+                <FormattedName name={sender} html={senderHtml} className="social_RepostPreview_sender" />
                 {body && (
                     <div className="social_RepostPreview_body">
                         <EventContentBodyView vm={bodyVm} as="div" />

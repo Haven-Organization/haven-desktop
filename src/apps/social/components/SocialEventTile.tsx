@@ -104,7 +104,7 @@ import {
     hasPostBodyOverride,
     hasPostBodyOverrideField,
 } from "../utils/postBody";
-import { type RepostContent, sendRepost, sendPostReadReceipt } from "../utils/social-actions";
+import { postAuthorDisplayName, type RepostContent, sendRepost, sendPostReadReceipt } from "../utils/social-actions";
 import { tryRouteSocialPermalink } from "../utils/permalinkRouting";
 import { onPostReactionsLoaded } from "../utils/postReactions";
 import { useDirectReplyCount } from "../utils/threadReplies";
@@ -136,6 +136,7 @@ import { EditPostDialog } from "./EditPostDialog";
 import { canEditPost } from "../utils/postEdit";
 import { LikeButton } from "./LikeButton";
 import { ReplyComposerDialog } from "./ReplyComposerDialog";
+import { postAuthorName } from "../utils/postAuthorName";
 import { RepostDialog } from "./RepostDialog";
 import { SocialReactionsRow, getPostReactions } from "./SocialReactionsRow";
 import { getReactionGroups } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
@@ -1755,7 +1756,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
             ReplyComposerDialog,
             {
                 client,
-                replyingToName: event.sender?.name ?? event.getSender() ?? "",
+                replyingToName: postAuthorName(event).name,
                 room,
                 replyTargetEvent: event,
                 onReply,
@@ -1829,7 +1830,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                     room_id: original.room_id,
                 });
         } else {
-            const displayname = event.sender?.name;
+            const displayname = postAuthorDisplayName(event);
             reposted = {
                 event_id: event.getId() ?? "",
                 room_id: room.roomId,
@@ -1883,7 +1884,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 return;
             }
             const boostedEventId = event.getId() ?? "";
-            const displayname = event.sender?.name;
+            const displayname = postAuthorDisplayName(event);
             const reposted: RepostContent = {
                 event_id: boostedEventId,
                 room_id: room.roomId,

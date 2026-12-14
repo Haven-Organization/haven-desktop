@@ -21,6 +21,8 @@ import { usePendingAttachment } from "../utils/postAttachment";
 import { handleComposerPaste } from "../utils/pasteFile";
 import { PostComposerButtons } from "./PostComposerButtons";
 import { RepostPreview } from "./RepostPreview";
+import { postAuthorName } from "../utils/postAuthorName";
+import { FormattedName } from "../../framework/formattedDisplayName/FormattedName";
 import { AttachmentShelf } from "./AttachmentShelf";
 import { ComposerAutocomplete, type ComposerAutocompleteHandle } from "./ComposerAutocomplete";
 import { EmojiRenderingTextarea } from "./EmojiRenderingTextarea";
@@ -45,6 +47,9 @@ export function ReplyComposerDialog({
     onReply,
     onFinished,
 }: Props): JSX.Element {
+    // Haven: their formatted name in the title, when it's of the name the title shows.
+    const author = postAuthorName(replyTargetEvent);
+    const titleNameHtml = author.name === replyingToName ? author.html : undefined;
     const [body, setBody] = useState("");
     const [busy, setBusy] = useState(false);
     const [recorderSlot, setRecorderSlot] = useState<HTMLDivElement | null>(null);
@@ -93,7 +98,11 @@ export function ReplyComposerDialog({
         <MatrixClientContext.Provider value={client}>
             <BaseDialog
                 className="social_ReplyDialog"
-                title={`Reply to ${replyingToName}`}
+                title={
+                    <>
+                        Reply to <FormattedName name={replyingToName} html={titleNameHtml} />
+                    </>
+                }
                 hasCancel
                 onFinished={() => onFinished(false)}
             >
