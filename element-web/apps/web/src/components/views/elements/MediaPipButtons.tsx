@@ -57,6 +57,8 @@ interface Props {
      * player such as RichEmbed's.
      */
     variant?: "overlay" | "inline" | "bar";
+    /** With variant "bar": "PiP" in place of "Picture in picture", for a row with little room. */
+    short?: boolean;
     className?: string;
 }
 
@@ -67,7 +69,13 @@ interface Props {
  * Clicks on them go no further: the message or post the media is in may open on a click, and a
  * reply's preview is a link, which the browser would otherwise follow.
  */
-export function MediaPipButtons({ getHandoff, onHandedOff, variant = "overlay", className }: Props): JSX.Element {
+export function MediaPipButtons({
+    getHandoff,
+    onHandedOff,
+    variant = "overlay",
+    short = false,
+    className,
+}: Props): JSX.Element {
     const start = async (popOut: boolean): Promise<void> => {
         const handoff = await getHandoff();
         if (!handoff) return;
@@ -81,6 +89,7 @@ export function MediaPipButtons({ getHandoff, onHandedOff, variant = "overlay", 
                 <button
                     type="button"
                     className={className}
+                    title={short ? _t("media_pip|picture_in_picture") : undefined}
                     onClick={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -88,7 +97,7 @@ export function MediaPipButtons({ getHandoff, onHandedOff, variant = "overlay", 
                     }}
                 >
                     <PictureInPictureIcon />
-                    {_t("media_pip|picture_in_picture")}
+                    {short ? _t("media_pip|pip_short") : _t("media_pip|picture_in_picture")}
                 </button>
                 {MediaPipStore.canPopOut && (
                     <button

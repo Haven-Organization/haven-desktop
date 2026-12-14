@@ -32,6 +32,7 @@ export function youtubeEmbedSrc(src: string, startSeconds?: number): string {
 
 /** The YouTube player's state while it's playing (its API's PlayerState.PLAYING). */
 const YOUTUBE_PLAYING = 1;
+const YOUTUBE_ENDED = 0;
 
 /** Follows the playback position of a YouTube player in an iframe loaded with youtubeEmbedSrc. */
 export class YouTubeTimeTracker {
@@ -40,7 +41,11 @@ export class YouTubeTimeTracker {
     private listenTimer: number | undefined;
     private listeningWindow: Window | null = null;
 
-    public constructor(private readonly iframe: HTMLIFrameElement) {
+    /** `onEnded` is called when the video plays to its end. */
+    public constructor(
+        private readonly iframe: HTMLIFrameElement,
+        private readonly onEnded?: () => void,
+    ) {
         iframe.addEventListener("load", this.onLoad);
     }
 
@@ -84,7 +89,11 @@ export class YouTubeTimeTracker {
             return;
         }
         const info = (data as { info?: { currentTime?: unknown; playerState?: unknown } } | null)?.info;
-        if (typeof info?.playerState === "number") this.playerState = info.playerState;
+        if (typeof info?.playerState === "number") {
+            const ended = info.playerState === YOUTUBE_ENDED && this.playerState !== YOUTUBE_ENDED;
+            this.playerState = info.playerState;
+            if (ended) this.onEnded?.();
+        }
         if (typeof info?.currentTime !== "number") return;
         this.time = info.currentTime;
         // It reports on its own from here on.

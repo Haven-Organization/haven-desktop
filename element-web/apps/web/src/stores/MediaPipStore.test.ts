@@ -49,6 +49,14 @@ describe("MediaPipStore", () => {
         expect(onUpdate).toHaveBeenCalled();
     });
 
+    it("closes when the video plays to its end", async () => {
+        store.setHost(host);
+        await store.open({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" });
+        host.querySelector("video")!.dispatchEvent(new Event("ended"));
+        expect(store.source).toBeNull();
+        expect(host.querySelector("video")).toBeNull();
+    });
+
     it("shows the video once the floating player mounts", async () => {
         await store.open({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" });
         expect(host.querySelector("video")).toBeNull();

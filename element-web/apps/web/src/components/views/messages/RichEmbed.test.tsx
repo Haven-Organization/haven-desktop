@@ -15,6 +15,7 @@ import SettingsStore from "../../../settings/SettingsStore";
 import { SettingLevel } from "../../../settings/SettingLevel";
 import { getRichEmbedTarget } from "../../../utils/richEmbeds";
 import { RichEmbed, xEmbedHeight } from "./RichEmbed";
+import { MediaPipStore } from "../../../stores/MediaPipStore";
 
 const YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const IMAGE = "https://images.example.org/cat.png";
@@ -74,8 +75,32 @@ describe("RichEmbed", () => {
         renderEmbed(YOUTUBE);
         expect(await screen.findByTestId("card")).toHaveTextContent("A video");
         expect(screen.getByRole("button", { name: "Embed from youtube.com" })).toBeInTheDocument();
-        expect(screen.getByRole("checkbox", { name: "Always embed links from youtube.com" })).not.toBeChecked();
+        expect(screen.getByRole("checkbox", { name: "Always embed from youtube.com" })).not.toBeChecked();
         expect(document.querySelector("iframe")).toBeNull();
+    });
+
+    it("plays the video in picture in picture or a pop-out window from the preview", async () => {
+        const open = vi.spyOn(MediaPipStore.instance, "open").mockResolvedValue(undefined);
+        vi.mocked(client.getUrlPreview).mockResolvedValue(previewResponse({ "og:title": "A video" }));
+        renderEmbed(YOUTUBE);
+
+        fireEvent.click(await screen.findByRole("button", { name: "PiP" }));
+        await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+        expect(open.mock.calls[0][0]).toEqual({
+            kind: "iframe",
+            src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            title: "A video",
+            provider: "youtube",
+            aspectRatio: 16 / 9,
+        });
+        expect(open.mock.calls[0][2]).toEqual({ popOut: false });
+
+        fireEvent.click(screen.getByRole("button", { name: "Pop out" }));
+        await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+        expect(open.mock.calls[1][2]).toEqual({ popOut: true });
+        // Nothing embeds in the message itself.
+        expect(document.querySelector("iframe")).toBeNull();
+        open.mockRestore();
     });
 
     it("plays the video when Embed is clicked", async () => {
@@ -97,7 +122,7 @@ describe("RichEmbed", () => {
     it("remembers the site when the box is ticked while embedding", async () => {
         vi.mocked(client.getUrlPreview).mockResolvedValue(previewResponse({ "og:title": "A video" }));
         renderEmbed(YOUTUBE);
-        fireEvent.click(await screen.findByRole("checkbox", { name: "Always embed links from youtube.com" }));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Always embed from youtube.com" }));
         fireEvent.click(screen.getByRole("button", { name: "Embed from youtube.com" }));
         expect(SettingsStore.setValue).toHaveBeenCalledWith("Haven.alwaysEmbedSites", null, SettingLevel.ACCOUNT, [
             "youtube.com",
@@ -109,7 +134,7 @@ describe("RichEmbed", () => {
         vi.mocked(client.getUrlPreview).mockResolvedValue(previewResponse({ "og:title": "A video" }));
         renderEmbed(YOUTUBE);
         fireEvent.click(await screen.findByRole("button", { name: "Show preview instead" }));
-        const box = await screen.findByRole("checkbox", { name: "Always embed links from youtube.com" });
+        const box = await screen.findByRole("checkbox", { name: "Always embed from youtube.com" });
         expect(box).toBeChecked();
         fireEvent.click(box);
         fireEvent.click(screen.getByRole("button", { name: "Embed from youtube.com" }));

@@ -158,17 +158,18 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         let active: ActiveMedia;
         if (source.kind === "iframe") {
             const iframe = createIframe(source, playback.time);
-            active = {
-                source,
-                element: iframe,
-                youtube: source.provider === "youtube" ? new YouTubeTimeTracker(iframe) : undefined,
-            };
+            active = { source, element: iframe };
+            if (source.provider === "youtube") active.youtube = this.trackYouTube(active, iframe);
         } else {
             const media = createMedia(source.kind, src, playback);
             active = { source, element: media, ownedUrl };
             // A video's shape is only known now, and the floating player sizes itself to it.
             media.addEventListener("loadedmetadata", () => {
                 if (this.active === active) this.emit(MediaPipStoreEvent.Update);
+            });
+            // Done playing: the player and its window go with it.
+            media.addEventListener("ended", () => {
+                if (this.active === active) this.close();
             });
         }
         this.active = active;
@@ -220,6 +221,13 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         this.emit(MediaPipStoreEvent.Update);
     }
 
+    /** Follows a YouTube player's position, and closes it when the video ends. */
+    private trackYouTube(active: ActiveMedia, iframe: HTMLIFrameElement): YouTubeTimeTracker {
+        return new YouTubeTimeTracker(iframe, () => {
+            if (this.active === active) this.close();
+        });
+    }
+
     /** Where the floating player shows its media: MediaPipView's body, or null when it unmounts. */
     public setHost(host: HTMLElement | null): void {
         this.host = host;
@@ -266,7 +274,7 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
             active.youtube?.dispose();
             active.element.remove();
             active.element = createIframe(active.source, time);
-            if (active.source.provider === "youtube") active.youtube = new YouTubeTimeTracker(active.element);
+            if (active.source.provider === "youtube") active.youtube = this.trackYouTube(active, active.element);
         }
         // A video or audio element keeps playing as it moves to another window.
         doc.body.append(active.element);

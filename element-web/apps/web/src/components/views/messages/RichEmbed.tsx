@@ -16,6 +16,7 @@ import React, {
     type ReactNode,
     useCallback,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -47,6 +48,7 @@ import {
 } from "../../../utils/richEmbeds";
 import { YouTubeTimeTracker, youtubeEmbedSrc } from "../../../utils/youtubePlayerTime";
 import { MediaPipButtons, type PipHandoff, handOffVideo } from "../elements/MediaPipButtons";
+import { type PipMediaSource } from "../../../stores/MediaPipStore";
 import { useAutoPip, useAutoPipVideo, withoutAutoPip } from "../../../utils/autoPip";
 
 const X_ORIGIN = "https://platform.twitter.com";
@@ -250,15 +252,25 @@ export function RichEmbed({
         );
     }
 
+    const previewPipSource = pipSourceFor(target, linkTitle(target, preview));
     const actions = (
         <div className="mx_RichEmbed_actions" onClick={(e) => e.stopPropagation()}>
             <Button kind="secondary" size="md" Icon={PlayIcon} onClick={onEmbed}>
                 {_t("timeline|url_preview|embed", { site: target.siteKey })}
             </Button>
-            <label className="mx_RichEmbed_remember">
-                <input type="checkbox" checked={rememberSite} onChange={(e) => setRememberChoice(e.target.checked)} />
-                {_t("timeline|url_preview|always_embed_site", { site: target.siteKey })}
-            </label>
+            <div className="mx_RichEmbed_side">
+                {/* Haven: play it in picture-in-picture or a pop-out window without embedding it here. */}
+                {previewPipSource && (
+                    <div className="mx_RichEmbed_pipLinks">
+                        <MediaPipButtons variant="bar" short getHandoff={() => ({ source: previewPipSource })} />
+                    </div>
+                )}
+                <RememberSiteBox
+                    site={target.siteKey}
+                    checked={rememberSite}
+                    onChange={(checked) => setRememberChoice(checked)}
+                />
+            </div>
         </div>
     );
 
@@ -411,6 +423,82 @@ function EmbedFailed({ url }: { url: string }): JSX.Element {
  * A YouTube or Twitch player. Unless the user just clicked Embed, it starts as a cover with a play
  * button, so a timeline full of always-embedded links doesn't load a player for each one.
  */
+/**
+ * Haven: what plays the link in picture-in-picture or a pop-out window: a YouTube or Twitch player,
+ * or a video file. Null for what isn't a video.
+ */
+function pipSourceFor(target: RichEmbedTarget, title: string): PipMediaSource | null {
+    if (target.kind === "video") return { kind: "video", src: target.src, title };
+    if (target.kind !== "youtube" && target.kind !== "twitch") return null;
+    const isYouTube = target.kind === "youtube";
+    const src = new URL(target.src);
+    if (!isYouTube) src.searchParams.set("autoplay", "true");
+    return {
+        kind: "iframe",
+        src: src.toString(),
+        title,
+        provider: isYouTube ? "youtube" : "other",
+        aspectRatio: target.aspectRatio,
+    };
+}
+
+/** The link's title, for the player: the page's own, or the site's name. */
+function linkTitle(target: RichEmbedTarget, preview: PreviewState): string {
+    return typeof preview?.["og:title"] === "string" ? preview["og:title"] : target.siteLabel;
+}
+
+/**
+ * The always-embed checkbox, on one line beside the Embed button: "Always embed from youtube.com",
+ * or "Always embed from site" where the site's name doesn't fit.
+ */
+function RememberSiteBox({
+    site,
+    checked,
+    onChange,
+}: {
+    site: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}): JSX.Element {
+    const labelRef = useRef<HTMLLabelElement>(null);
+    const [short, setShort] = useState(false);
+    /** How wide the label is with the site's name, measured while it shows it. */
+    const fullWidth = useRef(0);
+
+    useLayoutEffect(() => {
+        const label = labelRef.current;
+        // The label sits in a column beside the Embed button, in the row of actions.
+        const row = label?.parentElement?.parentElement;
+        if (!label || !row) return;
+        const measure = (): void => {
+            // The text clips rather than overflow, so it's the text's own width that tells.
+            const text = label.querySelector<HTMLElement>(".mx_RichEmbed_rememberText");
+            if (!short && text) fullWidth.current = label.offsetWidth - text.offsetWidth + text.scrollWidth;
+            const others = Array.from(row.children).filter((child) => child !== label.parentElement);
+            const used = others.reduce((sum, child) => sum + (child as HTMLElement).offsetWidth, 0);
+            const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+            const room = row.clientWidth - used - gap * others.length;
+            setShort(fullWidth.current > room);
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(row);
+        return () => observer.disconnect();
+    }, [short, site]);
+
+    return (
+        <label className="mx_RichEmbed_remember" ref={labelRef}>
+            <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+            <span className="mx_RichEmbed_rememberText">
+                {short
+                    ? _t("timeline|url_preview|always_embed_this_site")
+                    : _t("timeline|url_preview|always_embed_site", { site })}
+            </span>
+        </label>
+    );
+}
+
 function PlayerEmbed({
     target,
     preview,
@@ -447,18 +535,7 @@ function PlayerEmbed({
         pipHandoffRef.current = (): PipHandoff => {
             const time = playing ? tracker.current?.currentTime : undefined;
             setPlaying(false);
-            const src = new URL(target.src);
-            if (!isYouTube) src.searchParams.set("autoplay", "true");
-            return {
-                source: {
-                    kind: "iframe",
-                    src: src.toString(),
-                    title,
-                    provider: isYouTube ? "youtube" : "other",
-                    aspectRatio: target.aspectRatio,
-                },
-                playback: { time },
-            };
+            return { source: pipSourceFor(target, title)!, playback: { time } };
         };
     });
 

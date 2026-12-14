@@ -1790,6 +1790,7 @@
     "media_pip": {
         "label_with_title": "Media player: %(title)s",
         "picture_in_picture": "Picture in picture",
+        "pip_short": "PiP",
         "pop_out": "Pop out"
     },
     "member_list": {
@@ -4069,7 +4070,8 @@
         },
         "undecryptable_tooltip": "This message could not be decrypted",
         "url_preview": {
-            "always_embed_site": "Always embed links from %(site)s",
+            "always_embed_site": "Always embed from %(site)s",
+            "always_embed_this_site": "Always embed from site",
             "close_embed": "Show preview instead",
             "embed": "Embed from %(site)s",
             "embed_failed": "This couldn't be embedded.",
