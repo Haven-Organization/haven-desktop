@@ -208,26 +208,10 @@ Please see LICENSE files in the repository root for full details.
     display: contents;
 }
 
-/* Always shown, beside a player rather than over it. */
-.mx_MediaPipButtons--inline {
-    position: static;
-    opacity: 1;
-    flex-shrink: 0;
-
-    .mx_MediaPipButtons_button {
-        color: var(--cpd-color-icon-secondary);
-        background: none;
-
-        &:hover {
-            color: var(--cpd-color-icon-primary);
-            background: var(--cpd-color-bg-subtle-secondary);
-        }
-    }
-}
-
-/* Haven: an audio file's player with its Picture in picture and Pop out buttons beside it. */
+/* Haven: an audio file's player with its Picture in picture and Pop out links under it. */
 .mx_MAudioBody_player {
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
     gap: var(--cpd-space-1x);
 }

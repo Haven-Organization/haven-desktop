@@ -144,7 +144,7 @@ export default class MAudioBody extends React.PureComponent<IBodyProps, IState> 
         // At this point we should have a playable state
         return (
             <span className="mx_MAudioBody">
-                {/* Haven: with Picture in picture and Pop out beside it */}
+                {/* Haven: with Picture in picture and Pop out under it */}
                 <span className="mx_MAudioBody_player" ref={this.playerRef}>
                     <AudioPlayer
                         playback={this.state.playback}
@@ -155,7 +155,9 @@ export default class MAudioBody extends React.PureComponent<IBodyProps, IState> 
                         )}
                     />
                     {!this.props.inhibitInteraction && (
-                        <MediaPipButtons variant="inline" getHandoff={this.getPipHandoff} />
+                        <span className="mx_MAudioBody_pipBar">
+                            <MediaPipButtons variant="bar" getHandoff={this.getPipHandoff} />
+                        </span>
                     )}
                 </span>
                 {this.showFileBody && renderMBody({ ...this.props, showFileInfo: false }, FileBodyFactory)}

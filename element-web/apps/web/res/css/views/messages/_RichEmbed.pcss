@@ -265,7 +265,9 @@
     background: #000;
 }
 
-.mx_RichEmbed_bar {
+/* The links under an embedded player, and the same under an audio file's (MAudioBody). */
+.mx_RichEmbed_bar,
+.mx_MAudioBody_pipBar {
     display: flex;
     align-items: center;
     gap: var(--cpd-space-4x);

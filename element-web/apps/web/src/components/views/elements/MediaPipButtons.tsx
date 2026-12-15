@@ -52,11 +52,10 @@ interface Props {
     onHandedOff?: () => void;
     /**
      * "overlay" (default): icon buttons in the video's top right corner, shown on hover. The video's
-     * frame must be positioned (position: relative). "inline": the same icon buttons, always shown,
-     * beside a player such as an audio file's. "bar": labelled buttons, for a row of links under a
-     * player such as RichEmbed's.
+     * frame must be positioned (position: relative). "bar": labelled buttons, for a row of links
+     * under a player such as RichEmbed's or an audio file's.
      */
-    variant?: "overlay" | "inline" | "bar";
+    variant?: "overlay" | "bar";
     /** With variant "bar": "PiP" in place of "Picture in picture", for a row with little room. */
     short?: boolean;
     className?: string;
@@ -119,11 +118,7 @@ export function MediaPipButtons({
 
     return (
         <div
-            className={classNames(
-                "mx_MediaPipButtons",
-                { "mx_MediaPipButtons--inline": variant === "inline" },
-                className,
-            )}
+            className={classNames("mx_MediaPipButtons", className)}
             onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
