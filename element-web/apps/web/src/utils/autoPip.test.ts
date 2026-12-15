@@ -54,6 +54,30 @@ describe("autoPip", () => {
         await vi.waitFor(() => expect(open).toHaveBeenCalledWith(handoff.source, undefined));
     });
 
+    it("moves the playing element itself once it has left the page, else hands it over as usual", async () => {
+        const adopt = vi.fn(() => true);
+        let stop = watchAutoPip(document.createElement("div"), {
+            isPlaying: () => true,
+            getHandoff: () => handoff,
+            adopt,
+        });
+        stop();
+        // Not yet: React takes it out of the page later in the same commit.
+        expect(adopt).not.toHaveBeenCalled();
+        await Promise.resolve();
+        expect(adopt).toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+
+        // Still in the page (something else kept it): the usual handover.
+        stop = watchAutoPip(document.createElement("div"), {
+            isPlaying: () => true,
+            getHandoff: () => handoff,
+            adopt: () => false,
+        });
+        stop();
+        await vi.waitFor(() => expect(open).toHaveBeenCalledWith(handoff.source, undefined));
+    });
+
     it("moves it when the player goes away while playing, e.g. on going to another room", async () => {
         const stop = watch();
         stop();

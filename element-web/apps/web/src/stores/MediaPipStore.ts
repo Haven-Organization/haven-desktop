@@ -163,14 +163,7 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         } else {
             const media = createMedia(source.kind, src, playback);
             active = { source, element: media, ownedUrl };
-            // A video's shape is only known now, and the floating player sizes itself to it.
-            media.addEventListener("loadedmetadata", () => {
-                if (this.active === active) this.emit(MediaPipStoreEvent.Update);
-            });
-            // Done playing: the player and its window go with it.
-            media.addEventListener("ended", () => {
-                if (this.active === active) this.close();
-            });
+            this.watchMedia(active, media);
         }
         this.active = active;
 
@@ -185,6 +178,34 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
                 if (this.active !== active) return;
             }
         }
+        this.attachToHost();
+        this.emit(MediaPipStoreEvent.Update);
+    }
+
+    /**
+     * Plays `media`, a <video> or <audio> that has just left the page while playing (its room was
+     * closed, say), in picture-in-picture: the element itself, so it carries on without stopping to
+     * load again. Call it in the same task as it left the page, before the browser pauses it.
+     */
+    public adopt(media: HTMLMediaElement, title: string): void {
+        ++this.openRequest;
+        this.close();
+        const kind = media instanceof HTMLVideoElement ? "video" : "audio";
+        const active: ActiveMedia = { source: { kind, src: media.currentSrc || media.src, title }, element: media };
+        // Its message's React markers go too: left on, React would take events on it for the
+        // message's (gone) and never the floating player's, losing its click and drag handling.
+        for (const key of Object.keys(media)) {
+            if (key.startsWith("__react")) delete (media as unknown as Record<string, unknown>)[key];
+        }
+        // Its look in the page goes; it takes the floating player's.
+        media.className = "mx_MediaPip_media";
+        media.removeAttribute("style");
+        media.removeAttribute("width");
+        media.removeAttribute("height");
+        media.controls = true;
+        if (media instanceof HTMLVideoElement) media.playsInline = true;
+        this.watchMedia(active, media);
+        this.active = active;
         this.attachToHost();
         this.emit(MediaPipStoreEvent.Update);
     }
@@ -221,6 +242,17 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         this.emit(MediaPipStoreEvent.Update);
     }
 
+    private watchMedia(active: ActiveMedia, media: HTMLMediaElement): void {
+        // A video's shape may only be known later, and the floating player sizes itself to it.
+        media.addEventListener("loadedmetadata", () => {
+            if (this.active === active) this.emit(MediaPipStoreEvent.Update);
+        });
+        // Done playing: the player and its window go with it.
+        media.addEventListener("ended", () => {
+            if (this.active === active) this.close();
+        });
+    }
+
     /** Follows a YouTube player's position, and closes it when the video ends. */
     private trackYouTube(active: ActiveMedia, iframe: HTMLIFrameElement): YouTubeTimeTracker {
         return new YouTubeTimeTracker(iframe, () => {
@@ -236,8 +268,12 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
 
     private attachToHost(): void {
         const active = this.active;
-        if (!active || active.popoutWindow || !this.host || active.element.parentElement === this.host) return;
-        this.host.append(active.element);
+        if (!active || active.popoutWindow) return;
+        // Until the floating player renders, adopted media waits in the page out of sight: out of
+        // it, the browser would pause it.
+        const host = this.host ?? (active.element.isConnected ? null : holdingPlace());
+        if (!host || active.element.parentElement === host) return;
+        host.append(active.element);
     }
 
     private async moveToPopout(active: ActiveMedia): Promise<void> {
@@ -317,6 +353,20 @@ function waitForPopoutDocument(popup: Window): Promise<Document> {
         };
         poll();
     });
+}
+
+/** Where adopted media waits for the floating player (see attachToHost). */
+function holdingPlace(): HTMLElement {
+    let holder = document.getElementById("mx_MediaPip_holding");
+    if (!holder) {
+        holder = document.createElement("div");
+        holder.id = "mx_MediaPip_holding";
+        holder.setAttribute("aria-hidden", "true");
+        holder.style.cssText =
+            "position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none";
+        document.body.append(holder);
+    }
+    return holder;
 }
 
 function mediaAspectRatio(active: ActiveMedia): number {

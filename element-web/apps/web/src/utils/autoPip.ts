@@ -37,6 +37,12 @@ export interface AutoPipPlayer {
     isPlaying: () => boolean;
     /** Hands it over (see MediaPipButtons), pausing the inline copy. */
     getHandoff: () => PipHandoff | null | Promise<PipHandoff | null>;
+    /**
+     * When the player goes away: moves the element itself to picture-in-picture, still playing,
+     * once it has left the page (see MediaPipStore.adopt). False if it hasn't, to hand it over the
+     * usual way.
+     */
+    adopt?: () => boolean;
 }
 
 /**
@@ -50,8 +56,10 @@ export interface AutoPipPlayer {
  */
 export function watchAutoPip(element: Element, player: AutoPipPlayer): () => void {
     let stopped = false;
+    const shouldHandOff = (): boolean =>
+        !stopped && !skipping && !!SettingsStore.getValue("Haven.autoPipMedia") && player.isPlaying();
     const handOff = (): void => {
-        if (stopped || skipping || !SettingsStore.getValue("Haven.autoPipMedia") || !player.isPlaying()) return;
+        if (!shouldHandOff()) return;
         void Promise.resolve(player.getHandoff())
             .then((handoff) => {
                 if (handoff) return MediaPipStore.instance.open(handoff.source, handoff.playback);
@@ -69,7 +77,19 @@ export function watchAutoPip(element: Element, player: AutoPipPlayer): () => voi
 
     return () => {
         observer?.disconnect();
-        handOff();
+        const adopt = player.adopt;
+        if (adopt && shouldHandOff()) {
+            // React takes the player out of the page later in this same commit; the element moves
+            // then, still in this task, before the browser would pause it for leaving the page.
+            queueMicrotask(() => {
+                if (adopt()) return;
+                stopped = false;
+                handOff();
+                stopped = true;
+            });
+        } else {
+            handOff();
+        }
         stopped = true;
     };
 }
@@ -133,16 +153,23 @@ function useWatchElement<E extends Element>(
 export function useAutoPipVideo(
     getVideo: () => HTMLVideoElement | null | undefined,
     getHandoff: () => PipHandoff | null | Promise<PipHandoff | null>,
+    title: string,
 ): void {
-    const latestHandoff = useRef(getHandoff);
+    const latest = useRef({ getHandoff, title });
     useLayoutEffect(() => {
-        latestHandoff.current = getHandoff;
+        latest.current = { getHandoff, title };
     });
     useWatchElement(getVideo, (video) => {
         const playing = watchUserPlaying(video);
         const stop = watchAutoPip(video, {
             isPlaying: playing.isPlaying,
-            getHandoff: () => latestHandoff.current(),
+            getHandoff: () => latest.current.getHandoff(),
+            // Leaving the room: the playing video itself moves, without stopping.
+            adopt: () => {
+                if (video.isConnected) return false;
+                MediaPipStore.instance.adopt(video, latest.current.title);
+                return true;
+            },
         });
         return () => {
             stop();

@@ -162,6 +162,7 @@ export function SiblingVideoPipButtons({ title }: { title: string }): JSX.Elemen
     useAutoPipVideo(
         () => ref.current?.parentElement?.querySelector("video"),
         () => handOffVideo(ref.current?.parentElement?.querySelector("video"), title),
+        title,
     );
     return (
         <span ref={ref} className="mx_MediaPipButtons_anchor">

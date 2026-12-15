@@ -64,6 +64,30 @@ describe("MediaPipStore", () => {
         expect(host.querySelector("video")).not.toBeNull();
     });
 
+    it("takes over a video that just left the page, still playing, without loading it again", () => {
+        const video = document.createElement("video");
+        video.src = "https://hs.example.org/video.mp4";
+        video.className = "mx_MVideoBody";
+        video.style.width = "300px";
+        (video as unknown as Record<string, unknown>)["__reactFiber$test"] = {};
+
+        store.adopt(video, "Clip");
+
+        // Kept in the page until the floating player mounts, so the browser doesn't pause it.
+        expect(video.isConnected).toBe(true);
+        expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+        expect(HTMLMediaElement.prototype.load).not.toHaveBeenCalled();
+        expect(store.source).toEqual({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" });
+
+        store.setHost(host);
+        expect(host.querySelector("video")).toBe(video);
+        expect(video.className).toBe("mx_MediaPip_media");
+        expect(video.getAttribute("style")).toBeNull();
+        expect(video.controls).toBe(true);
+        expect(Object.keys(video).some((k) => k.startsWith("__react"))).toBe(false);
+        expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    });
+
     it("plays a decrypted file from a URL of its own, revoked when it closes", async () => {
         const createObjectURL = vi.fn(() => "blob:own");
         const revokeObjectURL = vi.fn();

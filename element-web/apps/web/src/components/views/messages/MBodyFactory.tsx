@@ -153,8 +153,9 @@ export function VideoBodyFactory({
     }, [setMediaVisible, vm]);
 
     // Haven: hands the video to picture-in-picture or a pop-out window, from where it was.
+    const pipTitle = mxEvent.getContent().body || _t("common|video");
     const getPipHandoff = async (): Promise<PipHandoff | null> => {
-        const title = mxEvent.getContent().body || _t("common|video");
+        const title = pipTitle;
         const handoff = handOffVideo(videoRef.current, title);
         if (handoff?.source.kind === "video" && handoff.source.src.startsWith("blob:") && mediaEventHelper) {
             // A decrypted video's blob: URL goes when this message does, so hand over the data.
@@ -168,7 +169,7 @@ export function VideoBodyFactory({
         return { source: { kind: "video", src: "", blob, title } };
     };
     // Haven: and does so itself when the user scrolls away or leaves, if they've set it to.
-    useAutoPipVideo(() => (forExport || inhibitInteraction ? null : videoRef.current), getPipHandoff);
+    useAutoPipVideo(() => (forExport || inhibitInteraction ? null : videoRef.current), getPipHandoff, pipTitle);
 
     const showFileBody =
         !forExport &&

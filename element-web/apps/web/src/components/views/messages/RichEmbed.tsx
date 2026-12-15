@@ -388,6 +388,7 @@ function EmbeddedVideo({ src, url, autoplay }: { src: string; url: string; autop
     useAutoPipVideo(
         () => videoRef.current,
         () => handOffVideo(videoRef.current, url),
+        url,
     );
     if (failed) return <EmbedFailed url={src} />;
     return (
