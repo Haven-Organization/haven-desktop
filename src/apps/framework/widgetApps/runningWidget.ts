@@ -43,6 +43,21 @@ export function isBundledWidgetApp(widget: object): boolean {
 }
 
 /**
+ * A bundled app's icon from the host's config, other than an mxc:// one: on the web, or (a path
+ * such as "app-icons/nostr.png") a file served with Haven, which needs no other server. Only the
+ * host's own config can point an icon at these.
+ */
+export function bundledIconUrl(avatar: string): string | undefined {
+    if (avatar.startsWith("https://")) return avatar;
+    try {
+        const url = new URL(avatar, window.location.href);
+        return url.origin === window.location.origin ? url.toString() : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * The widget to run for an app. Its id is Haven's own, one for each room, as what the user lets a
  * widget do is remembered by its id, and letting it in one room isn't letting it in another.
  */

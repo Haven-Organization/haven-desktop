@@ -14,7 +14,7 @@ import { type IApp } from "../../../stores/WidgetStore";
 import BaseAvatar, { type BaseAvatarType } from "./BaseAvatar";
 import { mediaFromMxc } from "../../../customisations/Media";
 // haven patch: see havenAvatarUrl
-import { isBundledWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
+import { bundledIconUrl, isBundledWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
 import DefaultAppSvg from "../../../../res/img/element-icons/room/default_app.svg";
 import DefaultVideoSvg from "../../../../res/img/element-icons/room/default_video.svg";
 import DefaultCalSvg from "../../../../res/img/element-icons/room/default_cal.svg";
@@ -27,12 +27,12 @@ interface IProps extends Omit<ComponentProps<BaseAvatarType>, "name" | "url" | "
 }
 
 // haven patch: widgets without a room (Haven's apps) have their picture too, and ones the host bundles may have it
-// anywhere on the web
+// anywhere on the web or served with Haven (app-icons/)
 function havenAvatarUrl(app: IApp | IWidget): string | null {
     const avatar = (app as Partial<IApp>).avatar_url;
     if (typeof avatar !== "string" || !avatar) return null;
     if (avatar.startsWith("mxc://")) return mediaFromMxc(avatar).getSquareThumbnailHttp(20);
-    return isBundledWidgetApp(app) && avatar.startsWith("https://") ? avatar : null;
+    return isBundledWidgetApp(app) ? (bundledIconUrl(avatar) ?? null) : null;
 }
 
 const WidgetAvatar: React.FC<IProps> = ({ app, className, size = "20px", ...props }) => {

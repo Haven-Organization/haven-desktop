@@ -18,6 +18,7 @@ import { getBundledWidgets } from "../bundledApps";
 import { getWidgetAppEntries, isSameWidget, widgetAppHomeAction, type WidgetAppEntry } from "./widgetApps";
 import { widgetIdentity } from "./widgetTemplate";
 import { widgetAppName } from "./widgetAppName";
+import { bundledIconUrl } from "./runningWidget";
 
 // Lazy for the same reason as Social's view (see social/app.ts): this file is imported at boot by
 // the registry, and these pull in AppTile and the widget stores.
@@ -44,16 +45,7 @@ export function imageFor(client: MatrixClient, entry: WidgetAppEntry): string | 
     const avatar = entry.content.avatar_url;
     if (typeof avatar !== "string") return undefined;
     if (avatar.startsWith("mxc://")) return mediaFromMxc(avatar, client).getSquareThumbnailHttp(64) ?? undefined;
-    // Only the host's own config can point an icon elsewhere: on the web, or (a path such as
-    // "app-icons/nostr.png") to a file served with Haven, which needs no other server.
-    if (!entry.bundled) return undefined;
-    if (avatar.startsWith("https://")) return avatar;
-    try {
-        const url = new URL(avatar, window.location.href);
-        return url.origin === window.location.origin ? url.toString() : undefined;
-    } catch {
-        return undefined;
-    }
+    return entry.bundled ? bundledIconUrl(avatar) : undefined;
 }
 
 function appFor(client: MatrixClient, entry: WidgetAppEntry): HavenApp {
