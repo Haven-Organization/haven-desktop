@@ -21,6 +21,7 @@ import {
     POST_COUNTS_EVENT_TYPE,
     baseEmoji,
     combinedCount,
+    countNewerThan,
     ensurePostCountsLoaded,
     getPostCounts,
     parsePostCounts,
@@ -129,6 +130,26 @@ describe("postCounts", () => {
         expect(combinedCount("reposts", 2, counts.reposts, counts)).toBe(4);
         expect(combinedCount("replies", 2, counts.replies, counts)).toBe(2);
         expect(combinedCount("likes", 3, undefined, undefined)).toBe(3);
+    });
+
+    it("adds Matrix reactions sent after the counts on top of the network's number", () => {
+        const countsEvent = mkCounts(mkPost(), BOT, { likes: 100, reposts: 4, matrix_excluded: ["reposts"] });
+        const counts = parsePostCounts(countsEvent);
+        const at = countsEvent.getTs();
+        const reaction = (ts: number): MatrixEvent => {
+            const ev = mkEvent({ event: true, type: EventType.Reaction, user: "@me:example.org", content: {} });
+            ev.event.origin_server_ts = ts;
+            return ev;
+        };
+        const newer = countNewerThan([reaction(at - 1), reaction(at + 1)], counts);
+        expect(newer).toBe(1);
+        expect(combinedCount("likes", 2, counts.likes, counts, newer)).toBe(101);
+        // Already added to the network's number when the bridge leaves the Matrix side out.
+        expect(combinedCount("reposts", 2, counts.reposts, counts, newer)).toBe(6);
+        expect(countNewerThan([reaction(at + 1)], undefined)).toBe(0);
+        // Each person once, and only the people asked about.
+        expect(countNewerThan([reaction(at + 1), reaction(at + 2)], counts)).toBe(1);
+        expect(countNewerThan([reaction(at + 1)], counts, new Set(["@other:example.org"]))).toBe(0);
     });
 
     it("treats every skin tone of a thumbs up as a like", () => {

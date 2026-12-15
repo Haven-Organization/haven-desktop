@@ -12,6 +12,9 @@ $social-pane-max-width: 760px;
 // How tall a post's image or video gets, and one inside a repost or quote card.
 $social-media-max-height: 560px;
 $social-card-media-max-height: 420px;
+// A profile or group page's bar (SocialRoomBar), as tall as a room's header. SocialRoomView.tsx's
+// SOCIAL_ROOM_BAR_HEIGHT is the same.
+$social-room-bar-height: 64px;
 
 // ---------------------------------------------------------------------------
 // Social two-column layout: sidebar nav + content
@@ -967,10 +970,12 @@ $social-card-media-max-height: 420px;
 // pane/room is active. See NotificationsButton.tsx.
 // ---------------------------------------------------------------------------
 
+// Where the bell sits in a 64px page bar (.mx_RoomHeader's right padding), so it doesn't move
+// between the Feed and a post or profile.
 .social_NotificationsButton {
     position: absolute;
     top: var(--cpd-space-4x);
-    right: var(--cpd-space-4x);
+    right: var(--cpd-space-3x);
     z-index: 10;
 }
 
@@ -1184,6 +1189,18 @@ $social-card-media-max-height: 420px;
         gap: var(--cpd-space-3x);
     }
 
+    // Settings and Message in the row above (icon only, with a tooltip): ringed like the page
+    // bar's Back button, so they read as buttons beside the outlined Follow/Leave one.
+    &_iconAction {
+        flex-shrink: 0;
+        color: $primary-content !important;
+        border: 1px solid $tertiary-content;
+
+        &:hover {
+            border-color: $primary-content;
+        }
+    }
+
     &_memberPile {
         display: flex;
         flex-direction: column;
@@ -1348,7 +1365,7 @@ $social-card-media-max-height: 420px;
 // Haven: rich embeds (RichEmbed.tsx) span the post like its own media does.
 .mx_RichEmbed.social_EventTile_richEmbed {
     --RichEmbed-width: 100%;
-    --RichEmbed-media-max-height: #{$social-media-max-height};
+    --RichEmbed-media-max-height: $social-media-max-height;
     margin-bottom: var(--cpd-space-3x);
 
     // The card keeps its own spacing below; the embed's buttons sit right under it.
@@ -1873,13 +1890,17 @@ $social-card-media-max-height: 420px;
     width: 100%;
     max-width: $social-pane-max-width;
 
-    // Round Back on the left, notifications on the right (SocialBackButton, NotificationsButton).
+    // Round Back on the left, notifications on the right (SocialBackButton, NotificationsButton),
+    // in the same box as a profile or group's bar (.mx_RoomHeader), so the buttons stay put when
+    // moving between them.
     &_backBar {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: var(--cpd-space-2x) var(--cpd-space-3x) var(--cpd-space-2x) calc(var(--cpd-space-3x) + var(--cpd-space-1-5x));
-        border-bottom: 1px solid $quinary-content;
+        height: 64px;
+        box-sizing: border-box;
+        padding: 0 var(--cpd-space-3x) 0 calc(var(--cpd-space-3x) + var(--cpd-space-1-5x));
+        border-bottom: 1px solid $separator;
         flex-shrink: 0;
     }
 
@@ -3299,7 +3320,7 @@ $social-card-media-max-height: 420px;
 .social_RepostOfRepostExample_post {
     // As wide as a post in the feed at most: the pane's width less its padding (.social_Pane).
     box-sizing: border-box;
-    max-width: calc(#{$social-pane-max-width} - 2 * var(--cpd-space-6x));
+    max-width: calc($social-pane-max-width - 2 * var(--cpd-space-6x));
     padding: var(--cpd-space-3x);
     border: 1px solid $quinary-content;
     border-radius: 8px;
@@ -3347,6 +3368,39 @@ $social-card-media-max-height: 420px;
     // shows the room's name, nothing in it is that button.
     &:not(.social_RoomBar--collapsed):hover {
         background-color: $background;
+    }
+
+    // The room header's hover color is translucent, which is fine over a page but lets the posts
+    // scrolling under this bar show through, so lay it over the opaque background.
+    &.social_RoomBar--collapsed:hover {
+        background:
+            linear-gradient($header-panel-bg-hover, $header-panel-bg-hover),
+            $background;
+    }
+
+    // See-through while the page's banner is behind it (the banner runs up under the bar, see
+    // .social_RoomView_bannerWrap), with backings that keep its buttons readable over the image.
+    &.social_RoomBar--overBanner,
+    &.social_RoomBar--overBanner:hover {
+        background: transparent;
+        border-bottom-color: transparent;
+    }
+
+    &.social_RoomBar--overBanner button:not(.social_BackIconBtn) {
+        background-color: color-mix(in srgb, $background 60%, transparent);
+    }
+}
+
+// The banner starts at the top of the page, behind the bar, at its usual height below it.
+.social_RoomView:has(> .social_RoomBar) > .social_RoomView_bannerWrap {
+    margin-top: calc(-1 * $social-room-bar-height);
+
+    .social_RoomView_banner {
+        height: calc(160px + $social-room-bar-height);
+    }
+
+    .social_RoomView_bannerEditButton {
+        top: calc($social-room-bar-height + var(--cpd-space-2x));
     }
 }
 

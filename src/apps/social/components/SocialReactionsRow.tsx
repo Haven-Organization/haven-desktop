@@ -40,7 +40,7 @@ import {
     getReactionGroups,
     getMyReactions,
 } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
-import { baseEmoji, combinedCount, type ExternalReaction, type PostCounts } from "../utils/postCounts";
+import { baseEmoji, combinedCount, countNewerThan, type ExternalReaction, type PostCounts } from "../utils/postCounts";
 
 interface Props {
     client: MatrixClient;
@@ -188,7 +188,13 @@ export function SocialReactionsRow({
                 <ReactionsRowButtonAdapter
                     key={content}
                     content={content}
-                    count={combinedCount("reactions", deduplicatedEvents.length, external?.count, externalCounts)}
+                    count={combinedCount(
+                        "reactions",
+                        deduplicatedEvents.length,
+                        external?.count,
+                        externalCounts,
+                        countNewerThan(deduplicatedEvents, externalCounts),
+                    )}
                     mxEvent={mxEvent}
                     reactionEvents={deduplicatedEvents}
                     myReactionEvent={myReactionEvent}

@@ -108,7 +108,7 @@ import { postAuthorDisplayName, type RepostContent, sendRepost, sendPostReadRece
 import { tryRouteSocialPermalink } from "../utils/permalinkRouting";
 import { onPostReactionsLoaded } from "../utils/postReactions";
 import { useDirectReplyCount } from "../utils/threadReplies";
-import { baseEmoji, combinedCount, useMatrixReposters, usePostCounts } from "../utils/postCounts";
+import { baseEmoji, combinedCount, countNewerThan, useMatrixReposters, usePostCounts } from "../utils/postCounts";
 import { holdScrollPosition } from "../utils/holdScrollPosition";
 import { calculateRoomVia } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import { useProfileRoomLink } from "../utils/useProfileRoomLink";
@@ -964,7 +964,7 @@ export function BoostedIndicator({
             text={
                 originalSenderName && originalSenderName !== "unknown" ? (
                     <>
-                        reposted <strong>{originalSenderName}</strong>'s {targetKind}
+                        reposted <strong>{originalSenderName}</strong>'s {targetKind}:
                     </>
                 ) : (
                     "reposted"
@@ -1655,13 +1655,24 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // based ones feed, so the button below doesn't need to know which case it's rendering.
     const displayIsReposted = isReposted || optimisticRepostNoReaction;
     if (optimisticRepostNoReaction) matrixReposters.add(client.getSafeUserId());
+    // Haven: likes and reposts sent since the counts were can't be in the network's numbers yet.
+    const reactionsOf = (emoji: string): MatrixEvent[] =>
+        reactionGroups.flatMap((g) => (baseEmoji(g.content) === emoji ? g.events : []));
     const displayRepostReactionCount = combinedCount(
         "reposts",
         matrixReposters.size,
         externalCounts?.reposts,
         externalCounts,
+        // Only 🔁 that counts as a repost: not from someone who quoted the post instead.
+        countNewerThan(reactionsOf("🔁"), externalCounts, matrixReposters) + (optimisticRepostNoReaction ? 1 : 0),
     );
-    const displayLikeCount = combinedCount("likes", matrixLikeCount, externalCounts?.likes, externalCounts);
+    const displayLikeCount = combinedCount(
+        "likes",
+        matrixLikeCount,
+        externalCounts?.likes,
+        externalCounts,
+        countNewerThan(reactionsOf("👍"), externalCounts),
+    );
     const displayReplyCount = combinedCount("replies", displayedReplyCount, externalCounts?.replies, externalCounts);
     const quoteCount = externalCounts?.quotes ?? 0;
     const myUserId = client.getSafeUserId();
@@ -2911,43 +2922,6 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 />
             )}
 
-            {/* "Replied to" indicator for a cross-posted reply (rel_type: m.social.reply) — this
-                event's own body is the reply's own real text (rendered normally below, unaffected)
-                — the quoted original it's replying to renders in its own card further down
-                regardless of `flat` (only this text line is redundant in a thread view, not the
-                quoted content itself - see the plain in-reply-to case just above for why). */}
-            {replyCrossPostOf && !flat && (
-                <RepliedToProfileIndicator
-                    eventId={replyCrossPostOf.event_id}
-                    roomId={replyCrossPostOf.room_id}
-                    via={replyCrossPostOf.via}
-                    originalSenderName={replyCrossPostOf.displayname ?? replyCrossPostOf.sender}
-                    embedded={
-                        replyCrossPostOfContent
-                            ? {
-                                  sender: replyCrossPostOf.sender,
-                                  displayname: replyCrossPostOf.displayname,
-                                  // Same media-vs-text content_inline reasoning as the quote card's
-                                  // own body further down: only a MEDIA post's content_inline body
-                                  // is just backwards-compat filler - a plain-text quoted reply's
-                                  // content_inline body is the whole original post. A genuine
-                                  // MSC4501 body/formatted_body override is never filler though
-                                  // (see hasPostBodyOverride) - always show that regardless of media.
-                                  body:
-                                      replyCrossPostOf.content_inline &&
-                                      !hasPostBodyOverride(replyCrossPostOfSourceContent) &&
-                                      ((replyCrossPostOfContent as { url?: string; file?: { url: string } }).url ||
-                                          (replyCrossPostOfContent as { url?: string; file?: { url: string } }).file
-                                              ?.url)
-                                          ? undefined
-                                          : (replyCrossPostOfContent as { body?: string }).body,
-                              }
-                            : undefined
-                    }
-                    onViewThread={onViewThread}
-                />
-            )}
-
             {/* Post body — suppressed for plain media messages where the "body" is just the filename,
                 for location messages and polls (MessageEvent's MLocationBody/MPollBody below is the
                 whole body, same as the stock room timeline), and for a detected boost with no real
@@ -2961,6 +2935,11 @@ export const SocialEventTile = React.memo(function SocialEventTile({
             )}
             {/* Haven: "Translate with ..." under the post's text. */}
             {showsPostBody && <MessageTranslation text={translatableText} />}
+
+            {/* Haven: a quote post or cross-posted reply's own media (or link preview) goes under its
+                words and above the post it quotes or replies to. The same conditions as further down. */}
+            {(repostOf || replyCrossPostOf) && !isBoost && !outerFileDuplicatesEmbedded && fileNode}
+            {(repostOf || replyCrossPostOf) && !isBoost && firstUrl && <UrlPreview url={firstUrl} ts={ts} />}
 
             {/* Embedded reposted post (m.social.repost_of — covers boosts, retweets, and quote-posts).
                 Body/formatted_body render via repostedBodyVm — the same EventContentBodyView
@@ -3312,6 +3291,42 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 );
             })()}
 
+            {/* "Replied to" indicator for a cross-posted reply (rel_type: m.social.reply), right above
+                the card of the post it replies to (below this reply's own text and media), as a
+                quote post's repost line sits above its card. Shown in a thread view too: unlike an
+                in-room reply's line, the post it names isn't the one above it there. */}
+            {replyCrossPostOf && (
+                <RepliedToProfileIndicator
+                    eventId={replyCrossPostOf.event_id}
+                    roomId={replyCrossPostOf.room_id}
+                    via={replyCrossPostOf.via}
+                    originalSenderName={replyCrossPostOf.displayname ?? replyCrossPostOf.sender}
+                    embedded={
+                        replyCrossPostOfContent
+                            ? {
+                                  sender: replyCrossPostOf.sender,
+                                  displayname: replyCrossPostOf.displayname,
+                                  // Same media-vs-text content_inline reasoning as the quote card's
+                                  // own body further down: only a MEDIA post's content_inline body
+                                  // is just backwards-compat filler - a plain-text quoted reply's
+                                  // content_inline body is the whole original post. A genuine
+                                  // MSC4501 body/formatted_body override is never filler though
+                                  // (see hasPostBodyOverride) - always show that regardless of media.
+                                  body:
+                                      replyCrossPostOf.content_inline &&
+                                      !hasPostBodyOverride(replyCrossPostOfSourceContent) &&
+                                      ((replyCrossPostOfContent as { url?: string; file?: { url: string } }).url ||
+                                          (replyCrossPostOfContent as { url?: string; file?: { url: string } }).file
+                                              ?.url)
+                                          ? undefined
+                                          : (replyCrossPostOfContent as { body?: string }).body,
+                              }
+                            : undefined
+                    }
+                    onViewThread={onViewThread}
+                />
+            )}
+
             {/* Quoted original for a cross-posted reply (rel_type: m.social.reply) — same card
                 treatment as a repost/quote-post's own embedded original, per MSC4501 ("using
                 relates_to.content for the referenced post the same way a quote-post does"). */}
@@ -3448,10 +3463,10 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 doc) or whenever the outer attachment is a duplicate of the one already shown in
                 the repost/reply card above (see outerFileDuplicatesEmbedded's own doc) - either
                 way, showing it here too would just be the same image/video rendered twice. */}
-            {!isBoost && !outerFileDuplicatesEmbedded && fileNode}
+            {!isBoost && !repostOf && !replyCrossPostOf && !outerFileDuplicatesEmbedded && fileNode}
 
             {/* Rich URL preview when no file is attached */}
-            {!isBoost && firstUrl && <UrlPreview url={firstUrl} ts={ts} />}
+            {!isBoost && !repostOf && !replyCrossPostOf && firstUrl && <UrlPreview url={firstUrl} ts={ts} />}
 
             {/* Order swapped for the thread view's own focused post - timestamp above the reaction
                 shelf there, instead of below it like every other tile (see timestampNode's own

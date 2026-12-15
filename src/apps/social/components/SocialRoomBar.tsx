@@ -34,6 +34,8 @@ interface Props {
     onBack?: () => void;
     /** Whether the page's own banner and name are out of view, so the bar shows them instead. */
     collapsed: boolean;
+    /** Whether the page's banner is behind the bar, so the bar is see-through to show it. */
+    overBanner?: boolean;
     /** The right panel card open for this room, if any. */
     openPhase: RightPanelPhases | null;
     notificationsOpen: boolean;
@@ -68,6 +70,7 @@ export function SocialRoomBar({
     room,
     onBack,
     collapsed,
+    overBanner,
     openPhase,
     notificationsOpen,
     onToggleNotifications,
@@ -91,6 +94,7 @@ export function SocialRoomBar({
             gap="var(--cpd-space-3x)"
             className={classNames("mx_RoomHeader light-panel social_RoomBar", {
                 "social_RoomBar--collapsed": collapsed,
+                "social_RoomBar--overBanner": overBanner,
             })}
         >
             {collapsed && showBanner && bannerHttpUrl && (

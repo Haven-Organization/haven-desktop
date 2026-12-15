@@ -13,7 +13,7 @@
  */
 
 import { PER_MESSAGE_PROFILE_KEY } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
-import { hasPostBodyOverride } from "./postBody";
+import { hasOwnMedia, hasPostBodyOverride } from "./postBody";
 import { parsePermalink } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import { ownText } from "./postFallback";
 import { MSC4501_RELATES_TO_KEY, MSC4501_REL_TYPE_REPOST } from "./room-classifier";
@@ -116,7 +116,7 @@ function isBareRepost(content: Content, relation: RepostRelation): boolean {
     // A content_inline repost's content is the reposted post's copy, never anything of its own.
     if (relation.content_inline) return true;
     // Media, a poll, a location and the like are the reposter's own.
-    if (!BARE_REPOST_MSGTYPES.has(String(content.msgtype))) return false;
+    if (!BARE_REPOST_MSGTYPES.has(String(content.msgtype)) || hasOwnMedia(content)) return false;
     const text = ownText(content).text.trim();
     if (!text) return true;
     // MSC4501's fallback body: a link to the reposted post and nothing else. A link to anything

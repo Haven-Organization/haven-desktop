@@ -30,11 +30,11 @@ function renderIndicator(props: Partial<React.ComponentProps<typeof BoostedIndic
 
 describe("BoostedIndicator", () => {
     it("names the original author's post for an ordinary repost", () => {
-        expect(renderIndicator({}).textContent).toBe("reposted Alice's post");
+        expect(renderIndicator({}).textContent).toBe("reposted Alice's post:");
     });
 
     it("names the middle reposter's repost when the target is itself a repost", () => {
-        expect(renderIndicator({ targetKind: "repost" }).textContent).toBe("reposted Alice's repost");
+        expect(renderIndicator({ targetKind: "repost" }).textContent).toBe("reposted Alice's repost:");
     });
 
     it("bolds the name", () => {

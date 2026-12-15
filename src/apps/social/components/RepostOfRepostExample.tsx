@@ -25,7 +25,7 @@ function HeaderLine({ name, kind }: { name: string; kind: "post" | "repost" }): 
             <span className="social_EventTile_replyToBtn social_RepostOfRepostExample_line">
                 🔁{" "}
                 <span>
-                    reposted <strong>{name}</strong>'s {kind}
+                    reposted <strong>{name}</strong>'s {kind}:
                 </span>
             </span>
         </div>

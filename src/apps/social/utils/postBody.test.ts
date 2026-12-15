@@ -109,3 +109,43 @@ describe("hasEmptyPostBodyOverrides", () => {
         expect(hasEmptyPostBodyOverrides(undefined)).toBe(false);
     });
 });
+
+describe("media-only quotes and cross-posted replies", () => {
+    const REL = "org.matrix.msc4501.social.relates_to";
+    const quote = (extra: Record<string, unknown> = {}, relation: Record<string, unknown> = {}) => ({
+        msgtype: "m.image",
+        url: "mxc://example.org/own",
+        filename: "own.png",
+        body: "\n\n🔁 reposted @a@example.org's post:\n> the original\nhttps://matrix.to/#/!r:example.org/$e",
+        format: "org.matrix.custom.html",
+        formatted_body: "<p>🔁 reposted <a>a</a>'s post:</p><blockquote>the original</blockquote>",
+        [REL]: { rel_type: "org.matrix.msc4501.social.repost", event_id: "$e", room_id: "!r:example.org", ...relation },
+        ...extra,
+    });
+
+    it("shows no caption for an empty social.body with no social.formatted_body", () => {
+        const resolved = resolvePostBody(quote({ [BODY]: "" }));
+        expect(resolved.body).toBe("");
+        expect(resolved.formatted_body).toBeUndefined();
+    });
+
+    it("treats an older one's fallback header as no caption", () => {
+        const resolved = resolvePostBody(quote());
+        expect(resolved.body).toBe("");
+        expect(resolved.formatted_body).toBeUndefined();
+        expect(resolvePostBodyString(quote())).toBe("");
+        const reply = quote(
+            { body: "⤵️ Reply to @a@example.org's post:\n> the original" },
+            { rel_type: "org.matrix.msc4501.social.reply" },
+        );
+        expect(resolvePostBodyString(reply)).toBe("");
+    });
+
+    it("keeps a real caption, text posts and content_inline copies as they are", () => {
+        expect(resolvePostBodyString(quote({ body: "my own words" }))).toBe("my own words");
+        const text = quote({ msgtype: "m.text", url: undefined });
+        expect(resolvePostBody(text)).toBe(text);
+        const inline = quote({}, { content_inline: true });
+        expect(resolvePostBody(inline)).toBe(inline);
+    });
+});

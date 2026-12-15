@@ -34,6 +34,8 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
     const displayName = profile?.displayName || userId;
     const displayNameHtml = useProfileFormattedNameHtml(profile, displayName);
     const bannerHttpUrl = useUserBanner(client, userId);
+    // In the message below too, so a name made of custom emoji isn't shown as their shortcodes.
+    const name = <FormattedName name={displayName} html={displayNameHtml} />;
     const avatarHttpUrl = profile?.avatarUrl ? client.mxcUrlToHttp(profile.avatarUrl, 208, 208, "crop") : null;
 
     return (
@@ -100,11 +102,13 @@ export function SocialUserProfileView({ userId, reason = "no_profile", onBack }:
 
             <div className="social_ContentEmpty social_ContentEmpty--inset">
                 <p>
-                    {reason === "private"
-                        ? `${displayName}'s profile is private.`
-                        : reason === "error"
-                          ? `Couldn't load ${displayName}'s profile right now. Try again later.`
-                          : `${displayName} hasn't created a profile yet.`}
+                    {reason === "private" ? (
+                        <>{name}'s profile is private.</>
+                    ) : reason === "error" ? (
+                        <>Couldn't load {name}'s profile right now. Try again later.</>
+                    ) : (
+                        <>{name} hasn't created a profile yet.</>
+                    )}
                 </p>
             </div>
         </div>

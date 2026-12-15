@@ -13,7 +13,13 @@
  * off a content object directly.
  */
 
-import { MSC4501_BODY_KEY, MSC4501_FORMATTED_BODY_KEY } from "./room-classifier";
+import {
+    MSC4501_BODY_KEY,
+    MSC4501_FORMATTED_BODY_KEY,
+    MSC4501_RELATES_TO_KEY,
+    MSC4501_REL_TYPE_REPLY,
+    MSC4501_REL_TYPE_REPOST,
+} from "./room-classifier";
 
 /** Present at all (any string, empty included) - enough for the field to override its stock
  *  counterpart. */
@@ -36,7 +42,7 @@ function filledOut(value: unknown): value is string {
  *  plain override is what shows. */
 export function resolvePostBody<T extends Record<string, any> | undefined>(content: T): T {
     if (!content) return content;
-    const bodyOverride = content[MSC4501_BODY_KEY];
+    const bodyOverride = hasFallbackOnlyCaption(content) ? "" : content[MSC4501_BODY_KEY];
     const formattedBodyOverride = content[MSC4501_FORMATTED_BODY_KEY];
     if (!isSet(bodyOverride) && !isSet(formattedBodyOverride)) return content;
 
@@ -57,7 +63,7 @@ export function resolvePostBody<T extends Record<string, any> | undefined>(conte
 /** Just the effective body string (MSC4501_BODY_KEY if present, even empty, else stock body) -
  *  for call sites that only ever wanted the plain string, not a whole resolved content object. */
 export function resolvePostBodyString(content: Record<string, any> | undefined): string {
-    const override = content?.[MSC4501_BODY_KEY];
+    const override = hasFallbackOnlyCaption(content) ? "" : content?.[MSC4501_BODY_KEY];
     return isSet(override) ? override : (content?.body ?? "");
 }
 
@@ -83,4 +89,32 @@ export function hasPostBodyOverrideField(content: Record<string, any> | undefine
  *  whatever its stock body says (see isBoost in SocialEventTile.tsx). */
 export function hasEmptyPostBodyOverrides(content: Record<string, any> | undefined): boolean {
     return content?.[MSC4501_BODY_KEY] === "" && content?.[MSC4501_FORMATTED_BODY_KEY] === "";
+}
+
+const MEDIA_MSGTYPES = new Set(["m.image", "m.video", "m.audio", "m.file"]);
+
+/** Whether `content` carries media of its own (an attachment, or a media msgtype). */
+export function hasOwnMedia(content: Record<string, any> | undefined): boolean {
+    if (!content) return false;
+    return (
+        MEDIA_MSGTYPES.has(content.msgtype) || typeof content.url === "string" || typeof content.file?.url === "string"
+    );
+}
+
+// The header line a bridge writes at the top of a repost or cross-posted reply's stock body.
+const RELATION_FALLBACK_HEADER = /^\s*(?:\u{1F501} reposted |\u2935\uFE0F? Reply to )/u;
+
+/**
+ * Whether `content` is a media-only quote post or cross-posted reply from before bridges sent an
+ * empty org.matrix.msc4501.social.body for one: no override fields, and a stock body that is only
+ * the bridge's fallback header and quote, which on a media event would otherwise read as its
+ * caption. Treated as an empty social.body. A content_inline record is left alone, since its
+ * content is the original post's, caption included.
+ */
+function hasFallbackOnlyCaption(content: Record<string, any> | undefined): boolean {
+    if (!content || hasPostBodyOverrideField(content)) return false;
+    const relation = content[MSC4501_RELATES_TO_KEY];
+    if (relation?.rel_type !== MSC4501_REL_TYPE_REPOST && relation?.rel_type !== MSC4501_REL_TYPE_REPLY) return false;
+    if (relation.content_inline) return false;
+    return hasOwnMedia(content) && typeof content.body === "string" && RELATION_FALLBACK_HEADER.test(content.body);
 }

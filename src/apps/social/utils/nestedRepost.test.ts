@@ -9,6 +9,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+    isPureRepostOf,
     repostedOriginal,
     resolveNestedRepost,
     showsMiddleRepostBody,
@@ -254,5 +255,38 @@ describe("repostedOriginal", () => {
                 [MSC4501_RELATES_TO_KEY]: relation,
             }),
         ).toBeUndefined();
+    });
+});
+
+describe("isPureRepostOf", () => {
+    const relation = {
+        rel_type: MSC4501_REL_TYPE_REPOST,
+        event_id: "$original",
+        room_id: "!room:example.org",
+        content: ORIGINAL,
+    };
+
+    it("counts a quote with media of its own and an empty social.body as a quote", () => {
+        const quote = {
+            msgtype: "m.image",
+            url: "mxc://example.org/own",
+            body: "🔁 reposted a's post:",
+            [MSC4501_BODY_KEY]: "",
+            [MSC4501_RELATES_TO_KEY]: relation,
+        };
+        expect(isPureRepostOf(quote, "$original")).toBe(false);
+        expect(isPureRepostOf({ ...quote, msgtype: "m.text" }, "$original")).toBe(false);
+    });
+
+    it("still counts a text repost with an empty social.body, and a content_inline copy, as plain", () => {
+        const plain = { msgtype: "m.text", body: "", [MSC4501_BODY_KEY]: "", [MSC4501_RELATES_TO_KEY]: relation };
+        expect(isPureRepostOf(plain, "$original")).toBe(true);
+        const inline = {
+            msgtype: "m.image",
+            url: "mxc://example.org/pic",
+            body: "a picture",
+            [MSC4501_RELATES_TO_KEY]: { ...relation, content: undefined, content_inline: true },
+        };
+        expect(isPureRepostOf(inline, "$original")).toBe(true);
     });
 });

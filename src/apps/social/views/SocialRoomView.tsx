@@ -36,7 +36,10 @@ import ImageView from "../../../../element-web/apps/web/src/components/views/ele
 import { useMatrixClientContext } from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import { topicToHtml } from "../../../../element-web/apps/web/src/HtmlUtils";
 import { useTopic } from "../../../../element-web/apps/web/src/hooks/room/useTopic";
-import { Text } from "@vector-im/compound-web";
+import { IconButton, Text, Tooltip } from "@vector-im/compound-web";
+import SettingsIcon from "@vector-im/compound-design-tokens/assets/web/icons/settings-solid";
+import EmailIcon from "@vector-im/compound-design-tokens/assets/web/icons/email-solid";
+import { DirectoryMember, startDmOnFirstMessage } from "../../../../element-web/apps/web/src/utils/direct-messages";
 import { LinkedText } from "@element-hq/web-shared-components";
 import CopyableText from "../../../../element-web/apps/web/src/components/views/elements/CopyableText";
 import { PostComposerButtons } from "../components/PostComposerButtons";
@@ -636,6 +639,19 @@ export function SocialRoomView({
     const profileOwnerUserId = getProfileOwnerUserId(room);
     const isOwnProfile = !!profileOwnerUserId && profileOwnerUserId === myUserId;
     const canEdit = room.currentState.maySendStateEvent("m.room.name", myUserId);
+    // Opens (or starts) a DM with someone else's profile owner, as "Message" in their user info.
+    const messageOwner = useCallback(async (): Promise<void> => {
+        if (!profileOwnerUserId) return;
+        const member = room.getMember(profileOwnerUserId);
+        const user = client.getUser(profileOwnerUserId);
+        await startDmOnFirstMessage(client, [
+            new DirectoryMember({
+                user_id: profileOwnerUserId,
+                display_name: member?.rawDisplayName ?? user?.rawDisplayName,
+                avatar_url: member?.getMxcAvatarUrl() ?? user?.avatarUrl,
+            }),
+        ]);
+    }, [client, room, profileOwnerUserId]);
 
     // Whether to hide the room-name badge in post tiles - this room's own name is already shown by
     // this page's own header, so it's redundant on every post here, not just the profile owner's
@@ -807,6 +823,7 @@ export function SocialRoomView({
     // no composer, the profile header (banner/avatar/name/bio) scrolling out of view is the same
     // "you're no longer near the top" signal instead.
     const headerRef = useRef<HTMLDivElement>(null);
+    const bannerWrapRef = useRef<HTMLDivElement>(null);
     const [composerVisible, setComposerVisible] = useState(true);
     useEffect(() => {
         const target = canPost ? composerRef.current : headerRef.current;
@@ -825,6 +842,19 @@ export function SocialRoomView({
         const target = headerRef.current;
         if (!target || !scrollContainerRef?.current) return;
         const observer = new IntersectionObserver(([entry]) => setHeaderUnderBar(!entry.isIntersecting), {
+            root: scrollContainerRef.current,
+            rootMargin: `-${SOCIAL_ROOM_BAR_HEIGHT}px 0px 0px 0px`,
+        });
+        observer.observe(target);
+        return () => observer.disconnect();
+    }, [scrollContainerRef, threadEvent]);
+
+    // The banner runs up under the bar, which stays see-through while any of the banner is below it.
+    const [bannerUnderBar, setBannerUnderBar] = useState(true);
+    useEffect(() => {
+        const target = bannerWrapRef.current;
+        if (!target || !scrollContainerRef?.current) return;
+        const observer = new IntersectionObserver(([entry]) => setBannerUnderBar(entry.isIntersecting), {
             root: scrollContainerRef.current,
             rootMargin: `-${SOCIAL_ROOM_BAR_HEIGHT}px 0px 0px 0px`,
         });
@@ -916,6 +946,7 @@ export function SocialRoomView({
                     room={room}
                     onBack={onBack}
                     collapsed={headerUnderBar}
+                    overBanner={!headerUnderBar && bannerUnderBar}
                     openPhase={openPanelPhase}
                     notificationsOpen={notificationsOpen}
                     onToggleNotifications={onToggleNotifications}
@@ -932,7 +963,7 @@ export function SocialRoomView({
             )}
 
             {/* Banner */}
-            <div className="social_RoomView_bannerWrap">
+            <div className="social_RoomView_bannerWrap" ref={bannerWrapRef}>
                 {bannerHttpUrl ? (
                     <AccessibleButton
                         element="img"
@@ -973,18 +1004,26 @@ export function SocialRoomView({
                         member pile, all in one aligned row. */}
                 <div className="social_RoomView_topActions">
                     {canEdit && (
-                        <AccessibleButton
-                            // "secondary" is a plain text/underline link, not a real button
-                            // shape - see the Follow/Unfollow button below for the same fix.
-                            // primary_outline is a bordered (not filled) button, appropriately
-                            // less prominent than Follow/Unfollow's solid fill for a lower-
-                            // stakes management action.
-                            kind="primary_outline"
-                            element="button"
-                            onClick={openRoomSettings}
-                        >
-                            {isProfileRoom(room) ? "Edit Profile" : "Edit Group"}
-                        </AccessibleButton>
+                        <Tooltip label={isProfileRoom(room) ? "Profile settings" : "Group settings"}>
+                            <IconButton
+                                className="social_RoomView_iconAction"
+                                aria-label={isProfileRoom(room) ? "Profile settings" : "Group settings"}
+                                onClick={openRoomSettings}
+                            >
+                                <SettingsIcon />
+                            </IconButton>
+                        </Tooltip>
+                    )}
+                    {isProfileRoom(room) && profileOwnerUserId && !isOwnProfile && (
+                        <Tooltip label="Message">
+                            <IconButton
+                                className="social_RoomView_iconAction"
+                                aria-label="Message"
+                                onClick={() => void messageOwner()}
+                            >
+                                <EmailIcon />
+                            </IconButton>
+                        </Tooltip>
                     )}
                     {/* Hide Follow/Unfollow on own profile */}
                     {!isOwnProfile && (

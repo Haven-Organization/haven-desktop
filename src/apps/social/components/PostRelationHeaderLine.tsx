@@ -205,7 +205,7 @@ export function inReplyToText(originalSenderName: string | null): React.ReactNod
     if (!originalSenderName || originalSenderName === "unknown") return "reply";
     return (
         <>
-            reply to <strong>{originalSenderName}</strong>'s post
+            reply to <strong>{originalSenderName}</strong>'s post:
         </>
     );
 }

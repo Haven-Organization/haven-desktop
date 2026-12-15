@@ -53,6 +53,8 @@ export interface PostCounts {
     /** Where the numbers came from. "relays" (Nostr) means a sample of relays, not a full total. */
     source?: string;
     fetchedAt?: number;
+    /** When the counts event was sent. Matrix activity after it can't be in its numbers yet. */
+    sentAt: number;
     /** Fields whose external number already leaves out everything the Matrix side shows. */
     matrixExcluded: Set<string>;
 }
@@ -102,6 +104,7 @@ export function parsePostCounts(event: MatrixEvent): PostCounts {
         reactions: parseReactions(content.reactions),
         source: typeof content.source === "string" ? content.source : undefined,
         fetchedAt: count(content.fetched_at),
+        sentAt: event.getTs(),
         matrixExcluded: new Set(excluded),
     };
 }
@@ -128,16 +131,39 @@ export function getPostCounts(room: Room, eventId: string): PostCounts | undefin
 /**
  * The total to show for `field`: the Matrix side's own count combined with the network's. When the
  * bridge says its number already leaves out what Matrix shows, they're added; otherwise the two
- * overlap by an unknown amount, so the larger one is shown.
+ * overlap by an unknown amount, so the larger one is shown. `newerMatrixCount` is how many of the
+ * Matrix side's were sent after the counts were, which the network's number can't include yet, so
+ * they're added to it (a like shows straight away rather than when the next counts arrive).
  */
 export function combinedCount(
     field: PostCountField | "reactions",
     matrixCount: number,
     external: number | undefined,
     counts: PostCounts | undefined,
+    newerMatrixCount = 0,
 ): number {
     if (external === undefined || !counts) return matrixCount;
-    return counts.matrixExcluded.has(field) ? matrixCount + external : Math.max(matrixCount, external);
+    if (counts.matrixExcluded.has(field)) return matrixCount + external;
+    return Math.max(matrixCount, external + newerMatrixCount);
+}
+
+/**
+ * How many people sent one of `events` after `counts` (local echoes included, as they're newer),
+ * each person once. With `only`, just the people in it.
+ */
+export function countNewerThan(
+    events: readonly MatrixEvent[],
+    counts: PostCounts | undefined,
+    only?: ReadonlySet<string>,
+): number {
+    if (!counts) return 0;
+    const senders = new Set<string>();
+    for (const ev of events) {
+        const sender = ev.getSender();
+        if (!sender || ev.isRedacted() || ev.getTs() <= counts.sentAt) continue;
+        if (!only || only.has(sender)) senders.add(sender);
+    }
+    return senders.size;
 }
 
 /** A reaction key without its variation selector and skin tone, so every 👍 counts as a like. */
