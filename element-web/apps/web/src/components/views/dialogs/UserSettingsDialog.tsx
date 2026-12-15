@@ -68,6 +68,8 @@ interface IProps {
     initialTabId?: UserTab;
     /** Haven: with the Apps tab, the app whose own settings page it opens on. */
     initialAppId?: string;
+    /** Haven: with the Account tab, open its Manage Accounts screen (multiAccount/). */
+    initialManageAccounts?: boolean;
     showMsc4108QrCode?: boolean;
     /*
      * If true, the Account tab's status control starts in custom status mode,
@@ -170,7 +172,11 @@ export default function UserSettingsDialog(props: IProps): JSX.Element {
                 UserTab.Account,
                 _td("settings|account|title"),
                 <UserProfileIcon />,
-                <AccountUserSettingsTab closeSettingsFn={props.onFinished} startCustomStatus={startCustomStatus} />,
+                <AccountUserSettingsTab
+                    closeSettingsFn={props.onFinished}
+                    startCustomStatus={startCustomStatus}
+                    initialManageAccounts={props.initialManageAccounts}
+                />,
                 "UserSettingsGeneral",
             ),
         );

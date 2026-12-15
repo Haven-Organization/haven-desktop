@@ -34,6 +34,7 @@ import { type ValidatedServerConfig } from "../../../utils/ValidatedServerConfig
 import { filterBoolean } from "../../../utils/arrays";
 import { startOAuthLogin } from "../../../utils/oauth/authorize";
 import { ModuleApi } from "../../../modules/Api.ts";
+import { AddAccountCancel } from "../../../../../../../src/apps/framework/multiAccount/AddAccountCancel";
 
 interface IProps {
     serverConfig: ValidatedServerConfig;
@@ -558,6 +559,8 @@ class LoginComponent extends React.PureComponent<IProps, IState> {
                             />
                         )}
                     {this.props.children}
+                    {/* Haven: adding another account (multiAccount/) */}
+                    <AddAccountCancel />
                     {footer}
                 </AuthBody>
             </AuthPage>

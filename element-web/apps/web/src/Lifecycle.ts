@@ -68,6 +68,17 @@ import { type URLParams } from "./vector/url_utils.ts";
 import { type OnLoggedInPayload } from "./dispatcher/payloads/OnLoggedInPayload.ts";
 import { clearUploadedMediaCache } from "./utils/UploadedMediaCache";
 import { CallStatusListener } from "./CallStatusListener.ts";
+// haven multi-account patch
+import {
+    MULTI_ACCOUNT_LOCAL_KEYS,
+    cryptoStorePrefix,
+    isOriginalAccount,
+    listAccounts,
+    loadAllSnapshots,
+    restoreAllSnapshots,
+    takeOverAfterSignOut,
+} from "../../../../src/apps/framework/multiAccount/accounts";
+import { stopSecondarySync } from "../../../../src/apps/framework/multiAccount/secondarySync";
 import { CallStore } from "./stores/CallStore.ts";
 import { ModuleApi } from "./modules/Api.ts";
 import {
@@ -1150,7 +1161,9 @@ async function startMatrixClient(
         // The client might want to populate some views with events from the
         // index (e.g. the FilePanel), therefore initialize the event index
         // before the client.
-        await EventIndexPeg.init();
+        // Haven: the desktop's one search index belongs to the account with the standard database
+        // names; another account opening it would have it wiped and rebuilt for itself.
+        if (isOriginalAccount()) await EventIndexPeg.init();
         await MatrixClientPeg.start(clientPegOpts);
     } else {
         logger.warn("Caller requested only auxiliary services be started");
@@ -1213,6 +1226,17 @@ export async function onLoggedOut(): Promise<void> {
 let loggedOutStorageCleared: Promise<void> | undefined;
 
 async function clearLoggedOutStorage(): Promise<void> {
+    // Haven: with other accounts added (the feature_haven_multi_account lab), only the signed-out
+    // account's own data goes, and the next account takes over. Wiping everything, as below,
+    // would delete theirs too (on desktop, the platform's clearStorage wipes all app storage).
+    const signedOutUserId = localStorage.getItem("mx_user_id");
+    if (listAccounts().some((a) => a.userId !== signedOutUserId)) {
+        window.sessionStorage?.clear();
+        if (isOriginalAccount()) await EventIndexPeg.deleteEventIndex();
+        clearUploadedMediaCache();
+        await takeOverAfterSignOut(signedOutUserId);
+        return;
+    }
     await clearStorage({ deleteEverything: true });
     clearUploadedMediaCache();
     await PlatformPeg.get()?.clearStorage();
@@ -1248,6 +1272,18 @@ export async function clearStorage(opts?: { deleteEverything?: boolean }): Promi
         // try to save any 3pid invites from being obliterated and registration time
         const pendingInvites = ThreepidInviteStore.instance.getWireInvites();
         const registrationTime = window.localStorage.getItem("mx_registration_time");
+        // Haven: the other accounts (feature_haven_multi_account) outlive clearing this session.
+        const multiAccountLocal = MULTI_ACCOUNT_LOCAL_KEYS.map((key) => [key, window.localStorage.getItem(key)]);
+        const multiAccountSessions = await loadAllSnapshots();
+        const dbPrefix = window.localStorage.getItem("haven_db_prefix");
+        const addingFrom = window.localStorage.getItem("haven_adding_account_from");
+        const multiAccountLab = SettingsStore.getValueAt(
+            SettingLevel.DEVICE,
+            "feature_haven_multi_account",
+            null,
+            true,
+        );
+        const syncMethod = SettingsStore.getValueAt(SettingLevel.DEVICE, "Haven.secondarySyncMethod", null, true);
 
         window.localStorage.clear();
 
@@ -1255,6 +1291,18 @@ export async function clearStorage(opts?: { deleteEverything?: boolean }): Promi
             await StorageAccess.idbClear("account");
         } catch (e) {
             logger.error("idbClear failed for account", e);
+        }
+
+        // A full sign-out (deleteEverything) only gets here with no other account left.
+        if (!opts?.deleteEverything) {
+            for (const [key, value] of multiAccountLocal) if (value !== null) window.localStorage.setItem(key!, value);
+            await restoreAllSnapshots(multiAccountSessions);
+            if (dbPrefix) window.localStorage.setItem("haven_db_prefix", dbPrefix);
+            if (addingFrom) window.localStorage.setItem("haven_adding_account_from", addingFrom);
+            if (multiAccountLab) {
+                await SettingsStore.setValue("feature_haven_multi_account", null, SettingLevel.DEVICE, true);
+                await SettingsStore.setValue("Haven.secondarySyncMethod", null, SettingLevel.DEVICE, syncMethod);
+            }
         }
 
         // now restore those invites, registration time and previously set device language
@@ -1279,8 +1327,9 @@ export async function clearStorage(opts?: { deleteEverything?: boolean }): Promi
         baseUrl: "",
     });
 
-    await EventIndexPeg.deleteEventIndex();
-    await cli.clearStores();
+    // Haven: only the original account's index (see EventIndexPeg), and this account's databases.
+    if (isOriginalAccount()) await EventIndexPeg.deleteEventIndex();
+    await cli.clearStores({ cryptoDatabasePrefix: cryptoStorePrefix() });
 }
 
 /**
@@ -1301,6 +1350,7 @@ export function stopMatrixClient(unsetClient = true): void {
     CallStatusListener.sharedInstance().stop();
     DMRoomMap.shared()?.stop();
     EventIndexPeg.stop();
+    stopSecondarySync(); // Haven: other accounts' background clients (multiAccount/)
     const cli = MatrixClientPeg.get();
     if (cli) {
         cli.stopClient();

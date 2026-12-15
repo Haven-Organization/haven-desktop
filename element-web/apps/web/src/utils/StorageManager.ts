@@ -10,13 +10,16 @@ import { IndexedDBStore, IndexedDBCryptoStore } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import { getIDBFactory } from "./StorageAccess";
+import { cryptoStorePrefix, syncStoreName } from "../../../../../src/apps/framework/multiAccount/accounts";
 
 const localStorage = window.localStorage;
 
 // The JS SDK will add a prefix of "matrix-js-sdk:" to the sync store name.
-const SYNC_STORE_NAME = "riot-web-sync";
 const LEGACY_CRYPTO_STORE_NAME = "matrix-js-sdk:crypto";
-const RUST_CRYPTO_STORE_NAME = "matrix-js-sdk::matrix-sdk-crypto";
+// haven multi-account patch: the signed-in account's own databases (multiAccount/accounts.ts)
+function rustCryptoStoreName(): string {
+    return `${cryptoStorePrefix() ?? "matrix-js-sdk"}::matrix-sdk-crypto`;
+}
 
 function log(msg: string): void {
     logger.log(`StorageManager: ${msg}`);
@@ -168,7 +171,7 @@ interface StoreCheck {
 async function checkSyncStore(): Promise<StoreCheck> {
     let exists = false;
     try {
-        exists = await IndexedDBStore.exists(getIDBFactory()!, SYNC_STORE_NAME);
+        exists = await IndexedDBStore.exists(getIDBFactory()!, syncStoreName());
         log(`Sync store using IndexedDB contains data? ${exists}`);
         return { exists, healthy: true };
     } catch (e) {
@@ -180,7 +183,7 @@ async function checkSyncStore(): Promise<StoreCheck> {
 
 async function checkCryptoStore(): Promise<StoreCheck> {
     try {
-        const rustDbExists = await IndexedDBCryptoStore.exists(getIDBFactory()!, RUST_CRYPTO_STORE_NAME);
+        const rustDbExists = await IndexedDBCryptoStore.exists(getIDBFactory()!, rustCryptoStoreName());
         log(`Rust Crypto store using IndexedDB contains data? ${rustDbExists}`);
 
         // No need to check local storage or memory as the rust stack doesn't support them.
@@ -207,7 +210,7 @@ export async function hasUnmigratedLegacyCryptoStore(): Promise<boolean> {
     if (!idb) return false;
 
     try {
-        if (await IndexedDBCryptoStore.exists(idb, RUST_CRYPTO_STORE_NAME)) return false;
+        if (await IndexedDBCryptoStore.exists(idb, rustCryptoStoreName())) return false;
 
         const legacyDbExists = await IndexedDBCryptoStore.exists(idb, LEGACY_CRYPTO_STORE_NAME);
         log(`Legacy crypto store using IndexedDB contains data? ${legacyDbExists}`);

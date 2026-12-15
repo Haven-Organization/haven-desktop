@@ -1110,6 +1110,208 @@
     }
 }
 
+// Multiple accounts: Settings > Account > Manage Accounts (multiAccount/MultiAccountSettings.tsx)
+.haven_ManageAccounts_backBar {
+    margin-bottom: var(--cpd-space-2x);
+}
+
+.haven_ManageAccounts_intro {
+    margin: 0;
+    font: var(--cpd-font-body-md-regular);
+    color: var(--cpd-color-text-secondary);
+}
+
+.haven_ManageAccounts_list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-2x);
+}
+
+.haven_ManageAccounts_account {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-2x);
+    padding: var(--cpd-space-2x) var(--cpd-space-3x);
+    border-radius: 8px;
+    border: 1px solid var(--cpd-color-border-interactive-secondary);
+}
+
+.haven_ManageAccounts_row {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-3x);
+    min-width: 0;
+}
+
+.haven_ManageAccounts_secondary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-2x);
+    padding-top: var(--cpd-space-2x);
+    border-top: 1px solid var(--cpd-color-separator-primary);
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-secondary);
+}
+
+.haven_ManageAccounts_secondaryHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--cpd-space-3x);
+
+    .haven_ManageAccounts_secondaryStatus {
+        flex: 1;
+        min-width: 0;
+    }
+
+    strong {
+        color: var(--cpd-color-text-primary);
+    }
+}
+
+.haven_ManageAccounts_secondaryHelp,
+.haven_ManageAccounts_secondaryError {
+    margin: 0;
+}
+
+.haven_ManageAccounts_secondaryError {
+    color: var(--cpd-color-text-critical-primary);
+}
+
+.haven_ManageAccounts_roomList {
+    display: flex;
+    flex-direction: column;
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.haven_ManageAccounts_room {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-3x);
+    padding: var(--cpd-space-1x) 0;
+}
+
+.haven_ManageAccounts_roomName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--cpd-font-body-md-regular);
+    color: var(--cpd-color-text-primary);
+}
+
+.haven_ManageAccounts_text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.haven_ManageAccounts_name {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-2x);
+    font: var(--cpd-font-body-md-semibold);
+    color: var(--cpd-color-text-primary);
+    overflow-wrap: anywhere;
+}
+
+.haven_ManageAccounts_badge {
+    padding: 0 var(--cpd-space-2x);
+    border-radius: 999px;
+    background: var(--cpd-color-bg-accent-rest);
+    color: var(--cpd-color-text-on-solid-primary);
+    font: var(--cpd-font-body-xs-semibold);
+}
+
+.haven_ManageAccounts_badge--unverified {
+    background: var(--cpd-color-bg-critical-primary);
+    color: var(--cpd-color-text-on-solid-primary);
+}
+
+.haven_ManageAccounts_userId {
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-secondary);
+    overflow-wrap: anywhere;
+}
+
+// Multiple accounts: the sign-in screen while adding an account (multiAccount/AddAccountCancel.tsx)
+.haven_AddAccountCancel {
+    margin-top: var(--cpd-space-4x);
+    // Apart from the "New here? Create an account" line below it.
+    margin-bottom: var(--cpd-space-4x);
+    font: var(--cpd-font-body-md-regular);
+    color: var(--cpd-color-text-secondary);
+}
+
+.haven_AddAccountCancel_link {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+
+// Multiple accounts: the user menu's Accounts submenu (multiAccount/AccountsMenuItem.tsx)
+.haven_AccountsMenuItem_avatar {
+    display: flex;
+}
+
+// An account's menu row (the Accounts submenu and the composer's Send as menu): avatar, then its
+// name over its user ID, then the check.
+.haven_AccountMenuRow.haven_AccountMenuRow {
+    grid-template:
+        "icon label end" auto
+        "icon userId end" auto
+        / auto 1fr auto;
+    justify-items: start;
+
+    // Greyed out (Send as: an account that can't send in the room). Compound turns pointer events
+    // off on a disabled item, which would stop the tooltip saying why; hovering doesn't light it up.
+    &[data-kind][aria-disabled="true"],
+    &[data-kind][aria-disabled="true"]:hover {
+        pointer-events: auto;
+        cursor: default;
+        background: var(--cpd-color-bg-action-secondary-rest);
+    }
+}
+
+.haven_AccountMenuRow_userId {
+    grid-area: userId;
+    font: var(--cpd-font-body-sm-regular);
+    color: var(--cpd-color-text-secondary);
+    white-space: nowrap;
+    margin-inline-end: var(--cpd-space-4x);
+}
+
+.haven_AccountMenuRow_end {
+    grid-area: end;
+    justify-self: end;
+    display: flex;
+    // Kept on every row, checked or not, so the rows' text lines up.
+    min-width: 20px;
+    color: var(--cpd-color-icon-tertiary);
+}
+
+// Multiple accounts: a room shown from another account (multiAccount/BorrowedRoomBadge.tsx)
+.haven_BorrowedRoomBadge {
+    position: relative;
+    display: inline-flex;
+}
+
+.haven_BorrowedRoomBadge_account {
+    position: absolute;
+    left: -4px;
+    bottom: -4px;
+    display: flex;
+    border-radius: 50%;
+    border: 2px solid var(--cpd-color-bg-canvas-default);
+    background: var(--cpd-color-bg-canvas-default);
+}
+
 // Quick reactions at the top of a message's right-click menu
 // (element-web .../context_menus/QuickReactionsRow.tsx)
 .mx_QuickReactionsRow {
@@ -1221,5 +1423,18 @@
     .mx_QuickReactionsSettings_emoji {
         max-width: 32px;
         font-size: 18px;
+    }
+}
+
+// Multiple accounts: the composer's account button (multiAccount/SendAsButton.tsx)
+.haven_SendAsButton {
+    flex-shrink: 0;
+    align-self: center;
+    margin-inline-end: var(--cpd-space-1x);
+
+    // The avatar fills the button rather than being tinted like an icon.
+    img,
+    .mx_BaseAvatar {
+        color: initial;
     }
 }

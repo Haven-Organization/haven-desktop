@@ -28,6 +28,7 @@ import SdkConfig from "./SdkConfig";
 import { setDeviceIsolationMode } from "./settings/controllers/DeviceIsolationModeController.ts";
 import { initialiseDehydrationIfEnabled } from "./utils/device/dehydration";
 import { LegacyCryptoStoreError } from "./utils/LegacyCryptoStoreError.ts";
+import { cryptoStorePrefix } from "../../../../src/apps/framework/multiAccount/accounts";
 
 export interface MatrixClientPegAssignOpts {
     /**
@@ -319,6 +320,8 @@ class MatrixClientPegClass implements IMatrixClientPeg {
         }
 
         await this.matrixClient.initRustCrypto({
+            // haven multi-account patch: each account's own crypto store
+            cryptoDatabasePrefix: cryptoStorePrefix(),
             storageKey: opts.rustCryptoStoreKey,
             storagePassword: opts.rustCryptoStorePassword,
             caCertsPem: opts.x509?.userVerificationCaCertsPem,

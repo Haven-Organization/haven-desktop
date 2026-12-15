@@ -249,6 +249,8 @@ export interface Settings {
     "feature_msc4501_native_post_type": IFeature;
     // Haven: MSC4589 formatted display names - see src/apps/framework/formattedDisplayName/.
     "feature_msc4589_formatted_displaynames": IFeature;
+    "feature_haven_multi_account": IFeature;
+    "Haven.secondarySyncMethod": IBaseSetting<"sliding" | "legacy">;
     "feature_user_status": IFeature;
     "feature_login_with_qr": IFeature;
     // These are in the feature namespace but aren't actually features
@@ -569,6 +571,22 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
         supportedLevelsAreOrdered: true,
         default: false,
+    },
+    // Haven: several accounts in one window - see src/apps/framework/multiAccount/.
+    "feature_haven_multi_account": {
+        isFeature: true,
+        labsGroup: LabGroup.Ui,
+        displayName: _td("labs|multi_account"),
+        description: _td("labs|multi_account_description"),
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
+        supportedLevelsAreOrdered: true,
+        default: false,
+    },
+    // Haven: how other accounts' rooms are synced (Settings > Account > Multi-Account). Sliding
+    // sync falls back to legacy sync on a homeserver without it.
+    "Haven.secondarySyncMethod": {
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS,
+        default: "sliding",
     },
     "mediaPreviewConfig": {
         controller: new MediaPreviewConfigController(),

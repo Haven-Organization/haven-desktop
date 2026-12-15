@@ -65,6 +65,7 @@ import { MessageComposerUrlPreviewViewModel } from "../../../viewmodels/composer
 import { useScopedRoomContext } from "../../../contexts/ScopedRoomContext";
 import PlatformPeg from "../../../PlatformPeg";
 import { ModuleApi } from "../../../modules/Api";
+import { SendAsButton } from "../../../../../../../src/apps/framework/multiAccount/SendAsButton";
 
 // The prefix used when persisting editor drafts to localstorage.
 export const WYSIWYG_EDITOR_STATE_STORAGE_PREFIX = "mx_wysiwyg_state_";
@@ -728,6 +729,8 @@ export class MessageComposer extends React.Component<IProps, IState> {
                         permalinkCreator={this.props.permalinkCreator}
                     />
                     <div className="mx_MessageComposer_row">
+                        {/* Haven: which account sends here (multiAccount/) */}
+                        {canSendMessages && <SendAsButton room={this.props.room} />}
                         {leftIcon}
                         {composer}
                         <div className="mx_MessageComposer_actions">

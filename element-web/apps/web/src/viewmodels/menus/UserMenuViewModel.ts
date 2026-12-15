@@ -5,12 +5,13 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-import { createElement } from "react";
+import { Fragment, createElement } from "react";
 import { BaseViewModel, type UserMenuSnapshot, type UserMenuViewActions } from "@element-hq/web-shared-components";
 import { logger } from "matrix-js-sdk/src/logger";
 
 // haven apps-framework patch
 import { SpacesBarMenuItem } from "../../../../../../src/apps/framework/components/SpacesBarMenuItem";
+import { AccountsMenuItem } from "../../../../../../src/apps/framework/multiAccount/AccountsMenuItem";
 
 import { type OwnProfileStore } from "../../stores/OwnProfileStore";
 import { UPDATE_EVENT } from "../../stores/AsyncStore";
@@ -66,7 +67,12 @@ export class UserMenuViewModel
             showUserStatus: SettingsStore.getValue("feature_user_status") && isAuthenticated,
             setStatusViewModel,
             // haven apps-framework patch
-            beforeSettingsMenuContent: createElement(SpacesBarMenuItem),
+            beforeSettingsMenuContent: createElement(
+                Fragment,
+                null,
+                createElement(AccountsMenuItem),
+                createElement(SpacesBarMenuItem),
+            ),
             actions: {
                 createAccount: !isAuthenticated,
                 signIn: !isAuthenticated,

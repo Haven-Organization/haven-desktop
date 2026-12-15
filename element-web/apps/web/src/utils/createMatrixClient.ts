@@ -27,6 +27,7 @@ import IdentityAuthClient from "../IdentityAuthClient";
 import { _t } from "../languageHandler";
 import { formatList } from "./FormattingUtils";
 import { persistTokens } from "./tokens/tokens.ts";
+import { syncStoreName } from "../../../../../src/apps/framework/multiAccount/accounts";
 
 const localStorage = window.localStorage;
 
@@ -180,7 +181,8 @@ export function createMatrixClient(opts: ICreateClientOpts): MatrixClient {
     if (indexedDB && localStorage) {
         storeOpts.store = new IndexedDBStore({
             indexedDB: indexedDB,
-            dbName: "riot-web-sync",
+            // haven multi-account patch: each account's own sync store
+            dbName: syncStoreName(),
             localStorage,
             workerFactory: indexeddbWorkerFactory,
         });

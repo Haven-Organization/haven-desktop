@@ -155,6 +155,8 @@ import { configureFromCompletedOAuthLogin } from "../../Lifecycle";
 // haven apps-framework patch
 import { getAppByHomeAction } from "../../../../../../src/apps/framework/registry";
 import { noteAppPageOpen } from "../../../../../../src/apps/framework/appPageOpen";
+import { startMultiAccount } from "../../../../../../src/apps/framework/multiAccount/useAccounts";
+import { cancelAbandonedAddAccount } from "../../../../../../src/apps/framework/multiAccount/accounts";
 import { tryRouteSocialHashScreen } from "../../../../../../src/apps/social/utils/permalinkRouting";
 import { LegacyCryptoUnsupportedViewModel } from "../../viewmodels/crypto/legacyCryptoUnsupportedViewModel.ts";
 
@@ -339,6 +341,10 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
             // we failed to get the lock. onSessionLockStolen should already have been called, so nothing left to do.
             return;
         }
+
+        // Haven: an Add Account sign-in left unfinished in an earlier run goes back to the account it
+        // started from (multiAccount/accounts.ts).
+        if (await cancelAbandonedAddAccount(!!this.props.urlParams.legacy_sso || !!this.props.urlParams.oauth2)) return;
 
         // If the user was soft-logged-out, we want to make the SoftLogout component responsible for doing any
         // token auth (rather than Lifecycle.attemptDelegatedAuthLogin), since SoftLogout knows about submitting the
@@ -1872,6 +1878,7 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
      */
     private async onClientStarted(): Promise<void> {
         const cli = MatrixClientPeg.safeGet();
+        startMultiAccount(cli); // Haven: see multiAccount/
 
         const crypto = cli.getCrypto();
         // Replace any watcher from a previous client, which would otherwise pile up with each client start

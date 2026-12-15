@@ -25,6 +25,11 @@ import { SettingsSection } from "../../shared/SettingsSection";
 import { SettingsSubsection, SettingsSubsectionText } from "../../shared/SettingsSubsection";
 import { UserPersonalInfoSettings } from "../../UserPersonalInfoSettings";
 import { SDKContext } from "../../../../../contexts/SDKContext.ts";
+import { useSettingValue } from "../../../../../hooks/useSettings";
+import {
+    ManageAccounts,
+    MultiAccountSection,
+} from "../../../../../../../../../src/apps/framework/multiAccount/MultiAccountSettings";
 
 interface IProps {
     closeSettingsFn: () => void;
@@ -32,6 +37,8 @@ interface IProps {
      * If true, the status control starts in custom status mode, ready for the user to enter a custom status.
      */
     startCustomStatus?: boolean;
+    /** Haven: open on the Manage Accounts screen (multiAccount/). */
+    initialManageAccounts?: boolean;
 }
 
 interface AccountSectionProps {
@@ -86,7 +93,10 @@ const ManagementSection: React.FC<ManagementSectionProps> = ({ onDeactivateClick
     );
 };
 
-const AccountUserSettingsTab: React.FC<IProps> = ({ closeSettingsFn, startCustomStatus }) => {
+const AccountUserSettingsTab: React.FC<IProps> = ({ closeSettingsFn, startCustomStatus, initialManageAccounts }) => {
+    // Haven: the feature_haven_multi_account lab's Multi-Account section and Manage Accounts screen.
+    const multiAccount = useSettingValue("feature_haven_multi_account");
+    const [managingAccounts, setManagingAccounts] = React.useState(!!initialManageAccounts);
     const [externalAccountManagementUrl, setExternalAccountManagementUrl] = React.useState<string | undefined>();
     const [canMake3pidChanges, setCanMake3pidChanges] = React.useState<boolean>(false);
     const [canSetDisplayName, setCanSetDisplayName] = React.useState<boolean>(false);
@@ -180,6 +190,14 @@ const AccountUserSettingsTab: React.FC<IProps> = ({ closeSettingsFn, startCustom
         accountManagementSection = <ManagementSection onDeactivateClicked={onDeactivateClicked} />;
     }
 
+    if (multiAccount && managingAccounts) {
+        return (
+            <SettingsTab data-testid="mx_AccountUserSettingsTab">
+                <ManageAccounts onBack={() => setManagingAccounts(false)} />
+            </SettingsTab>
+        );
+    }
+
     return (
         <SettingsTab data-testid="mx_AccountUserSettingsTab">
             <UserProfileSettings
@@ -196,6 +214,7 @@ const AccountUserSettingsTab: React.FC<IProps> = ({ closeSettingsFn, startCustom
                 onPasswordChanged={onPasswordChanged}
                 onPasswordChangeError={onPasswordChangeError}
             />
+            {multiAccount && <MultiAccountSection onManage={() => setManagingAccounts(true)} />}
             {accountManagementSection}
         </SettingsTab>
     );

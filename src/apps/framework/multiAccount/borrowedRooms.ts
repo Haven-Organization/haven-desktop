@@ -1,0 +1,363 @@
+/*
+ * Haven apps framework - multiple accounts: rooms "borrowed" from other accounts (Secondary Sync).
+ *
+ * A borrowed room is a Room synced by another account's background client (secondarySync.ts) and
+ * shown as if it were one of the primary's: the primary client's getRoom/getRooms/getVisibleRooms
+ * return it, its events are re-emitted on the primary client (so the room list, notifications and
+ * stores see them), and the primary client's room-specific methods (pagination, receipts, typing,
+ * sending, ...) are sent through the account that's in the room.
+ *
+ * The primary's own sync never sees borrowed rooms: it reads and writes client.store directly,
+ * which they're never put in. When the primary joins (or is invited to) a borrowed room, its own
+ * copy takes over and the borrowed one is dropped.
+ */
+
+import {
+    ClientEvent,
+    EventTimeline,
+    EventTimelineSet,
+    MatrixEvent,
+    Room,
+    RoomEvent,
+    RoomMemberEvent,
+    RoomStateEvent,
+    type MatrixClient,
+    type RoomMember,
+} from "matrix-js-sdk/src/matrix";
+import { KnownMembership } from "matrix-js-sdk/src/types";
+import { TypedReEmitter } from "matrix-js-sdk/src/ReEmitter";
+import { RoomState } from "matrix-js-sdk/src/models/room-state";
+
+import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
+import { defaultSender, getSender, isOwnAccount } from "./sendAs";
+import { getSecondaryClient, waitForSecondaryRoom } from "./secondarySync";
+
+interface Borrowed {
+    room: Room;
+    owner: MatrixClient;
+    reEmitter: TypedReEmitter<any, any>;
+    onNewMember: (event: MatrixEvent, state: unknown, member: RoomMember) => void;
+}
+
+const ROOM_EVENTS = [
+    RoomEvent.Name,
+    RoomEvent.Redaction,
+    RoomEvent.RedactionCancelled,
+    RoomEvent.Receipt,
+    RoomEvent.Tags,
+    RoomEvent.LocalEchoUpdated,
+    RoomEvent.AccountData,
+    RoomEvent.MyMembership,
+    RoomEvent.Timeline,
+    RoomEvent.TimelineReset,
+    RoomStateEvent.Events,
+    RoomStateEvent.Members,
+    RoomStateEvent.NewMember,
+    RoomStateEvent.Update,
+] as const;
+const MEMBER_EVENTS = [
+    RoomMemberEvent.Name,
+    RoomMemberEvent.Typing,
+    RoomMemberEvent.PowerLevel,
+    RoomMemberEvent.Membership,
+] as const;
+
+/**
+ * The primary client's methods that act on one room. The room is found from the first argument: a
+ * room ID, Room, EventTimelineSet, EventTimeline or MatrixEvent.
+ *
+ * Reading, receipts and room management: through the account the room is from (the account in a
+ * borrowed room, otherwise the primary).
+ */
+const ROOM_METHODS = [
+    "getEventTimeline",
+    "getLatestTimeline",
+    "getThreadTimeline",
+    "paginateEventTimeline",
+    "scrollback",
+    "createMessagesRequest",
+    "createThreadListMessagesRequest",
+    "relations",
+    "fetchRelations",
+    "fetchRoomEvent",
+    "decryptEventIfNeeded",
+    "sendStateEvent",
+    "resendEvent",
+    "cancelPendingEvent",
+    "sendReceipt",
+    "sendReadReceipt",
+    "setRoomReadMarkers",
+    "leave",
+    "forget",
+    "invite",
+    "kick",
+    "ban",
+    "setRoomTag",
+    "deleteRoomTag",
+    "setRoomAccountData",
+    "getJoinedRoomMembers",
+    "getStateEvent",
+    "getRoomUpgradeHistory",
+] as const;
+
+/**
+ * Messages, reactions and typing: as the account chosen to send in the room (sendAs.ts), except
+ * that an edit goes through whichever of the user's accounts sent the original.
+ */
+const SEND_METHODS = [
+    "sendEvent",
+    "sendMessage",
+    "sendTextMessage",
+    "sendHtmlMessage",
+    "sendNotice",
+    "sendEmoteMessage",
+    "sendImageMessage",
+    "sendStickerMessage",
+    "sendTyping",
+] as const;
+
+let primary: MatrixClient | null = null;
+const borrowed = new Map<string, Borrowed>();
+const listeners = new Set<() => void>();
+
+function roomIdOf(arg: unknown): string | undefined {
+    if (typeof arg === "string") return arg;
+    if (arg instanceof Room) return arg.roomId;
+    if (arg instanceof EventTimelineSet) return arg.room?.roomId;
+    if (arg instanceof EventTimeline) return arg.getRoomId() ?? undefined;
+    if (arg instanceof MatrixEvent) return arg.getRoomId();
+    return undefined;
+}
+
+/** Whether the primary's own copy of a room (if any) is one it's in, so it wins over a borrowed one. */
+function primaryHasRoom(client: MatrixClient, roomId: string): boolean {
+    const membership = client.store.getRoom(roomId)?.getMyMembership();
+    return membership === KnownMembership.Join || membership === KnownMembership.Invite;
+}
+
+/** The borrowed room with this ID, if the primary isn't in it itself. */
+export function getBorrowedRoom(roomId: string): Room | undefined {
+    if (!primary || primaryHasRoom(primary, roomId)) return undefined;
+    return borrowed.get(roomId)?.room;
+}
+
+/** The client of the account a borrowed room comes from, or undefined for any other room. */
+export function getBorrowedRoomOwner(roomId: string): MatrixClient | undefined {
+    return getBorrowedRoom(roomId) ? borrowed.get(roomId)!.owner : undefined;
+}
+
+/** Calls `listener` whenever rooms are borrowed or dropped. Returns the unsubscribe function. */
+export function onBorrowedRoomsChanged(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+}
+
+/** Tells the stores (the room list above all) that a room joined or left the primary's rooms. */
+function announceMembership(room: Room, membership: string, oldMembership: string): void {
+    // Not synchronous: queued like the client's own membership actions (MatrixActionCreators),
+    // so it's handled in order with them.
+    defaultDispatcher.dispatch({ action: "MatrixActions.Room.myMembership", room, membership, oldMembership });
+}
+
+/** Sets up the primary client (once per client) so it shows and routes borrowed rooms. */
+export function installBorrowedRooms(client: MatrixClient): void {
+    if (primary === client) return;
+    primary = client;
+    borrowed.clear();
+
+    const getRoom = client.getRoom.bind(client);
+    client.getRoom = (roomId) => (roomId && getBorrowedRoom(roomId)) || getRoom(roomId);
+
+    const withBorrowed = (rooms: Room[]): Room[] => {
+        if (!borrowed.size) return rooms;
+        const shown = [...borrowed.values()].map((b) => b.room).filter((r) => !primaryHasRoom(client, r.roomId));
+        const shownIds = new Set(shown.map((r) => r.roomId));
+        return [...rooms.filter((r) => !shownIds.has(r.roomId)), ...shown];
+    };
+    const getRooms = client.getRooms.bind(client);
+    client.getRooms = () => withBorrowed(getRooms());
+    const getVisibleRooms = client.getVisibleRooms.bind(client);
+    client.getVisibleRooms = (msc3946) => withBorrowed(getVisibleRooms(msc3946));
+
+    const anyClient = client as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const call = (target: MatrixClient, method: string, args: unknown[]): unknown =>
+        target === client
+            ? originals[method].apply(client, args)
+            : (target as unknown as Record<string, (...a: unknown[]) => unknown>)[method](...args);
+    const originals: Record<string, (...args: unknown[]) => unknown> = {};
+
+    for (const method of ROOM_METHODS) {
+        const original = anyClient[method];
+        if (typeof original !== "function") continue;
+        originals[method] = original;
+        anyClient[method] = function (this: unknown, ...args: unknown[]) {
+            const roomId = roomIdOf(args[0]);
+            const owner = roomId ? getBorrowedRoomOwner(roomId) : undefined;
+            return call(owner ?? client, method, args);
+        };
+    }
+
+    for (const method of SEND_METHODS) {
+        const original = anyClient[method];
+        if (typeof original !== "function") continue;
+        originals[method] = original;
+        anyClient[method] = function (this: unknown, ...args: unknown[]) {
+            const roomId = roomIdOf(args[0]);
+            if (!roomId) return original.apply(client, args);
+            const userId = editedEventSender(client, roomId, args) ?? getSender(client, roomId);
+            const ready = clientIfReady(client, userId, roomId);
+            if (ready) return call(ready, method, args);
+            // Typing isn't worth waiting for.
+            if (method === "sendTyping") return Promise.resolve({});
+            return clientFor(client, userId, roomId).then((target) => call(target, method, args));
+        };
+    }
+
+    // Removing an event (a message, a reaction): through whichever of the user's accounts sent
+    // it, otherwise (moderation) the account the room is from.
+    const redactEvent = anyClient.redactEvent;
+    originals.redactEvent = redactEvent;
+    anyClient.redactEvent = function (this: unknown, ...args: unknown[]) {
+        const roomId = roomIdOf(args[0]);
+        if (!roomId) return redactEvent.apply(client, args);
+        const eventId = typeof args[1] === "string" && args[1].startsWith("$") ? args[1] : args[2];
+        const sender =
+            typeof eventId === "string" ? client.getRoom(roomId)?.findEventById(eventId)?.getSender() : undefined;
+        const userId = sender && isOwnAccount(client, sender) ? sender : defaultSender(client, roomId);
+        const ready = clientIfReady(client, userId, roomId);
+        if (ready) return call(ready, "redactEvent", args);
+        return clientFor(client, userId, roomId).then((target) => call(target, "redactEvent", args));
+    };
+
+    patchRedactionPermission();
+
+    // Encryption questions about a borrowed room are for the account that's in it.
+    const crypto = client.getCrypto();
+    if (crypto) {
+        const isEncryptionEnabledInRoom = crypto.isEncryptionEnabledInRoom.bind(crypto);
+        crypto.isEncryptionEnabledInRoom = async (roomId) => {
+            const owner = getBorrowedRoomOwner(roomId)?.getCrypto();
+            return owner ? owner.isEncryptionEnabledInRoom(roomId) : isEncryptionEnabledInRoom(roomId);
+        };
+        const getEncryptionInfoForEvent = crypto.getEncryptionInfoForEvent.bind(crypto);
+        crypto.getEncryptionInfoForEvent = async (event) => {
+            const owner = getBorrowedRoomOwner(event.getRoomId() ?? "")?.getCrypto();
+            return owner ? owner.getEncryptionInfoForEvent(event) : getEncryptionInfoForEvent(event);
+        };
+    }
+
+    // The primary joining (or being invited to) a borrowed room: its own copy takes over. This
+    // runs before the stores hear of the primary's copy, so the borrowed one is gone by then.
+    // Leaving it again brings the borrowed one back, after the primary's copy has gone.
+    client.prependListener(RoomEvent.MyMembership, (room, membership, prevMembership) => {
+        const b = borrowed.get(room.roomId);
+        if (!b || b.room === room) return;
+        const isIn = (m?: string): boolean => m === KnownMembership.Join || m === KnownMembership.Invite;
+        if (isIn(membership) && !isIn(prevMembership)) {
+            announceMembership(b.room, KnownMembership.Leave, KnownMembership.Join);
+            listeners.forEach((l) => l());
+        } else if (!isIn(membership) && isIn(prevMembership)) {
+            setTimeout(() => {
+                if (borrowed.get(room.roomId) === b) {
+                    announceMembership(b.room, KnownMembership.Join, KnownMembership.Leave);
+                    listeners.forEach((l) => l());
+                }
+            }, 0);
+        }
+    });
+}
+
+/** Shows `room` (synced by `owner`) among the primary's rooms. */
+export function borrowRoom(room: Room, owner: MatrixClient): void {
+    if (!primary || borrowed.get(room.roomId)?.room === room) return;
+    if (borrowed.has(room.roomId)) returnRoom(room.roomId);
+
+    const reEmitter = new TypedReEmitter<any, any>(primary);
+    reEmitter.reEmit(room, [...ROOM_EVENTS]);
+    for (const member of room.currentState.getMembers()) reEmitter.reEmit(member, [...MEMBER_EVENTS]);
+    const onNewMember = (_event: MatrixEvent, _state: unknown, member: RoomMember): void =>
+        reEmitter.reEmit(member, [...MEMBER_EVENTS]);
+    room.on(RoomStateEvent.NewMember, onNewMember);
+    borrowed.set(room.roomId, { room, owner, reEmitter, onNewMember });
+
+    if (!primaryHasRoom(primary, room.roomId)) {
+        primary.emit(ClientEvent.Room, room);
+        announceMembership(room, KnownMembership.Join, KnownMembership.Leave);
+    }
+    listeners.forEach((l) => l());
+}
+
+/** Stops showing a borrowed room (only if it's `owner`'s, when given). */
+export function returnRoom(roomId: string, owner?: MatrixClient): void {
+    const b = borrowed.get(roomId);
+    if (!b || (owner && b.owner !== owner)) return;
+    const shown = primary && !primaryHasRoom(primary, roomId);
+    b.reEmitter.stopReEmitting(b.room, [...ROOM_EVENTS]);
+    for (const member of b.room.currentState.getMembers()) b.reEmitter.stopReEmitting(member, [...MEMBER_EVENTS]);
+    b.room.off(RoomStateEvent.NewMember, b.onNewMember);
+    borrowed.delete(roomId);
+    if (shown) {
+        announceMembership(b.room, KnownMembership.Leave, KnownMembership.Join);
+        primary!.emit(ClientEvent.DeleteRoom, roomId);
+        // The space store recounts its rooms on this (getRooms no longer has it).
+        primary!.emit(ClientEvent.Room, b.room);
+    }
+    listeners.forEach((l) => l());
+}
+
+/** Stops showing every room borrowed from `owner`. */
+export function returnRoomsOf(owner: MatrixClient): void {
+    for (const [roomId, b] of [...borrowed]) if (b.owner === owner) returnRoom(roomId);
+}
+
+/** For an edit (m.replace) among a send's arguments: the sender of the original, if it's one of ours. */
+function editedEventSender(client: MatrixClient, roomId: string, args: unknown[]): string | undefined {
+    for (const arg of args) {
+        const relation = (arg as { "m.relates_to"?: { rel_type?: string; event_id?: string } } | null)?.[
+            "m.relates_to"
+        ];
+        if (relation?.rel_type === "m.replace" && relation.event_id) {
+            const sender = client.getRoom(roomId)?.findEventById(relation.event_id)?.getSender();
+            return sender && isOwnAccount(client, sender) ? sender : undefined;
+        }
+    }
+    return undefined;
+}
+
+/** The client that acts as `userId` in a room, if it can right now. */
+function clientIfReady(primaryClient: MatrixClient, userId: string, roomId: string): MatrixClient | undefined {
+    if (userId === primaryClient.getUserId()) return primaryClient;
+    const owner = getBorrowedRoomOwner(roomId);
+    if (owner?.getUserId() === userId) return owner;
+    const secondary = getSecondaryClient(userId);
+    return secondary?.getRoom(roomId)?.getMyMembership() === KnownMembership.Join ? secondary : undefined;
+}
+
+/** The client that acts as `userId` in a room, waiting for its sync to reach the room if needed. */
+async function clientFor(primaryClient: MatrixClient, userId: string, roomId: string): Promise<MatrixClient> {
+    const ready = clientIfReady(primaryClient, userId, roomId);
+    if (ready) return ready;
+    const secondary = await waitForSecondaryRoom(userId, roomId);
+    if (!secondary) throw new Error(`Couldn't act as ${userId} in ${roomId}: it hasn't synced the room`);
+    return secondary;
+}
+
+let redactionPatched = false;
+
+/**
+ * Whether the user may remove an event, as the UI asks it (always as the primary): in a borrowed
+ * room, as the account that's in it; and an event one of the user's other accounts sent, as that
+ * account (removing it goes through that account, see redactEvent above).
+ */
+function patchRedactionPermission(): void {
+    if (redactionPatched) return;
+    redactionPatched = true;
+    const original = RoomState.prototype.maySendRedactionForEvent;
+    RoomState.prototype.maySendRedactionForEvent = function (this: RoomState, event: MatrixEvent, userId: string) {
+        if (!primary || userId !== primary.getUserId()) return original.call(this, event, userId);
+        const actingAs = getBorrowedRoomOwner(this.roomId)?.getUserId() ?? userId;
+        if (original.call(this, event, actingAs)) return true;
+        const sender = event.getSender();
+        return !!sender && sender !== actingAs && isOwnAccount(primary, sender) && original.call(this, event, sender);
+    };
+}

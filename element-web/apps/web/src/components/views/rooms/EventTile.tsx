@@ -120,6 +120,7 @@ import { type MemberInfo } from "../../../viewmodels/room/timeline/event-tile/Di
 import { shouldHighlightEventTile } from "../../../viewmodels/room/timeline/event-tile/EventTileHighlightState";
 import { shouldHideEventTile } from "../../../viewmodels/room/timeline/event-tile/EventTileVisibilityState";
 import { UnreadNotificationBadgeViewModel } from "../../../viewmodels/room/notification-badge/UnreadNotificationBadgeViewModel";
+import { isOwnAccount } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 
 /** Relation lookup type retained for EventTile consumers. */
 export type { GetRelationsForEvent } from "../../../viewmodels/room/timeline/event-tile/reactions/EventTileReactionState";
@@ -932,7 +933,8 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
         const hasReactionsRow = !isRedacted;
         const threadState = this.threadState;
         // Use `getSender()` because searched events might not have a proper `sender`.
-        const isOwnEvent = this.props.mxEvent?.getSender() === MatrixClientPeg.safeGet().getUserId();
+        // Haven: any of the user's accounts (multiAccount/)
+        const isOwnEvent = isOwnAccount(MatrixClientPeg.safeGet(), this.props.mxEvent?.getSender());
 
         return {
             hasPinnedMessageBadge,
