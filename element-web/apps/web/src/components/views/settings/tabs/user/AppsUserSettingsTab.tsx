@@ -15,7 +15,9 @@
 
 import React, { type JSX, Suspense, useCallback, useEffect, useState } from "react";
 import classNames from "classnames";
-import { Form, SettingsToggleInput } from "@vector-im/compound-web";
+import { Form, IconButton, SettingsToggleInput, Tooltip } from "@vector-im/compound-web";
+import SettingsIcon from "@vector-im/compound-design-tokens/assets/web/icons/settings-solid";
+import DeleteIcon from "@vector-im/compound-design-tokens/assets/web/icons/delete";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { logger } from "matrix-js-sdk/src/logger";
 
@@ -62,6 +64,8 @@ import { fileSize } from "../../../../../utils/FileUtils";
 function appOrigin(client: MatrixClient, app: HavenApp): string {
     const widget = findWidgetApp(client, app.id);
     if (widget) {
+        // Haven: one the host gives everyone (bundledApps.ts) is part of this app.
+        if (widget.bundled) return "Built in widget";
         const { linked } = widget;
         const room = linked && (client.getRoom(linked.roomId)?.name ?? linked.roomName);
         return room ? `Widget from ${room}` : "Widget";
@@ -69,6 +73,7 @@ function appOrigin(client: MatrixClient, app: HavenApp): string {
     const game = findGameApp(client, app.id);
     if (game) {
         const kind = game.flash ? "Flash game" : "Game";
+        if (game.bundled) return `Built in ${kind.toLowerCase()}`;
         const { origin } = game;
         const room = origin && (client.getRoom(origin.roomId)?.name ?? origin.roomName);
         return room ? `${kind} from ${room}` : kind;
@@ -227,9 +232,16 @@ function StoredGameRow({ client, game }: { client: MatrixClient; game: StoredGam
                     <span className="mx_AppsUserSettingsTab_appOrigin">{kept.join(", ")}</span>
                 </div>
             </div>
-            <AccessibleButton kind="danger_outline" onClick={() => void onClear()} disabled={busy}>
-                Clear
-            </AccessibleButton>
+            <Tooltip label={`Clear the data of ${name}`}>
+                <IconButton
+                    destructive
+                    aria-label={`Clear the data of ${name}`}
+                    onClick={() => void onClear()}
+                    disabled={busy}
+                >
+                    <DeleteIcon />
+                </IconButton>
+            </Tooltip>
         </div>
     );
 }
@@ -281,9 +293,16 @@ function GameCacheSubsection({ client }: { client: MatrixClient }): JSX.Element 
                         ? "Not available on this device"
                         : `${fileSize(bytes)} of ${fileSize(MAX_TOTAL_BYTES)} used`}
                 </span>
-                <AccessibleButton kind="danger_outline" onClick={onClear} disabled={busy || !bytes}>
-                    Clear
-                </AccessibleButton>
+                <Tooltip label="Clear the game cache">
+                    <IconButton
+                        destructive
+                        aria-label="Clear the game cache"
+                        onClick={onClear}
+                        disabled={busy || !bytes}
+                    >
+                        <DeleteIcon />
+                    </IconButton>
+                </Tooltip>
             </div>
         </SettingsSubsection>
     );
@@ -324,9 +343,15 @@ function AppRow({ client, app, shown, disabled, onOpenSettings }: AppRowProps): 
                 </div>
             </div>
             {app.SettingsComponent && (
-                <AccessibleButton kind="primary_outline" onClick={onOpenSettings} disabled={disabled}>
-                    {_t("common|settings")}
-                </AccessibleButton>
+                <Tooltip label={`${app.name} ${_t("common|settings").toLowerCase()}`}>
+                    <IconButton
+                        aria-label={`${app.name} ${_t("common|settings").toLowerCase()}`}
+                        onClick={onOpenSettings}
+                        disabled={disabled}
+                    >
+                        <SettingsIcon />
+                    </IconButton>
+                </Tooltip>
             )}
             <ToggleSwitch checked={shown} onChange={onToggle} disabled={disabled || busy} title={`Show ${app.name}`} />
         </div>
