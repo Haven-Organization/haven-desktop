@@ -808,6 +808,9 @@ export default (env: string, argv: Record<string, any>): webpack.Configuration =
                     { from: "webxdc-sandbox/**", context: path.resolve(__dirname, "res") },
                     // Haven: Ruffle, the Flash player, when the build has it (see HAVEN_RUFFLE)
                     { from: "ruffle/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
+                    // Haven: the icons of the apps config.json bundles (haven.apps.bundled "avatar"), so
+                    // they load from Haven itself and not from a server elsewhere
+                    { from: "app-icons/**", context: path.resolve(__dirname, "res") },
                     // Haven: games the host bakes into the build (see docs/configure.md, Bundled apps)
                     { from: "games/**", context: path.resolve(__dirname, "res"), noErrorOnMissing: true },
                     // Haven: the Fediverse, Bluesky and Nostr widgets (scripts/fetch-bridge-widgets.sh),

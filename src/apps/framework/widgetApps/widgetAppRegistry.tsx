@@ -39,12 +39,21 @@ function componentsFor(appId: string): { page: Page; settings: Page } {
     return own;
 }
 
-function imageFor(client: MatrixClient, entry: WidgetAppEntry): string | undefined {
+/** An app's icon, from its widget's avatar_url. */
+export function imageFor(client: MatrixClient, entry: WidgetAppEntry): string | undefined {
     const avatar = entry.content.avatar_url;
     if (typeof avatar !== "string") return undefined;
     if (avatar.startsWith("mxc://")) return mediaFromMxc(avatar, client).getSquareThumbnailHttp(64) ?? undefined;
-    // Only the host's own config can point an icon elsewhere on the web.
-    return entry.bundled && avatar.startsWith("https://") ? avatar : undefined;
+    // Only the host's own config can point an icon elsewhere: on the web, or (a path such as
+    // "app-icons/nostr.png") to a file served with Haven, which needs no other server.
+    if (!entry.bundled) return undefined;
+    if (avatar.startsWith("https://")) return avatar;
+    try {
+        const url = new URL(avatar, window.location.href);
+        return url.origin === window.location.origin ? url.toString() : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 function appFor(client: MatrixClient, entry: WidgetAppEntry): HavenApp {

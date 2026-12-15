@@ -98,7 +98,10 @@ the app are kept under: don't change it. Each entry needs `id`, `type`, `name` a
 the widget should work that way. One that needs a room for something can ask for the user to pick it
 with a `software.haven.choose_room` widget API request (`fromWidget`, no data). Haven answers with an
 empty response, shows the room picker, and loads the widget again with the room. Other clients
-answer with an error. `avatar` is an `mxc://` URI or an https URL. `widget_type` (default
+answer with an error. `avatar` is an `mxc://` URI, an https URL, or a path to a file served with
+Haven, such as `app-icons/nostr.png`. A path is best: the icon then loads without another server
+(an `mxc://` from another homeserver can't load for users whose server doesn't federate with it).
+Haven ships icons for the Fediverse, Bluesky, Nostr and Buzzar apps in `app-icons/`. `widget_type` (default
 `m.custom`) and `data` are as in a widget's state event.
 
 `"world_relay": true` on a widget lets it ask the user to act as them in 3D worlds (rooms of type

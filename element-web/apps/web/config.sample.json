@@ -55,7 +55,7 @@
                     "name": "Fediverse",
                     "bundle": "fediverse",
                     "url": "https://haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
-                    "avatar": "https://haven.software/widget/icon"
+                    "avatar": "app-icons/fediverse.png"
                 },
                 {
                     "id": "bluesky",
@@ -63,7 +63,7 @@
                     "name": "Bluesky",
                     "bundle": "bluesky",
                     "url": "https://pds.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
-                    "avatar": "https://pds.haven.software/widget/icon"
+                    "avatar": "app-icons/bluesky.png"
                 },
                 {
                     "id": "nostr",
@@ -71,7 +71,7 @@
                     "name": "Nostr",
                     "bundle": "nostr",
                     "url": "https://nostr.haven.software/widget?matrix_user_id=$matrix_user_id&theme=$theme",
-                    "avatar": "https://nostr.haven.software/widget/icon"
+                    "avatar": "app-icons/nostr.png"
                 },
                 {
                     "id": "buzzar",
@@ -79,7 +79,7 @@
                     "name": "Buzzar",
                     "world_relay": true,
                     "url": "https://buzzar.haven.software/?widget=1&user=$matrix_user_id&hs=$org.matrix.msc4039.matrix_base_url",
-                    "avatar": "mxc://matrix.org/PSeKhSoKusgZPweOPyTrQecV"
+                    "avatar": "app-icons/buzzar.png"
                 }
             ]
         }
