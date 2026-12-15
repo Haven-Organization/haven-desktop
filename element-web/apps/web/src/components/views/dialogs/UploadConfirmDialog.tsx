@@ -24,6 +24,8 @@ import { MediaPreviewGroupViewModel } from "../../../viewmodels/message-body/Med
 import StyledCheckbox from "../elements/StyledCheckbox";
 import { useFeatureEnabled } from "../../../hooks/useSettings";
 import { canStripFileMetadata } from "../../../utils/media/stripFileMetadata";
+import { isFlashName, ruffleVersion } from "../../../utils/flash";
+import FlashThumbnailPicker from "./FlashThumbnailPicker";
 
 interface IProps {
     file: File;
@@ -37,8 +39,10 @@ interface IProps {
      * `stripMetadata` is whether the user chose to remove metadata, which also applies to the remaining files
      * if `uploadAll` is set. It is undefined if no choice was offered, because the labs feature is disabled or
      * metadata can't be removed from this type of file.
+     *
+     * Haven: `thumbnail` is the one picked for a Flash game (FlashThumbnailPicker), sent with it.
      */
-    onFinished: (uploadConfirmed: boolean, uploadAll?: boolean, stripMetadata?: boolean) => void;
+    onFinished: (uploadConfirmed: boolean, uploadAll?: boolean, stripMetadata?: boolean, thumbnail?: Blob) => void;
 }
 
 const previewableFormats = ["video", "audio", "image"];
@@ -116,6 +120,9 @@ export default function UploadConfirmDialog({
     const vm = useCreateAutoDisposedViewModel(() => new UploadPreviewViewModel(file));
     const offerMetadataChoice = useFeatureEnabled("feature_strip_upload_metadata") && canStripFileMetadata(file.type);
     const [stripMetadata, setStripMetadata] = useState(true);
+    // Haven: a Flash game gets a thumbnail, when this build can play it.
+    const flash = !!ruffleVersion() && isFlashName(file.name, file.type);
+    const [thumbnail, setThumbnail] = useState<Blob | null>(null);
 
     let title: string;
     if (totalFiles > 1 && currentIndex !== undefined) {
@@ -132,12 +139,12 @@ export default function UploadConfirmDialog({
     }, [onFinished]);
 
     const onUploadClick = useCallback((): void => {
-        onFinished(true, false, offerMetadataChoice ? stripMetadata : undefined);
-    }, [onFinished, offerMetadataChoice, stripMetadata]);
+        onFinished(true, false, offerMetadataChoice ? stripMetadata : undefined, ...(thumbnail ? [thumbnail] : []));
+    }, [onFinished, offerMetadataChoice, stripMetadata, thumbnail]);
 
     const onUploadAllClick = useCallback((): void => {
-        onFinished(true, true, offerMetadataChoice ? stripMetadata : undefined);
-    }, [onFinished, offerMetadataChoice, stripMetadata]);
+        onFinished(true, true, offerMetadataChoice ? stripMetadata : undefined, ...(thumbnail ? [thumbnail] : []));
+    }, [onFinished, offerMetadataChoice, stripMetadata, thumbnail]);
 
     let uploadAllButton: JSX.Element | undefined;
     if (currentIndex + 1 < totalFiles) {
@@ -162,6 +169,7 @@ export default function UploadConfirmDialog({
                         <MediaPreviewGroupPreview vm={vm} />
                     </div>
                 </div>
+                {flash && <FlashThumbnailPicker file={file} onChange={setThumbnail} />}
                 {offerMetadataChoice && (
                     <StyledCheckbox
                         className="mx_UploadConfirmDialog_stripMetadata"

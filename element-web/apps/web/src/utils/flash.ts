@@ -30,9 +30,13 @@ export function ruffleVersion(): string {
 export function isFlashFile(content: FileContent): boolean {
     if (!content || (!content.url && !content.file?.url)) return false;
     if (content.msgtype && content.msgtype !== "m.file") return false;
-    const mimetype = content.info?.mimetype?.toLowerCase();
-    if (mimetype && FLASH_MIMETYPES.has(mimetype)) return true;
-    const name = content.filename ?? content.body ?? "";
+    return isFlashName(content.filename ?? content.body ?? "", content.info?.mimetype);
+}
+
+/** Whether a file with this name and type is a Flash movie: a file about to be sent, say. */
+export function isFlashName(name: string, mimetype?: string): boolean {
+    const type = mimetype?.toLowerCase();
+    if (type && FLASH_MIMETYPES.has(type)) return true;
     return /\.swf$/i.test(name.trim());
 }
 
@@ -67,9 +71,17 @@ function loadRuffle(): Promise<WebxdcArchive["files"]> {
 /** Thrown when Ruffle itself couldn't be loaded, as opposed to the movie being no good. */
 export class FlashPlayerError extends Error {}
 
-/** The page that plays the movie: Ruffle, with no way out to the internet. */
-function playerPage(title: string): string {
+/**
+ * The page that plays the movie: Ruffle, with no way out to the internet.
+ *
+ * With `capture`, it's the page that picks a thumbnail as the movie is sent (FlashThumbnailPicker):
+ * muted, drawn with Ruffle's canvas renderer (its usual WebGL one can't be read back), and it
+ * answers Haven's "xdc.captureFrame" with what's on screen, the movie's own area without the bars
+ * around it, as "xdc.frame" with a PNG (or null when nothing is showing yet: a blank screen).
+ */
+function playerPage(title: string, capture = false): string {
     const config = {
+        ...(capture ? { preferredRenderer: "canvas" } : {}),
         publicPath: "./",
         polyfills: false,
         autoplay: "on",
@@ -101,11 +113,14 @@ function playerPage(title: string): string {
 <script>window.RufflePlayer = { config: ${JSON.stringify(config)} };</script>
 <script src="ruffle.js"></script>
 <script>
+  var player = null;
   window.addEventListener("load", function () {
-    var player = window.RufflePlayer.newest().createPlayer();
+    player = window.RufflePlayer.newest().createPlayer();
     document.getElementById("player").appendChild(player);
-    (player.ruffle ? player.ruffle() : player).load({ url: ${JSON.stringify(MOVIE)} });
-  });
+    var api = player.ruffle ? player.ruffle() : player;
+    api.load({ url: ${JSON.stringify(MOVIE)} });
+    ${capture ? CAPTURE_MUTE : ""}
+  });${capture ? CAPTURE_SCRIPT : ""}
   // Ruffle writes a game's saves when the game asks, and when the page is left. Many games never
   // ask, so it's also told the page is being left when Haven wants the save, and every little while.
   function writeSaves() { window.dispatchEvent(new Event("pagehide")); }
@@ -117,11 +132,58 @@ function playerPage(title: string): string {
 `;
 }
 
+/** The capture page plays muted: Ruffle sets the volume again as the movie loads. */
+const CAPTURE_MUTE = `api.volume = 0;
+    player.addEventListener("loadedmetadata", function () { api.volume = 0; });`;
+
+/** The capture page's answer to "xdc.captureFrame" (see playerPage). */
+const CAPTURE_SCRIPT = `
+  window.addEventListener("message", function (event) {
+    var data = event.data;
+    if (event.source !== window.parent || !data || data.type !== "xdc.captureFrame") return;
+    function reply(image) {
+      event.source.postMessage({ type: "xdc.frame", token: data.token, id: data.id, image: image }, event.origin);
+    }
+    var api = player && (player.ruffle ? player.ruffle() : player);
+    var meta = api && api.metadata;
+    var canvas = player && player.shadowRoot && player.shadowRoot.querySelector("canvas");
+    if (!meta || !meta.width || !meta.height || !canvas || !canvas.width || !canvas.height) return reply(null);
+    // The movie's area: it's fitted to the canvas, with bars along two sides.
+    var scale = Math.min(canvas.width / meta.width, canvas.height / meta.height);
+    var w = Math.round(meta.width * scale), h = Math.round(meta.height * scale);
+    var x = Math.round((canvas.width - w) / 2), y = Math.round((canvas.height - h) / 2);
+    var out = document.createElement("canvas");
+    out.width = w;
+    out.height = h;
+    var context = out.getContext("2d");
+    try {
+      context.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+      // A screen of one color is a game that hasn't drawn anything yet.
+      var probe = document.createElement("canvas");
+      probe.width = probe.height = 16;
+      var pc = probe.getContext("2d");
+      pc.drawImage(out, 0, 0, 16, 16);
+      var px = pc.getImageData(0, 0, 16, 16).data, colors = {}, count = 0;
+      for (var i = 0; i < px.length; i += 4) {
+        var key = px[i] + "," + px[i + 1] + "," + px[i + 2];
+        if (!colors[key]) { colors[key] = 1; count++; }
+      }
+      if (count < 4) return reply(null);
+      out.toBlob(function (blob) { reply(blob); }, "image/png");
+    } catch (e) {
+      reply(null);
+    }
+  });`;
+
 /**
  * Package a Flash movie with Ruffle, to play like a webxdc game. Throws WebxdcArchiveError for a
  * file that isn't a Flash movie, and FlashPlayerError when Ruffle couldn't be loaded.
  */
-export async function readFlashArchive(blob: Blob, name: string): Promise<WebxdcArchive> {
+export async function readFlashArchive(
+    blob: Blob,
+    name: string,
+    { capture = false }: { capture?: boolean } = {},
+): Promise<WebxdcArchive> {
     if (blob.size > WEBXDC_MAX_ARCHIVE_SIZE) throw new WebxdcArchiveError("too large");
     const movie = await blob.arrayBuffer();
     // "FWS", "CWS" or "ZWS": uncompressed, zlib or LZMA.
@@ -138,7 +200,7 @@ export async function readFlashArchive(blob: Blob, name: string): Promise<Webxdc
         saveKey: await webxdcSaveKey(movie),
         manifest: { name },
         files: [
-            ["index.html", new TextEncoder().encode(playerPage(name)).buffer, "text/html"],
+            ["index.html", new TextEncoder().encode(playerPage(name, capture)).buffer, "text/html"],
             ...ruffle,
             [MOVIE, movie, "application/x-shockwave-flash"],
         ],

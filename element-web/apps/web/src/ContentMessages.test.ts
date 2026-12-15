@@ -263,6 +263,41 @@ describe("ContentMessages", () => {
             );
         });
 
+        it("sends a Flash game with its thumbnail, and its type", async () => {
+            const createImageBitmap = globalThis.createImageBitmap;
+            globalThis.createImageBitmap = vi.fn().mockResolvedValue({ width: 480, height: 274, close: vi.fn() });
+            vi.mocked(client.uploadContent)
+                .mockResolvedValueOnce({ content_uri: "mxc://server/thumb" })
+                .mockResolvedValueOnce({ content_uri: "mxc://server/file" });
+            const thumbnail = new Blob(["png"], { type: "image/jpeg" });
+            const file = new File(["FWS"], "game.swf");
+            await contentMessages.sendContentToRoom(
+                file,
+                roomId,
+                undefined,
+                client,
+                undefined,
+                undefined,
+                false,
+                false,
+                thumbnail,
+            );
+            expect(client.sendMessage).toHaveBeenCalledWith(
+                roomId,
+                null,
+                expect.objectContaining({
+                    msgtype: "m.file",
+                    url: "mxc://server/file",
+                    info: expect.objectContaining({
+                        mimetype: "application/x-shockwave-flash",
+                        thumbnail_url: "mxc://server/thumb",
+                        thumbnail_info: { w: 480, h: 274, mimetype: "image/jpeg", size: 3 },
+                    }),
+                }),
+            );
+            globalThis.createImageBitmap = createImageBitmap;
+        });
+
         it("should default to name 'Attachment' if file doesn't have a name", async () => {
             vi.mocked(client.uploadContent).mockResolvedValue({ content_uri: "mxc://server/file" });
             const file = new File([], "", { type: "text/plain" });

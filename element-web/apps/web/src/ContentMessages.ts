@@ -62,6 +62,7 @@ import { cacheUploadedMedia } from "./utils/UploadedMediaCache";
 import { stripFileMetadata } from "./utils/media/stripFileMetadata";
 import { MetadataStripError } from "./utils/media/MetadataStripError";
 import { withSocialChatMarker } from "../../../../src/apps/social/utils/socialChat";
+import { isFlashName } from "./utils/flash"; // Haven
 
 export class UploadCanceledError extends Error {}
 export class UploadFailedError extends Error {
@@ -261,6 +262,31 @@ function loadVideoElement(videoFile: File): Promise<HTMLVideoElement> {
         };
         reader.readAsDataURL(videoFile);
     });
+}
+
+/**
+ * Haven: uploads `thumbnail` as a file's thumbnail, giving its info fields. A thumbnail that can't
+ * be read or sent is left out rather than failing the file.
+ */
+async function infoForThumbnail(
+    matrixClient: MatrixClient,
+    roomId: string,
+    thumbnail: Blob,
+): Promise<Partial<MediaEventInfo>> {
+    try {
+        const bitmap = await createImageBitmap(thumbnail);
+        const { width, height } = bitmap;
+        bitmap.close();
+        const result = await uploadFile(matrixClient, roomId, thumbnail);
+        return {
+            thumbnail_url: result.url,
+            thumbnail_file: result.file,
+            thumbnail_info: { w: width, h: height, mimetype: thumbnail.type, size: thumbnail.size },
+        };
+    } catch (e) {
+        logger.warn("Couldn't send the file's thumbnail", e);
+        return {};
+    }
 }
 
 /**
@@ -482,6 +508,8 @@ export default class ContentMessages {
         for (let i = 0; i < okFiles.length; ++i) {
             const file = okFiles[i];
             const loopPromiseBefore = promBefore;
+            // Haven: a Flash game's thumbnail, picked in its dialog (none for files sent with "Upload all").
+            let thumbnail: Blob | undefined;
 
             if (!uploadAll) {
                 const { finished } = Modal.createDialog(UploadConfirmDialog, {
@@ -489,7 +517,8 @@ export default class ContentMessages {
                     currentIndex: i,
                     totalFiles: okFiles.length,
                 });
-                const [shouldContinue, shouldUploadAll, shouldStripMetadata] = await finished;
+                const [shouldContinue, shouldUploadAll, shouldStripMetadata, pickedThumbnail] = await finished;
+                thumbnail = pickedThumbnail;
                 if (!shouldContinue) break;
                 if (shouldUploadAll) {
                     uploadAll = true;
@@ -514,6 +543,7 @@ export default class ContentMessages {
                         loopPromiseBefore,
                         stripThisFile,
                         socialChat,
+                        thumbnail,
                     ),
                 matrixClient,
             );
@@ -591,6 +621,8 @@ export default class ContentMessages {
         stripMetadata: boolean = SettingsStore.getValue("feature_strip_upload_metadata"),
         // Haven: see sendContentListToRoom's own socialChat.
         socialChat = false,
+        // Haven: a picture to send as the file's thumbnail (a Flash game's, see FlashThumbnailPicker).
+        thumbnail?: Blob,
     ): Promise<void> {
         const fileName = file.name || _t("common|attachment");
         const content: Omit<MediaEventContent, "info"> & { info: Partial<MediaEventInfo> } = {
@@ -670,6 +702,12 @@ export default class ContentMessages {
                 }
             } else {
                 content.msgtype = MsgType.File;
+                // Haven: a Flash game's thumbnail, which its cartridge shows (WebxdcGame), and its type,
+                // which browsers don't know.
+                if (isFlashName(fileName, file.type)) {
+                    content.info.mimetype ||= "application/x-shockwave-flash";
+                    if (thumbnail) Object.assign(content.info, await infoForThumbnail(matrixClient, roomId, thumbnail));
+                }
             }
 
             if (upload.cancelled) throw new UploadCanceledError();

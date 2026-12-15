@@ -342,7 +342,31 @@ export function WebxdcGame({ mxEvent, mediaEventHelper, className, controlRef, a
     const coverIconUrl = useMemo(() => (cover?.icon ? URL.createObjectURL(cover.icon) : undefined), [cover]);
     useEffect(() => () => (coverIconUrl ? URL.revokeObjectURL(coverIconUrl) : undefined), [coverIconUrl]);
 
-    const iconUrl = archiveIconUrl ?? coverIconUrl;
+    // A game with no icon of its own (a Flash movie) may have a thumbnail in its message instead,
+    // picked as it was sent (FlashThumbnailPicker). Read as a blob, decrypted in an encrypted room,
+    // so it can also be redrawn small for the user's apps.
+    const hasThumbnail = !appMode && mediaVisible && helper.media.hasThumbnail;
+    const [thumbnailUrl, setThumbnailUrl] = useState<string>();
+    useEffect(() => {
+        if (!hasThumbnail) return;
+        let canceled = false;
+        let url: string | undefined;
+        helper.thumbnailBlob.value.then(
+            (blob) => {
+                if (canceled || !blob) return;
+                url = URL.createObjectURL(blob);
+                setThumbnailUrl(url);
+            },
+            (e) => logger.info("webxdc: could not load the game's thumbnail", e),
+        );
+        return () => {
+            canceled = true;
+            if (url) URL.revokeObjectURL(url);
+            setThumbnailUrl(undefined);
+        };
+    }, [hasThumbnail, helper]);
+
+    const iconUrl = archiveIconUrl ?? coverIconUrl ?? thumbnailUrl;
     const name =
         app?.name ||
         (archiveState.kind === "ready" && archiveState.archive.manifest.name) ||

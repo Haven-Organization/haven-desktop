@@ -14,6 +14,14 @@ import { secureRandomString } from "matrix-js-sdk/src/randomstring";
 import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 
 import UploadConfirmDialog from "./UploadConfirmDialog.tsx";
+
+// Haven: the Flash thumbnail picker plays the game, which a test can't; this one hands over a picture.
+const pickedThumbnail = new Blob(["picture"], { type: "image/jpeg" });
+vi.mock("./FlashThumbnailPicker", () => ({
+    default: ({ onChange }: { onChange: (thumbnail: Blob | null) => void }) => (
+        <button onClick={() => onChange(pickedThumbnail)}>Pick a thumbnail</button>
+    ),
+}));
 import SettingsStore from "../../../settings/SettingsStore";
 import { SettingLevel } from "../../../settings/SettingLevel";
 
@@ -170,6 +178,38 @@ describe("<UploadConfirmDialog />", () => {
             await userEvent.click(screen.getByRole("button", { name: "Upload all" }));
 
             expect(onFinished).toHaveBeenCalledWith(true, true, true);
+        });
+    });
+
+    describe("Flash game thumbnail", () => {
+        const game = (): File => new File(["FWS"], "game.swf");
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it("lets the user pick one for a Flash game, and sends it with the game", async () => {
+            vi.stubEnv("HAVEN_RUFFLE", "0.7.1");
+            const onFinished = vi.fn();
+            render(<UploadConfirmDialog file={game()} onFinished={onFinished} />);
+
+            await userEvent.click(screen.getByRole("button", { name: "Pick a thumbnail" }));
+            await userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+            expect(onFinished).toHaveBeenCalledWith(true, false, undefined, pickedThumbnail);
+        });
+
+        it("isn't offered in a build that can't play Flash", () => {
+            vi.stubEnv("HAVEN_RUFFLE", "");
+            render(<UploadConfirmDialog file={game()} onFinished={vi.fn()} />);
+
+            expect(screen.queryByRole("button", { name: "Pick a thumbnail" })).toBeNull();
+        });
+
+        it("isn't offered for other files", () => {
+            vi.stubEnv("HAVEN_RUFFLE", "0.7.1");
+            render(<UploadConfirmDialog file={new File(["hello"], "notes.txt")} onFinished={vi.fn()} />);
+
+            expect(screen.queryByRole("button", { name: "Pick a thumbnail" })).toBeNull();
         });
     });
 });

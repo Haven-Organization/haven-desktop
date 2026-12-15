@@ -81,6 +81,23 @@ describe("Flash games", () => {
         expect(page).toContain("<title>Toss the Turtle</title>");
     });
 
+    it("makes a page that can hand over frames, for picking a thumbnail, only when asked", async () => {
+        serveRuffle({ "ruffle.js": "ruffle" });
+        const { readFlashArchive } = await load();
+        const pageOf = async (capture: boolean): Promise<string> =>
+            new TextDecoder().decode((await readFlashArchive(movie(), "Game", { capture })).files[0][1]);
+
+        const capturing = await pageOf(true);
+        // Ruffle's usual WebGL renderer can't be read back; its canvas one can.
+        expect(capturing).toContain('"preferredRenderer":"canvas"');
+        expect(capturing).toContain("xdc.captureFrame");
+        expect(capturing).toContain("api.volume = 0");
+
+        const playing = await pageOf(false);
+        expect(playing).not.toContain("preferredRenderer");
+        expect(playing).not.toContain("xdc.captureFrame");
+    });
+
     it("keeps the same save for the same movie", async () => {
         serveRuffle({ "ruffle.js": "ruffle", "a.wasm": "wasm" });
         const { readFlashArchive } = await load();
