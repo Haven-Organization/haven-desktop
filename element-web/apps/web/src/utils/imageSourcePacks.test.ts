@@ -8,6 +8,7 @@ import {
     buildImageSourcePacks,
     buildImageSourcePacksFromModel,
     getImageSourcePackRefs,
+    imageSourcePacksForForward,
 } from "./imageSourcePacks";
 import { Type, type Part } from "../editor/parts";
 import type EditorModel from "../editor/model";
@@ -15,6 +16,11 @@ import SettingsStore from "../settings/SettingsStore";
 import { mkStubRoom, mkEvent } from "../test/test-utils/test-utils";
 
 vi.mock("../settings/SettingsStore");
+const packsOf = vi.hoisted(() => new Map<string, unknown[]>());
+vi.mock("./ImagePacks", () => ({
+    getRoomImagePacks: (room: Room) => packsOf.get(room.roomId) ?? [],
+    getParentSpacePacks: () => [],
+}));
 vi.mock("./permalinks/Permalinks", () => ({
     calculateRoomVia: vi.fn(() => ["example.org"]),
 }));
@@ -30,7 +36,22 @@ describe("imageSourcePacks", () => {
         vi.clearAllMocks();
     });
 
+    // The room the events in these tests are sent to: not any pack's own room.
+    const OTHER_ROOM = "!elsewhere:example.org";
+
     describe("buildImageSourcePacks", () => {
+        it("leaves the reference out in the pack's own room, where everyone has the pack", () => {
+            SettingsStoreMock.getValue.mockReturnValue(true);
+            const result = buildImageSourcePacks(
+                "mxc://example.org/abc",
+                publicRoom(),
+                "pack1",
+                "wave",
+                "!room:example.org",
+            );
+            expect(result).toEqual({});
+        });
+
         function publicRoom(): Room {
             const room = mkStubRoom("!room:example.org", "Test Room", undefined);
             room.getJoinRule = vi.fn().mockReturnValue(JoinRule.Public);
@@ -39,7 +60,7 @@ describe("imageSourcePacks", () => {
 
         it("returns an empty object when the setting is off (the default)", () => {
             SettingsStoreMock.getValue.mockReturnValue(false);
-            const result = buildImageSourcePacks("mxc://example.org/abc", publicRoom(), "pack1", "wave");
+            const result = buildImageSourcePacks("mxc://example.org/abc", publicRoom(), "pack1", "wave", OTHER_ROOM);
             expect(result).toEqual({});
         });
 
@@ -47,7 +68,7 @@ describe("imageSourcePacks", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
             const room = mkStubRoom("!room:example.org", "Test Room", undefined);
             room.getJoinRule = vi.fn().mockReturnValue(JoinRule.Invite);
-            const result = buildImageSourcePacks("mxc://example.org/abc", room, "pack1", "wave");
+            const result = buildImageSourcePacks("mxc://example.org/abc", room, "pack1", "wave", OTHER_ROOM);
             expect(result).toEqual({});
         });
 
@@ -55,13 +76,13 @@ describe("imageSourcePacks", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
             const room = mkStubRoom("!room:example.org", "Test Room", undefined);
             room.getJoinRule = vi.fn().mockReturnValue(JoinRule.Knock);
-            const result = buildImageSourcePacks("mxc://example.org/abc", room, "pack1", "wave");
+            const result = buildImageSourcePacks("mxc://example.org/abc", room, "pack1", "wave", OTHER_ROOM);
             expect(Object.keys(result)).toEqual(["mxc://example.org/abc"]);
         });
 
         it("builds the full ref keyed by mxcUrl when the setting is on and the room qualifies", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
-            const result = buildImageSourcePacks("mxc://example.org/abc", publicRoom(), "pack1", "wave");
+            const result = buildImageSourcePacks("mxc://example.org/abc", publicRoom(), "pack1", "wave", OTHER_ROOM);
             expect(result).toEqual({
                 "mxc://example.org/abc": {
                     room_id: "!room:example.org",
@@ -97,14 +118,14 @@ describe("imageSourcePacks", () => {
         it("skips parts that aren't CustomEmoji", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
             const model = { parts: [{ type: Type.Plain, text: "hello" }] } as unknown as EditorModel;
-            const result = buildImageSourcePacksFromModel(model, makeClient({}));
+            const result = buildImageSourcePacksFromModel(model, makeClient({}), OTHER_ROOM);
             expect(result).toEqual({});
         });
 
         it("skips a CustomEmoji part whose source room isn't one the client knows about", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
             const model = { parts: [makeCustomEmojiPart()] } as unknown as EditorModel;
-            const result = buildImageSourcePacksFromModel(model, makeClient({}));
+            const result = buildImageSourcePacksFromModel(model, makeClient({}), OTHER_ROOM);
             expect(result).toEqual({});
         });
 
@@ -112,8 +133,10 @@ describe("imageSourcePacks", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
             const room = mkStubRoom("!room:example.org", "Test Room", undefined);
             room.getJoinRule = vi.fn().mockReturnValue(JoinRule.Public);
-            const model = { parts: [makeCustomEmojiPart({ text: ":wave:" } as Partial<Part>)] } as unknown as EditorModel;
-            const result = buildImageSourcePacksFromModel(model, makeClient({ "!room:example.org": room }));
+            const model = {
+                parts: [makeCustomEmojiPart({ text: ":wave:" } as Partial<Part>)],
+            } as unknown as EditorModel;
+            const result = buildImageSourcePacksFromModel(model, makeClient({ "!room:example.org": room }), OTHER_ROOM);
             expect(result["mxc://example.org/abc"]?.shortcode).toBe("wave");
         });
 
@@ -144,6 +167,7 @@ describe("imageSourcePacks", () => {
             const result = buildImageSourcePacksFromModel(
                 model,
                 makeClient({ "!a:example.org": roomA, "!b:example.org": roomB }),
+                OTHER_ROOM,
             );
             expect(Object.keys(result).sort()).toEqual(["mxc://example.org/1", "mxc://example.org/2"]);
             expect(result["mxc://example.org/1"]?.state_key).toBe("pack-a");
@@ -184,6 +208,58 @@ describe("imageSourcePacks", () => {
                 [IMAGE_SOURCE_PACKS_KEY]: { "mxc://example.org/ok": ref },
             });
             expect(getImageSourcePackRefs(event)).toEqual([ref]);
+        });
+    });
+
+    describe("imageSourcePacksForForward", () => {
+        const PACK_ROOM = "!packs:example.org";
+        const STICKER = "mxc://example.org/sticker";
+        function setup(): MatrixClient {
+            SettingsStoreMock.getValue.mockReturnValue(true);
+            const room = mkStubRoom(PACK_ROOM, "Packs", undefined);
+            room.getJoinRule = vi.fn().mockReturnValue(JoinRule.Public);
+            packsOf.set(PACK_ROOM, [
+                { roomId: PACK_ROOM, stateKey: "cats", content: { images: { blobcat: { url: STICKER } } } },
+            ]);
+            return { getRoom: vi.fn((id: string) => (id === PACK_ROOM ? room : null)) } as unknown as MatrixClient;
+        }
+
+        it("adds the reference when a sticker leaves its pack's room", () => {
+            const client = setup();
+            const refs = imageSourcePacksForForward(
+                "m.sticker",
+                { body: "Blobcat", url: STICKER },
+                client.getRoom(PACK_ROOM),
+                OTHER_ROOM,
+                client,
+            );
+            expect(refs[STICKER]).toMatchObject({ room_id: PACK_ROOM, state_key: "cats", shortcode: "blobcat" });
+        });
+
+        it("finds custom emoji in a message's HTML", () => {
+            const client = setup();
+            const content = {
+                body: ":blobcat:",
+                formatted_body: `hi <img data-mx-emoticon src="${STICKER}" alt=":blobcat:"> <img src="mxc://example.org/photo">`,
+            };
+            const refs = imageSourcePacksForForward(
+                "m.room.message",
+                content,
+                client.getRoom(PACK_ROOM),
+                OTHER_ROOM,
+                client,
+            );
+            expect(Object.keys(refs)).toEqual([STICKER]);
+        });
+
+        it("drops a reference to the room it's forwarded to, and keeps others", () => {
+            const client = setup();
+            const ref = { room_id: PACK_ROOM, state_key: "cats", shortcode: "blobcat" };
+            const content = { url: STICKER, [IMAGE_SOURCE_PACKS_KEY]: { [STICKER]: ref } };
+            expect(imageSourcePacksForForward("m.sticker", content, null, PACK_ROOM, client)).toEqual({});
+            expect(imageSourcePacksForForward("m.sticker", content, null, OTHER_ROOM, client)).toEqual({
+                [STICKER]: ref,
+            });
         });
     });
 });

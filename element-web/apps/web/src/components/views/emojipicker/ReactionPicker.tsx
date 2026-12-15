@@ -130,7 +130,13 @@ class ReactionPicker extends React.Component<IProps, IState> {
             const sourceRoom = custom ? client.getRoom(custom.roomId) : undefined;
             const imageSourcePacks =
                 custom && sourceRoom
-                    ? buildImageSourcePacks(custom.mxcUrl, sourceRoom, custom.stateKey, custom.shortcode)
+                    ? buildImageSourcePacks(
+                          custom.mxcUrl,
+                          sourceRoom,
+                          custom.stateKey,
+                          custom.shortcode,
+                          this.props.mxEvent.getRoomId()!,
+                      )
                     : {};
             const content = {
                 "m.relates_to": {

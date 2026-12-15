@@ -13,6 +13,7 @@ import { calculateRoomVia } from "./permalinks/Permalinks";
 import { Type, type Part } from "../editor/parts";
 import type EditorModel from "../editor/model";
 import SettingsStore from "../settings/SettingsStore";
+import { getParentSpacePacks, getRoomImagePacks } from "./ImagePacks";
 
 export const IMAGE_SOURCE_PACKS_KEY = "com.beeper.msc4459.image_source_packs";
 
@@ -42,8 +43,13 @@ export function buildImageSourcePacks(
     room: Room,
     stateKey: string,
     shortcode: string,
+    targetRoomId: string,
 ): Record<string, ImageSourcePackRef> {
     if (!SettingsStore.getValue("Haven.sendImagePackReferences")) return {};
+    // Haven: not in the pack's own room, where everyone has the pack already (the reference is for
+    // finding a pack you don't have; forwarding adds it when an event leaves the room, see
+    // imageSourcePacksForForward).
+    if (room.roomId === targetRoomId) return {};
     if (!isReferenceableRoom(room)) return {};
     return {
         [mxcUrl]: {
@@ -65,6 +71,7 @@ export function buildImageSourcePacks(
 export function buildImageSourcePacksFromModel(
     model: EditorModel,
     client: MatrixClient,
+    targetRoomId: string,
 ): Record<string, ImageSourcePackRef> {
     const result: Record<string, ImageSourcePackRef> = {};
     for (const part of model.parts as Part[]) {
@@ -72,7 +79,7 @@ export function buildImageSourcePacksFromModel(
         const sourceRoom = client.getRoom(part.roomId);
         if (!sourceRoom) continue;
         const shortcode = part.text.replace(/^:|:$/g, "");
-        Object.assign(result, buildImageSourcePacks(part.mxcUrl, sourceRoom, part.stateKey, shortcode));
+        Object.assign(result, buildImageSourcePacks(part.mxcUrl, sourceRoom, part.stateKey, shortcode, targetRoomId));
     }
     return result;
 }
@@ -87,4 +94,68 @@ export function getImageSourcePackRefs(mxEvent: MatrixEvent): ImageSourcePackRef
     const map = content[IMAGE_SOURCE_PACKS_KEY];
     if (!map || typeof map !== "object") return [];
     return Object.values(map as Record<string, ImageSourcePackRef>);
+}
+
+/** The pack images in an event's content: a sticker's image and the custom emoji in its HTML. */
+function packImagesIn(type: string, content: Record<string, unknown>): string[] {
+    const mxcs = new Set<string>();
+    if (type === "m.sticker" && typeof content.url === "string" && content.url.startsWith("mxc://")) {
+        mxcs.add(content.url);
+    }
+    if (typeof content.formatted_body === "string") {
+        for (const [tag] of content.formatted_body.matchAll(/<img\b[^>]*>/gi)) {
+            if (!/\bdata-mx-emoticon\b/i.test(tag)) continue;
+            const src = /\bsrc\s*=\s*["'](mxc:\/\/[^"']+)["']/i.exec(tag)?.[1];
+            if (src) mxcs.add(src);
+        }
+    }
+    return [...mxcs];
+}
+
+/**
+ * Haven: the MSC4459 references for an event being forwarded from one room to another. Sending
+ * leaves them out in a pack's own room (see buildImageSourcePacks), so an event forwarded out of
+ * that room gets them here, from the packs of the room it came from (its own and its spaces').
+ * References the event already has are kept, except one to the room it's forwarded to.
+ */
+export function imageSourcePacksForForward(
+    type: string,
+    content: Record<string, unknown>,
+    fromRoom: Room | null | undefined,
+    toRoomId: string,
+    client: MatrixClient,
+): Record<string, ImageSourcePackRef> {
+    const existing = (content[IMAGE_SOURCE_PACKS_KEY] ?? {}) as Record<string, ImageSourcePackRef>;
+    const packs = fromRoom
+        ? [...getRoomImagePacks(fromRoom), ...getParentSpacePacks(fromRoom).map(({ pack }) => pack)]
+        : [];
+    const result: Record<string, ImageSourcePackRef> = {};
+    for (const mxc of packImagesIn(type, content)) {
+        const ref = existing[mxc];
+        if (ref) {
+            if (ref.room_id !== toRoomId) result[mxc] = ref;
+            continue;
+        }
+        for (const pack of packs) {
+            const entry = Object.entries(pack.content.images).find(([, image]) => image.url === mxc);
+            const packRoom = entry ? client.getRoom(pack.roomId) : null;
+            if (!entry || !packRoom) continue;
+            Object.assign(result, buildImageSourcePacks(mxc, packRoom, pack.stateKey, entry[0], toRoomId));
+            break;
+        }
+    }
+    return result;
+}
+
+/** `content` with its MSC4459 references made right for forwarding it to `toRoomId`. */
+export function withImageSourcePacksForForward<T extends object>(
+    type: string,
+    content: T,
+    fromRoom: Room | null | undefined,
+    toRoomId: string,
+    client: MatrixClient,
+): T {
+    const refs = imageSourcePacksForForward(type, content as Record<string, unknown>, fromRoom, toRoomId, client);
+    const { [IMAGE_SOURCE_PACKS_KEY]: _old, ...rest } = content as Record<string, unknown>;
+    return (Object.keys(refs).length ? { ...rest, [IMAGE_SOURCE_PACKS_KEY]: refs } : rest) as T;
 }

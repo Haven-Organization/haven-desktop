@@ -87,7 +87,7 @@ export function createEditContent(
     // see buildImageSourcePacksFromModel's own doc. Set on both m.new_content and the top-level
     // fallback body, matching how format/formatted_body are duplicated onto both above.
     if (room) {
-        const imageSourcePacks = buildImageSourcePacksFromModel(model, room.client);
+        const imageSourcePacks = buildImageSourcePacksFromModel(model, room.client, room.roomId);
         if (Object.keys(imageSourcePacks).length > 0) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (newContent as any)[IMAGE_SOURCE_PACKS_KEY] = imageSourcePacks;

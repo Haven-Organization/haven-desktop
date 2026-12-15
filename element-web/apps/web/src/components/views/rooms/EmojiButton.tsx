@@ -185,7 +185,11 @@ export function EmojiButton({
         (_value: string, custom?: CustomEmojiChoice): boolean => {
             if (!custom || !room) return false;
             const threadId = relation?.rel_type === THREAD_RELATION_TYPE.name ? (relation.event_id ?? null) : null;
-            const imageSourcePacks = buildImageSourcePacks(custom.mxcUrl, room, custom.stateKey, custom.shortcode);
+            // The pack's own room (a favorited pack can be anywhere), not the room it's sent to.
+            const packRoom = room.client.getRoom(custom.roomId);
+            const imageSourcePacks = packRoom
+                ? buildImageSourcePacks(custom.mxcUrl, packRoom, custom.stateKey, custom.shortcode, room.roomId)
+                : {};
             // Haven: the image's description from its pack, as MSC2545 says a sticker's body should
             // be; it's what the sticker's hover tooltip shows. The shortcode only when there's none.
             const body = custom.description || custom.shortcode;

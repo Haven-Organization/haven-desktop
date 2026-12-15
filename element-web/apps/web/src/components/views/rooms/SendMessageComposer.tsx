@@ -112,7 +112,7 @@ export function createMessageContent(
     // Haven: MSC4459 provenance for any custom emoji typed/picked inline into this text message -
     // see buildImageSourcePacksFromModel's own doc.
     if (room) {
-        const imageSourcePacks = buildImageSourcePacksFromModel(model, room.client);
+        const imageSourcePacks = buildImageSourcePacksFromModel(model, room.client, room.roomId);
         if (Object.keys(imageSourcePacks).length > 0) {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             (content as any)[IMAGE_SOURCE_PACKS_KEY] = imageSourcePacks;

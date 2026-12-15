@@ -67,6 +67,7 @@ import { parseEvent } from "../../../editor/deserialize";
 import EditorModel from "../../../editor/model";
 import StyledCheckbox from "../elements/StyledCheckbox";
 import { SOCIAL_CHAT_KEY } from "../../../../../../../src/apps/social/utils/socialChat";
+import { withImageSourcePacksForForward } from "../../../utils/imageSourcePacks";
 
 const AVATAR_SIZE = 30;
 
@@ -88,6 +89,8 @@ interface IEntryProps<K extends keyof TimelineEvents> {
     type: K;
     content: TimelineEvents[K];
     matrixClient: MatrixClient;
+    /** Haven: the room the event is forwarded from, for its MSC4459 pack references. */
+    fromRoomId?: string;
     onFinished(this: void, success: boolean): void;
 }
 
@@ -98,7 +101,7 @@ enum SendState {
     Failed,
 }
 
-const Entry: React.FC<IEntryProps<any>> = ({ room, type, content, matrixClient: cli, onFinished }) => {
+const Entry: React.FC<IEntryProps<any>> = ({ room, type, content, matrixClient: cli, fromRoomId, onFinished }) => {
     const [sendState, setSendState] = useState<SendState>(SendState.CanSend);
     const [onFocus, isActive, ref] = useRovingTabIndex<HTMLDivElement>();
 
@@ -114,7 +117,16 @@ const Entry: React.FC<IEntryProps<any>> = ({ room, type, content, matrixClient: 
     const send = async (): Promise<void> => {
         setSendState(SendState.Sending);
         try {
-            await cli.sendEvent(room.roomId, type, content);
+            // Haven: pack references (MSC4459) for this room: added when the event leaves its pack's
+            // room, dropped when it comes to it.
+            const sent = withImageSourcePacksForForward(
+                type,
+                content,
+                fromRoomId ? cli.getRoom(fromRoomId) : null,
+                room.roomId,
+                cli,
+            );
+            await cli.sendEvent(room.roomId, type, sent);
             setSendState(SendState.Sent);
         } catch {
             setSendState(SendState.Failed);
@@ -568,6 +580,7 @@ const ForwardDialog: React.FC<IProps> = ({
                                                         type={effectiveType}
                                                         content={effectiveContent}
                                                         matrixClient={cli}
+                                                        fromRoomId={event.getRoomId()}
                                                         onFinished={onFinished}
                                                     />
                                                 ))
