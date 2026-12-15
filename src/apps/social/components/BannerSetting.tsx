@@ -14,7 +14,11 @@ import EditIcon from "@vector-im/compound-design-tokens/assets/web/icons/edit";
 
 import { mediaFromMxc } from "../../../../element-web/apps/web/src/customisations/Media";
 import { chromeFileInputFix } from "../../../../element-web/apps/web/src/utils/BrowserWorkarounds";
-import { getFileChanged, AvatarSettingContextMenu } from "../../../../element-web/apps/web/src/components/views/settings/AvatarSetting";
+import {
+    getFileChanged,
+    AvatarSettingContextMenu,
+    promptForMxcUrl,
+} from "../../../../element-web/apps/web/src/components/views/settings/AvatarSetting";
 
 interface Props {
     /** The current banner, as an mxc URL (already-saved banner) or a File (freshly selected, not
@@ -23,6 +27,8 @@ interface Props {
     disabled?: boolean;
     /** Called when the user selects a new banner file. Doesn't upload/send anything itself. */
     onChange?: (f: File) => void;
+    /** Called with an mxc URL when the user picks "Use MXC URL"; the option is only shown with it. */
+    onMxcChange?: (mxc: string) => void;
     /** Called when the user chooses to remove the banner. Only shown when a banner is set. */
     removeBanner?: () => void;
     /** Heading/label text — defaults to the room-banner wording since that was this component's
@@ -35,6 +41,7 @@ export function BannerSetting({
     banner,
     disabled,
     onChange,
+    onMxcChange,
     removeBanner,
     heading = "Room Banner",
     accessibleName = "Room banner",
@@ -93,6 +100,13 @@ export function BannerSetting({
                 <AvatarSettingContextMenu
                     trigger={content}
                     onUploadSelect={() => fileInputRef.current?.click()}
+                    onMxcSelect={
+                        onMxcChange &&
+                        (() =>
+                            void promptForMxcUrl().then((mxc) => {
+                                if (mxc) onMxcChange(mxc);
+                            }))
+                    }
                     onRemoveSelect={removeBanner}
                     menuOpen={menuOpen}
                     onOpenChange={setMenuOpen}

@@ -12,18 +12,24 @@ import React, { type JSX, useCallback, useRef, useState } from "react";
 import EditIcon from "@vector-im/compound-design-tokens/assets/web/icons/edit";
 
 import { chromeFileInputFix } from "../../../../element-web/apps/web/src/utils/BrowserWorkarounds";
-import { getFileChanged, AvatarSettingContextMenu } from "../../../../element-web/apps/web/src/components/views/settings/AvatarSetting";
+import {
+    getFileChanged,
+    AvatarSettingContextMenu,
+    promptForMxcUrl,
+} from "../../../../element-web/apps/web/src/components/views/settings/AvatarSetting";
 
 interface Props {
     /** aria-label for the button, e.g. "Edit avatar" / "Edit banner". */
     label: string;
     onUpload: (file: File) => void;
+    /** Called with an mxc URL when the user picks "Use MXC URL"; the option is only shown with it. */
+    onMxc?: (mxc: string) => void;
     /** Omit to hide the "Remove" menu item entirely (e.g. avatar has no remove action). */
     onRemove?: () => void;
     className?: string;
 }
 
-export function ProfileImageEditButton({ label, onUpload, onRemove, className }: Props): JSX.Element {
+export function ProfileImageEditButton({ label, onUpload, onMxc, onRemove, className }: Props): JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [menuOpen, setMenuOpen] = useState(false);
 
@@ -52,6 +58,13 @@ export function ProfileImageEditButton({ label, onUpload, onRemove, className }:
             <AvatarSettingContextMenu
                 trigger={trigger}
                 onUploadSelect={() => fileInputRef.current?.click()}
+                onMxcSelect={
+                    onMxc &&
+                    (() =>
+                        void promptForMxcUrl().then((mxc) => {
+                            if (mxc) onMxc(mxc);
+                        }))
+                }
                 onRemoveSelect={onRemove}
                 menuOpen={menuOpen}
                 onOpenChange={setMenuOpen}

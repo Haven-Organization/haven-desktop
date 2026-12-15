@@ -10,6 +10,7 @@ import React, { type JSX, type ReactNode, createRef, useCallback, useEffect, use
 import EditIcon from "@vector-im/compound-design-tokens/assets/web/icons/edit";
 import UploadIcon from "@vector-im/compound-design-tokens/assets/web/icons/share";
 import DeleteIcon from "@vector-im/compound-design-tokens/assets/web/icons/delete";
+import LinkIcon from "@vector-im/compound-design-tokens/assets/web/icons/link";
 import { Menu, MenuItem } from "@vector-im/compound-web";
 import classNames from "classnames";
 
@@ -20,10 +21,14 @@ import AccessibleButton from "../elements/AccessibleButton";
 import BaseAvatar from "../avatars/BaseAvatar";
 import Modal from "../../../Modal.tsx";
 import ErrorDialog from "../dialogs/ErrorDialog.tsx";
+import TextInputDialog from "../dialogs/TextInputDialog.tsx";
+import withValidation from "../elements/Validation.tsx";
 
 interface MenuProps {
     trigger: ReactNode;
     onUploadSelect: () => void;
+    /** Haven: shows "Use MXC URL", to use an image already on a server instead of uploading one. */
+    onMxcSelect?: () => void;
     onRemoveSelect?: () => void;
     menuOpen: boolean;
     onOpenChange: (newOpen: boolean) => void;
@@ -32,6 +37,7 @@ interface MenuProps {
 export const AvatarSettingContextMenu: React.FC<MenuProps> = ({
     trigger,
     onUploadSelect,
+    onMxcSelect,
     onRemoveSelect,
     menuOpen,
     onOpenChange,
@@ -50,6 +56,14 @@ export const AvatarSettingContextMenu: React.FC<MenuProps> = ({
                 label={_t("action|upload_file")}
                 onSelect={onUploadSelect}
             />
+            {onMxcSelect && (
+                <MenuItem
+                    as="div"
+                    Icon={<LinkIcon width="24px" height="24px" />}
+                    label={_t("action|use_mxc_url")}
+                    onSelect={onMxcSelect}
+                />
+            )}
             {onRemoveSelect && (
                 <MenuItem
                     as="div"
@@ -84,6 +98,12 @@ interface IProps {
     onChange?: (f: File) => void;
 
     /**
+     * Haven: called with an mxc URL when the user picks "Use MXC URL". The option is only shown when
+     * this is given.
+     */
+    onMxcChange?: (mxc: string) => void;
+
+    /**
      * Called when the user wishes to remove the avatar
      */
     removeAvatar?: () => void;
@@ -102,6 +122,32 @@ interface IProps {
      * String to use for the placeholder display if no avatar is set
      */
     placeholderName: string;
+}
+
+const MXC_URL = /^mxc:\/\/[^/\s]+\/[^/\s]+$/;
+
+const validateMxcUrl = withValidation({
+    rules: [
+        {
+            key: "mxc",
+            test: ({ value }) => MXC_URL.test(value?.trim() ?? ""),
+            invalid: () => _t("upload_file|mxc_invalid"),
+        },
+    ],
+});
+
+/** Haven: asks for the mxc:// URL of an image already on a server. undefined if cancelled. */
+export async function promptForMxcUrl(): Promise<string | undefined> {
+    const { finished } = Modal.createDialog(TextInputDialog, {
+        title: _t("upload_file|mxc_title"),
+        description: _t("upload_file|mxc_description"),
+        placeholder: "mxc://",
+        button: _t("action|save"),
+        validator: validateMxcUrl,
+    });
+    const [ok, value] = await finished;
+    const mxc = value?.trim();
+    return ok && mxc && MXC_URL.test(mxc) ? mxc : undefined;
 }
 
 export function getFileChanged(e: React.ChangeEvent<HTMLInputElement>): File | null {
@@ -123,6 +169,7 @@ const AvatarSetting: React.FC<IProps> = ({
     avatar,
     avatarAccessibleName,
     onChange,
+    onMxcChange,
     removeAvatar,
     disabled,
     placeholderId,
@@ -222,6 +269,13 @@ const AvatarSetting: React.FC<IProps> = ({
             <AvatarSettingContextMenu
                 trigger={content}
                 onUploadSelect={uploadAvatar}
+                onMxcSelect={
+                    onMxcChange &&
+                    (() =>
+                        void promptForMxcUrl().then((mxc) => {
+                            if (mxc) onMxcChange(mxc);
+                        }))
+                }
                 onRemoveSelect={removeAvatar}
                 menuOpen={menuOpen}
                 onOpenChange={onOpenChange}

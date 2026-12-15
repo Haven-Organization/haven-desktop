@@ -190,17 +190,23 @@ const UserProfileSettings: React.FC<UserProfileSettingsProps> = ({
     }, [toastRack, client]);
 
     const onAvatarChange = useCallback(
-        async (avatarFile: File) => {
+        // Haven: or an mxc URL the user gave, to use as it is.
+        async (avatarFile: File | string) => {
             PosthogTrackers.trackInteraction("WebProfileSettingsAvatarUploadButton");
-            logger.log(
-                `Uploading new avatar, ${avatarFile.name} of type ${avatarFile.type}, (${avatarFile.size}) bytes`,
-            );
+            if (typeof avatarFile !== "string") {
+                logger.log(
+                    `Uploading new avatar, ${avatarFile.name} of type ${avatarFile.type}, (${avatarFile.size}) bytes`,
+                );
+            }
             const removeToast = toastRack.displayToast(
                 <SpinnerToast>{_t("settings|general|avatar_save_progress")}</SpinnerToast>,
             );
             try {
                 setAvatarError(false);
-                const { content_uri: uri } = await client.uploadContent(await stripFileMetadataIfEnabled(avatarFile));
+                const uri =
+                    typeof avatarFile === "string"
+                        ? avatarFile
+                        : (await client.uploadContent(await stripFileMetadataIfEnabled(avatarFile))).content_uri;
                 await client.setAvatarUrl(uri);
                 setAvatarURL(uri);
             } catch {
@@ -225,12 +231,13 @@ const UserProfileSettings: React.FC<UserProfileSettingsProps> = ({
     }, [toastRack, client]);
 
     const onBannerChange = useCallback(
-        async (bannerFile: File) => {
+        async (bannerFile: File | string) => {
             const removeToast = toastRack.displayToast(
                 <SpinnerToast>{_t("settings|general|avatar_save_progress")}</SpinnerToast>,
             );
             try {
-                const { content_uri: uri } = await client.uploadContent(bannerFile);
+                const uri =
+                    typeof bannerFile === "string" ? bannerFile : (await client.uploadContent(bannerFile)).content_uri;
                 await client.setExtendedProfileProperty(PROFILE_BANNER_KEY, uri);
                 setBannerMxc(uri);
             } finally {
@@ -273,6 +280,7 @@ const UserProfileSettings: React.FC<UserProfileSettingsProps> = ({
                         avatar={avatarURL ?? undefined}
                         avatarAccessibleName={_t("common|user_avatar")}
                         onChange={onAvatarChange}
+                        onMxcChange={onAvatarChange}
                         removeAvatar={avatarURL ? onAvatarRemove : undefined}
                         placeholderName={displayName}
                         placeholderId={client.getUserId() ?? ""}
@@ -308,6 +316,7 @@ const UserProfileSettings: React.FC<UserProfileSettingsProps> = ({
                         accessibleName="Profile banner"
                         disabled={!canSetBanner}
                         onChange={onBannerChange}
+                        onMxcChange={onBannerChange}
                         removeBanner={bannerMxc ? onBannerRemove : undefined}
                     />
                 )}

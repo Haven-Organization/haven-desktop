@@ -65,16 +65,19 @@ export async function updateRoomName(client: MatrixClient, roomId: string, name:
     await client.sendStateEvent(roomId, EventType.RoomName, { name }, "");
 }
 
-export async function updateRoomAvatar(client: MatrixClient, roomId: string, file: File): Promise<void> {
-    const { content_uri: url } = await client.uploadContent(file);
+/** Sets a room's avatar to an image file (uploaded first) or an mxc URL already on a server. */
+export async function updateRoomAvatar(client: MatrixClient, roomId: string, file: File | string): Promise<void> {
+    const url = typeof file === "string" ? file : (await client.uploadContent(file)).content_uri;
     await client.sendStateEvent(roomId, EventType.RoomAvatar, { url }, "");
 }
 
-export async function updateRoomBanner(client: MatrixClient, roomId: string, file: File): Promise<void> {
-    const { content_uri: url } = await client.uploadContent(file);
+/** Sets a room's banner to an image file (uploaded first) or an mxc URL already on a server. */
+export async function updateRoomBanner(client: MatrixClient, roomId: string, file: File | string): Promise<void> {
+    const url = typeof file === "string" ? file : (await client.uploadContent(file)).content_uri;
     // ROOM_BANNER_EVENT_TYPE is a Haven-specific event type, not part of matrix-js-sdk's own
     // StateEvents map, so sendStateEvent's content type can't be inferred from it.
-    await client.sendStateEvent(roomId, ROOM_BANNER_EVENT_TYPE as any, { url, info: { mimetype: file.type } }, "");
+    const content = typeof file === "string" ? { url } : { url, info: { mimetype: file.type } };
+    await client.sendStateEvent(roomId, ROOM_BANNER_EVENT_TYPE as any, content, "");
 }
 
 export async function removeRoomBanner(client: MatrixClient, roomId: string): Promise<void> {

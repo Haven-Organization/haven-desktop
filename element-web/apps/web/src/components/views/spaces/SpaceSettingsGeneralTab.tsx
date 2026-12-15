@@ -52,7 +52,7 @@ const SpaceSettingsGeneralTab: React.FC<IProps> = ({ matrixClient: cli, space })
     // for a regular room's own banner, since a space is a room.
     const currentBannerUrl: string | null =
         space.currentState.getStateEvents(ROOM_BANNER_EVENT_TYPE as any, "")?.getContent()?.url ?? null;
-    const [newBanner, setNewBanner] = useState<File | null | undefined>(null); // undefined means to remove banner
+    const [newBanner, setNewBanner] = useState<File | string | null | undefined>(null); // undefined means to remove banner; a string is an mxc URL
     const canSetBanner = space.currentState.maySendStateEvent(ROOM_BANNER_EVENT_TYPE as any, userId);
     const bannerChanged = newBanner !== null;
     // What BannerSetting should actually display right now: a freshly-picked file, the
@@ -98,6 +98,15 @@ const SpaceSettingsGeneralTab: React.FC<IProps> = ({ matrixClient: cli, space })
             if (newBanner) {
                 promises.push(
                     (async (): Promise<void> => {
+                        if (typeof newBanner === "string") {
+                            await cli.sendStateEvent(
+                                space.roomId,
+                                ROOM_BANNER_EVENT_TYPE as any,
+                                { url: newBanner },
+                                "",
+                            );
+                            return;
+                        }
                         const { content_uri: url } = await cli.uploadContent(newBanner);
                         await cli.sendStateEvent(
                             space.roomId,
@@ -147,6 +156,7 @@ const SpaceSettingsGeneralTab: React.FC<IProps> = ({ matrixClient: cli, space })
                         accessibleName="Space banner"
                         disabled={busy || !canSetBanner}
                         onChange={setNewBanner}
+                        onMxcChange={setNewBanner}
                         removeBanner={effectiveBanner ? () => setNewBanner(undefined) : undefined}
                     />
 

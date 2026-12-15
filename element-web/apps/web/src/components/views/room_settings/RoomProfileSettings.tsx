@@ -29,11 +29,12 @@ interface IState {
     originalDisplayName: string;
     displayName: string;
     originalAvatarUrl: string | null;
-    avatarFile: File | null;
+    // Haven: or an mxc URL the user gave, to use as it is.
+    avatarFile: File | string | null;
     // If true, the user has indicated that they wish to remove the avatar and this should happen on save.
     avatarRemovalPending: boolean;
     originalBannerUrl: string | null;
-    bannerFile: File | null;
+    bannerFile: File | string | null;
     // If true, the user has indicated that they wish to remove the banner and this should happen on save.
     bannerRemovalPending: boolean;
     originalTopic: string;
@@ -101,7 +102,7 @@ export default class RoomProfileSettings extends React.Component<IProps, IState>
         };
     }
 
-    private onAvatarChanged = (file: File): void => {
+    private onAvatarChanged = (file: File | string): void => {
         this.setState({
             avatarFile: file,
             avatarRemovalPending: false,
@@ -125,7 +126,7 @@ export default class RoomProfileSettings extends React.Component<IProps, IState>
         });
     };
 
-    private onBannerChanged = (file: File): void => {
+    private onBannerChanged = (file: File | string): void => {
         this.setState({
             bannerFile: file,
             bannerRemovalPending: false,
@@ -186,9 +187,10 @@ export default class RoomProfileSettings extends React.Component<IProps, IState>
         }
 
         if (this.state.avatarFile) {
-            const { content_uri: uri } = await client.uploadContent(
-                await stripFileMetadataIfEnabled(this.state.avatarFile),
-            );
+            const uri =
+                typeof this.state.avatarFile === "string"
+                    ? this.state.avatarFile
+                    : (await client.uploadContent(await stripFileMetadataIfEnabled(this.state.avatarFile))).content_uri;
             await client.sendStateEvent(this.props.roomId, EventType.RoomAvatar, { url: uri }, "");
             newState.originalAvatarUrl = uri;
             newState.avatarFile = null;
@@ -199,11 +201,12 @@ export default class RoomProfileSettings extends React.Component<IProps, IState>
         }
 
         if (this.state.bannerFile) {
-            const { content_uri: uri } = await client.uploadContent(this.state.bannerFile);
+            const banner = this.state.bannerFile;
+            const uri = typeof banner === "string" ? banner : (await client.uploadContent(banner)).content_uri;
             await client.sendStateEvent(
                 this.props.roomId,
                 ROOM_BANNER_EVENT_TYPE as any,
-                { url: uri, info: { mimetype: this.state.bannerFile.type } },
+                typeof banner === "string" ? { url: uri } : { url: uri, info: { mimetype: banner.type } },
                 "",
             );
             newState.originalBannerUrl = uri;
@@ -346,6 +349,7 @@ export default class RoomProfileSettings extends React.Component<IProps, IState>
                         avatarAccessibleName={avatarFieldLabel}
                         disabled={!this.state.canSetAvatar}
                         onChange={this.onAvatarChanged}
+                        onMxcChange={this.onAvatarChanged}
                         removeAvatar={canRemove ? this.removeAvatar : undefined}
                         placeholderId={idNameForRoom(MatrixClientPeg.safeGet().getRoom(this.props.roomId)!)}
                         placeholderName={MatrixClientPeg.safeGet().getRoom(this.props.roomId)!.name}
@@ -359,6 +363,7 @@ export default class RoomProfileSettings extends React.Component<IProps, IState>
                     }
                     disabled={!this.state.canSetBanner}
                     onChange={this.onBannerChanged}
+                    onMxcChange={this.onBannerChanged}
                     removeBanner={canRemoveBanner ? this.removeBanner : undefined}
                 />
                 {profileSettingsButtons}

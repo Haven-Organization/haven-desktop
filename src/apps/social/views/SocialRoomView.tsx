@@ -766,13 +766,13 @@ export function SocialRoomView({
     // Own-profile avatar/banner editing (see ProfileImageEditButton) — takes effect immediately on
     // selection, no separate save step, matching the rest of this page's direct-action feel.
     const handleAvatarUpload = useCallback(
-        async (file: File): Promise<void> => {
+        async (file: File | string): Promise<void> => {
             await updateRoomAvatar(client, room.roomId, file);
         },
         [client, room.roomId],
     );
     const handleBannerUpload = useCallback(
-        async (file: File): Promise<void> => {
+        async (file: File | string): Promise<void> => {
             await updateRoomBanner(client, room.roomId, file);
         },
         [client, room.roomId],
@@ -957,6 +957,7 @@ export function SocialRoomView({
                         label="Edit banner"
                         className="social_RoomView_bannerEditButton"
                         onUpload={(file) => void handleBannerUpload(file)}
+                        onMxc={(mxc) => void handleBannerUpload(mxc)}
                         onRemove={bannerHttpUrl ? () => void handleBannerRemove() : undefined}
                     />
                 )}
@@ -1074,6 +1075,7 @@ export function SocialRoomView({
                             label="Edit avatar"
                             className="social_RoomView_avatarEditButton"
                             onUpload={(file) => void handleAvatarUpload(file)}
+                            onMxc={(mxc) => void handleAvatarUpload(mxc)}
                         />
                     )}
                 </div>

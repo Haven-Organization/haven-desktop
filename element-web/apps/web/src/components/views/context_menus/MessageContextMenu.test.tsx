@@ -83,6 +83,17 @@ describe("MessageContextMenu", () => {
         expect(copyLinkButton).toBeFalsy();
     });
 
+    it("copies the mxc URL of an event's media", () => {
+        createMenuWithContent({ msgtype: "m.image", body: "pic.png", url: "mxc://example.org/abc" });
+        fireEvent.click(screen.getByRole("menuitem", { name: "Copy MXC URL" }));
+        expect(copyPlainTextToClipboard).toHaveBeenCalledWith("mxc://example.org/abc");
+    });
+
+    it("does not offer to copy an mxc URL for an event without media", () => {
+        createMenuWithContent(createMessageEventContent("hello"));
+        expect(screen.queryByRole("menuitem", { name: "Copy MXC URL" })).toBeNull();
+    });
+
     describe("message pinning", () => {
         let room: Room;
 

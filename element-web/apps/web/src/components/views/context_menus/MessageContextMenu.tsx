@@ -357,6 +357,19 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         this.closeMenu();
     };
 
+    // Haven: the mxc URL of the event's media (an encrypted file's is of its encrypted copy).
+    private get mxcUrl(): string | undefined {
+        const content = this.props.mxEvent.getContent();
+        const url = content.file?.url ?? content.url;
+        return typeof url === "string" && url.startsWith("mxc://") ? url : undefined;
+    }
+
+    private onCopyMxcClick = (): void => {
+        const mxc = this.mxcUrl;
+        if (mxc) void copyPlainTextToClipboard(mxc);
+        this.closeMenu();
+    };
+
     private onCollapseReplyChainClick = (): void => {
         this.props.collapseReplyChain?.();
         this.closeMenu();
@@ -706,6 +719,17 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
             );
         }
 
+        let copyMxcButton: JSX.Element | undefined;
+        if (this.mxcUrl) {
+            copyMxcButton = (
+                <IconizedContextMenuOption
+                    icon={<CopyIcon />}
+                    onClick={this.onCopyMxcClick}
+                    label={_t("action|copy_mxc_url")}
+                />
+            );
+        }
+
         const selectedText = getSelectedText();
 
         let copyButton: JSX.Element | undefined;
@@ -851,6 +875,7 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
                 {!this.props.inlineImage && addToPackButton}
                 {findPackButton}
                 {permalinkButton}
+                {copyMxcButton}
                 {reportEventButton}
                 {externalURLButton}
                 {jumpToRelatedEventButton}
