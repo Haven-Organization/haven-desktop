@@ -568,7 +568,8 @@ export const SETTINGS: Settings = {
         labsGroup: LabGroup.Ui,
         displayName: _td("labs|formatted_names"),
         description: _td("labs|formatted_names_description"),
-        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
+        // Haven: config.json's "features" sets the default; the user's own choice in Labs wins.
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG,
         supportedLevelsAreOrdered: true,
         default: false,
     },

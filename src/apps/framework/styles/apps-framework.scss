@@ -1312,6 +1312,12 @@
     background: var(--cpd-color-bg-canvas-default);
 }
 
+// Every dropdown (Element's Field with element="select"): room for its chevron (18px, 4px from the
+// edge), which otherwise covers the end of the longest choice in one sized to its text.
+.mx_Field.mx_Field_select select {
+    padding-inline-end: 30px;
+}
+
 // Quick reactions at the top of a message's right-click menu
 // (element-web .../context_menus/QuickReactionsRow.tsx)
 .mx_QuickReactionsRow {
