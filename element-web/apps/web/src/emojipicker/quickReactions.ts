@@ -33,7 +33,7 @@ import {
 import { type CustomEmojiChoice, isCustomEmoji, makeCustomEmoji } from "../components/views/emojipicker/customEmoji";
 import { REACTION_SHORTCODE_KEY } from "../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
 import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacks } from "../utils/imageSourcePacks";
-import { applySkinTone, type EmojiSkinTone } from "@element-hq/web-shared-components";
+import { applySkinTone, type EmojiSkinTone, stripSkinTone } from "@element-hq/web-shared-components";
 
 /**
  * Haven: the user's quick reactions - the row at the bottom of the emoji picker, and (the first
@@ -147,6 +147,12 @@ export function findCustomEmojiByShortcode(
     return undefined;
 }
 
+/** `key`'s emoji without its skin tone, if that's a known emoji; else `key` itself (freeform text). */
+function baseEmojiKey(key: string): string {
+    const base = stripSkinTone(key);
+    return base !== key && getEmojiFromUnicode(base) ? base : key;
+}
+
 /** The 8 quick reactions, for the user's chosen mode. Short lists are filled with the defaults. */
 export function getQuickReactions(client: MatrixClient, room?: Room): QuickReactionSlot[] {
     const setting: QuickReactionsSetting = SettingsStore.getValue("Haven.quickReactions") ?? {
@@ -155,7 +161,9 @@ export function getQuickReactions(client: MatrixClient, room?: Room): QuickReact
     };
     const resolve = makeCustomEmojiResolver(client, room);
     const slotFor = (key: string): QuickReactionSlot | undefined => {
-        if (!isMxc(key)) return { key };
+        // A skin-toned emoji used before counts as its base emoji, shown in the user's own tone
+        // (withSkinTone), so it isn't listed twice in two tones.
+        if (!isMxc(key)) return { key: getEmojiFromUnicode(key) ? key : baseEmojiKey(key) };
         const custom = resolve(key);
         return custom ? { key, shortcode: custom.shortcode } : undefined;
     };
@@ -297,7 +305,8 @@ export function quickReactionsAsPickerEmoji(
             emoji.imageUrl = media.srcHttp ?? undefined;
             return emoji.imageUrl ? [emoji] : [];
         }
-        const known = getEmojiFromUnicode(slot.key);
+        // A skin-toned emoji (a custom slot's) as its base emoji: the picker adds the user's tone.
+        const known = getEmojiFromUnicode(slot.key) ?? getEmojiFromUnicode(baseEmojiKey(slot.key));
         if (known) return [known as PickerEmoji];
         return [
             {

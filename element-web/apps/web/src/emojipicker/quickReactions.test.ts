@@ -8,8 +8,16 @@ Please see LICENSE files in the repository root for full details.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { EventType, RelationType, type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
 
+import { getEmojiFromUnicode } from "@matrix-org/emojibase-bindings";
+
 import SettingsStore from "../settings/SettingsStore";
-import { DEFAULT_QUICK_REACTIONS, getQuickReactions, toggleQuickReaction, withSkinTone } from "./quickReactions";
+import {
+    DEFAULT_QUICK_REACTIONS,
+    getQuickReactions,
+    quickReactionsAsPickerEmoji,
+    toggleQuickReaction,
+    withSkinTone,
+} from "./quickReactions";
 
 vi.mock("../utils/ImagePacks", async (original) => ({
     ...(await original<object>()),
@@ -82,6 +90,20 @@ describe("quick reactions", () => {
                 .slice(0, 3)
                 .map((s) => s.key),
         ).toEqual(["mxc://example.org/based", "👀", "😂"]);
+    });
+
+    it("list a skin-toned emoji once, as its base emoji, which the picker shows as an emoji", () => {
+        withSettings({
+            "Haven.quickReactions": { mode: "recent", custom: [] },
+            "Haven.recentReactionKeys": ["👍🏻", "👍", "yikes"],
+        });
+        const slots = getQuickReactions(client);
+        expect(slots.slice(0, 3).map((s) => s.key)).toEqual(["👍", "yikes", ...DEFAULT_QUICK_REACTIONS.slice(1, 2)]);
+
+        // A custom slot can still hold a toned one: the picker shows it as the emoji, not as text.
+        const [thumbs] = quickReactionsAsPickerEmoji([{ key: "👍🏻" }], client, undefined);
+        expect((thumbs as { isFreeform?: boolean }).isFreeform).toBeUndefined();
+        expect(thumbs.hexcode).toBe(getEmojiFromUnicode("👍")!.hexcode);
     });
 
     it("send a custom emoji reaction with its shortcode, and take a reaction back", () => {
