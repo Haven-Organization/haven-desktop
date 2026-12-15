@@ -1109,3 +1109,117 @@
         overflow-wrap: anywhere;
     }
 }
+
+// Quick reactions at the top of a message's right-click menu
+// (element-web .../context_menus/QuickReactionsRow.tsx)
+.mx_QuickReactionsRow {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--cpd-space-2x);
+    padding: var(--cpd-space-2x) var(--cpd-space-3x);
+}
+
+.mx_QuickReactionsRow_button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: var(--cpd-color-bg-subtle-secondary);
+    cursor: pointer;
+    // The emoji picker's sizes (EmojiPicker.module.css .item / .itemImage)
+    font-size: var(--cpd-font-size-heading-sm);
+    line-height: 1;
+    overflow: hidden;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--cpd-color-bg-action-secondary-hovered);
+    }
+
+    &.mx_QuickReactionsRow_button_selected {
+        // As a reaction pill the user has reacted with (ReactionsRowButton.module.css)
+        border-color: var(--cpd-color-green-800);
+        background: var(--cpd-color-green-300);
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.6;
+    }
+
+    img {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+    }
+
+    &.mx_QuickReactionsRow_button_freeform span {
+        max-width: 34px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font: var(--cpd-font-body-xs-semibold);
+        color: var(--cpd-color-text-primary);
+    }
+}
+
+// Settings > Emoji & Stickers > Emoji Quick Reactions
+// (element-web .../settings/QuickReactionsSettings.tsx)
+
+.mx_QuickReactionsSettings_preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cpd-space-3x);
+}
+
+.mx_QuickReactionsSettings_emoji {
+    font-size: 22px;
+    line-height: 28px;
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mx_QuickReactionsSettings_image {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+.mx_QuickReactionsSettings_slots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--cpd-space-2x) var(--cpd-space-4x);
+}
+
+.mx_QuickReactionsSettings_slot {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-2x);
+
+    .mx_Field {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+    }
+}
+
+.mx_QuickReactionsSettings_slotPreview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    flex-shrink: 0;
+
+    .mx_QuickReactionsSettings_emoji {
+        max-width: 32px;
+        font-size: 18px;
+    }
+}

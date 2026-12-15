@@ -48,6 +48,7 @@ import ServerSupportUnstableFeatureController from "./controllers/ServerSupportU
 import { WatchManager } from "./WatchManager";
 import { type CustomTheme } from "../theme";
 import { type RecentPackImages } from "../emojipicker/recentImages";
+import { type QuickReactionsSetting } from "../emojipicker/quickReactions";
 import AnalyticsController from "./controllers/AnalyticsController";
 import FallbackIceServerController from "./controllers/FallbackIceServerController";
 import { type IRightPanelForRoomStored } from "../stores/right-panel/RightPanelStoreIPanelState.ts";
@@ -316,6 +317,8 @@ export interface Settings {
     "SpotlightSearch.recentSearches": IBaseSetting<string[]>;
     // Haven: custom emoji and stickers the user picks most - see emojipicker/recentImages.ts.
     "Haven.recentPackImages": IBaseSetting<RecentPackImages>;
+    "Haven.recentReactionKeys": IBaseSetting<string[]>;
+    "Haven.quickReactions": IBaseSetting<QuickReactionsSetting>;
     "SpotlightSearch.showNsfwPublicRooms": IBaseSetting<boolean>;
     "room_directory_servers": IBaseSetting<string[]>;
     "integrationProvisioning": IBaseSetting<boolean>;
@@ -1177,6 +1180,20 @@ export const SETTINGS: Settings = {
         default: { emoticon: [], sticker: [] },
         // For privacy
         shouldExportToRageshake: false,
+    },
+    // Haven: the emoji, custom emoji (mxc URIs) and freeform reactions picked, most recent first,
+    // across both lists above, for the "Recently Used" quick reactions (emojipicker/quickReactions.ts).
+    "Haven.recentReactionKeys": {
+        // not really a setting
+        supportedLevels: [SettingLevel.ACCOUNT],
+        default: [],
+        // For privacy
+        shouldExportToRageshake: false,
+    },
+    // Haven: which 8 reactions are the quick reactions (Settings > Emoji & Stickers).
+    "Haven.quickReactions": {
+        supportedLevels: [SettingLevel.ACCOUNT],
+        default: { mode: "default", custom: [] },
     },
     "showMediaEventIds": {
         // not really a setting

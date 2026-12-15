@@ -10,6 +10,7 @@ import { orderBy } from "lodash";
 import SettingsStore from "../settings/SettingsStore";
 import { SettingLevel } from "../settings/SettingLevel";
 import { type ImagePackUsage } from "../utils/ImagePacks";
+import { noteRecentReactionKey } from "./quickReactions";
 
 /** One custom emoji or sticker, by its image, and how many times it has been picked. */
 export interface RecentPackImage {
@@ -38,6 +39,7 @@ function getAll(): RecentPackImages {
  * only has room for real emoji: an image's mxc URI there would show in them as text.
  */
 export function add(usage: ImagePackUsage, mxc: string): void {
+    if (usage === "emoticon") noteRecentReactionKey(mxc); // the Recently Used quick reactions
     const all = getAll();
     const recents = [...all[usage]];
     const i = recents.findIndex((entry) => entry.mxc === mxc);

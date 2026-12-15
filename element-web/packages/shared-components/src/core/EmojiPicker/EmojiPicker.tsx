@@ -205,6 +205,11 @@ export interface EmojiPickerProps {
      */
     showQuickReactions?: boolean;
     /**
+     * Haven: the quick reactions to show (the user's own choice: emoji, custom emoji with
+     * `imageUrl`, or freeform text). Defaults to the stock eight.
+     */
+    quickReactions?: PickerEmoji[];
+    /**
      * Haven: extra categories to splice in after "Frequently Used" and before the stock unicode
      * categories (e.g. MSC2545 image packs) - each entry's `items` are shown exactly like a stock
      * category's emoji, so a PickerEmoji with `imageUrl` set renders as an image rather than a
@@ -398,6 +403,7 @@ export function EmojiPicker({
     getAction,
     onOpenSettings,
     showQuickReactions = true,
+    quickReactions,
     extraCategories,
     dataByExtraCategory,
     mode = "emoji",
@@ -842,6 +848,7 @@ export function EmojiPicker({
                                 <Preview emoji={previewEmoji} />
                             ) : (
                                 <QuickReactions
+                                    reactions={quickReactions}
                                     onClick={onClickEmoji}
                                     selectedEmojis={selectedEmojis}
                                     getAction={getAction}

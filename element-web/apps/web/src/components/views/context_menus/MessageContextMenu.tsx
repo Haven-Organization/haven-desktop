@@ -92,6 +92,7 @@ import { getImageSourcePackRefs } from "../../../utils/imageSourcePacks";
 import FindPackDialog from "../dialogs/FindPackDialog";
 import ReactionsDialog from "../dialogs/ReactionsDialog";
 import { getReactionGroups } from "../rooms/EventTile/ReactionsRowAdapter";
+import { QuickReactionsRow } from "./QuickReactionsRow";
 
 interface IReplyInThreadButton {
     mxEvent: MatrixEvent;
@@ -803,6 +804,19 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
             replyInThreadButton = <ReplyInThreadButton mxEvent={mxEvent} closeMenu={this.closeMenu} />;
         }
 
+        // Haven: the first four quick reactions, above everything else (Settings > Emoji & Stickers).
+        let quickReactionsRow: JSX.Element | undefined;
+        if (rightClick && contentActionable && canReact) {
+            quickReactionsRow = (
+                <QuickReactionsRow
+                    mxEvent={mxEvent}
+                    reactions={this.props.reactions}
+                    canSelfRedact={!!this.context.canSelfRedact}
+                    onFinished={this.closeMenu}
+                />
+            );
+        }
+
         let reactButton: JSX.Element | undefined;
         if (rightClick && contentActionable && canReact) {
             reactButton = (
@@ -909,6 +923,7 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
                     compact={true}
                     data-testid="mx_MessageContextMenu"
                 >
+                    {quickReactionsRow}
                     {nativeItemsList}
                     {quickItemsList}
                     {commonItemsList}

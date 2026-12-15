@@ -15,7 +15,7 @@ import {
     type EmojiPickerProps as SharedEmojiPickerProps,
     type PickerEmoji,
 } from "@element-hq/web-shared-components";
-import { type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import { type Room } from "matrix-js-sdk/src/matrix";
 
 import * as recent from "./recent";
 import * as recentImages from "./recentImages";
@@ -35,17 +35,8 @@ import {
     packDisplayName,
 } from "../utils/ImagePacks";
 import { mediaFromMxc } from "../customisations/Media";
-import {
-    ensurePackImageAnimatedChecked,
-    getCachedPackImageAnimated,
-    useAnimatedImageCacheVersion,
-} from "../utils/PackImageAnimationCache";
-import {
-    ensureAnimatedThumbnailSupportChecked,
-    getAnimatedThumbnailUrl,
-    getCachedAnimatedThumbnailSupport,
-    useAnimatedThumbnailSupportVersion,
-} from "../utils/AnimatedThumbnailSupport";
+import { useAnimatedImageCacheVersion } from "../utils/PackImageAnimationCache";
+import { useAnimatedThumbnailSupportVersion } from "../utils/AnimatedThumbnailSupport";
 import dis from "../dispatcher/dispatcher";
 import { Action } from "../dispatcher/actions";
 import { UserTab } from "../components/views/dialogs/UserTab";
@@ -54,7 +45,9 @@ import { setPendingManagePackStateKey } from "../utils/pendingManagePack";
 import RoomAvatar from "../components/views/avatars/RoomAvatar";
 import { useSettingValue } from "../hooks/useSettings";
 import { MatrixClientPeg } from "../MatrixClientPeg";
+import { getQuickReactions, quickReactionsAsPickerEmoji } from "./quickReactions";
 import { type OpenSpaceSettingsPayload } from "../dispatcher/payloads/OpenSpaceSettingsPayload";
+import { packImageUrl, thumbnailUrl } from "./packImageUrl";
 
 interface IProps {
     selectedEmojis?: Set<string>;
@@ -100,13 +93,6 @@ const STICKER_IMAGE_SIZE = 76;
 /** Haven: a pack category's own icon in the rail (see EmojiPicker.module.css's own .anchorIcon) -
  *  same 36x36 box .anchor itself already reserves for a plain emoji glyph. */
 const RAIL_ICON_SIZE = 36;
-
-/** A thumbnail sized for `size`, falling back to the original image if no thumbnail is available
- *  (e.g. an invalid mxc:// URL) rather than rendering nothing. */
-function thumbnailUrl(mxcUrl: string, client: MatrixClient, size: number): string | undefined {
-    const media = mediaFromMxc(mxcUrl, client);
-    return media.getSquareThumbnailHttp(size) ?? media.srcHttp ?? undefined;
-}
 
 /** Haven: avatar sizes for a pack's room in the grid header and on the rail. */
 const HEADER_ROOM_AVATAR_SIZE = "20px";
@@ -259,22 +245,7 @@ function buildPackCategories(
             // image with no persisted answer - with a real, cached-or-in-progress client-side
             // check instead of the mimetype guess, optimistically assuming static (the common
             // case) rather than animated while a check is still in flight.
-            const persistedAnimated = image.info?.["org.matrix.msc4230.is_animated"];
-            if (persistedAnimated === undefined) ensurePackImageAnimatedChecked(image.url, room.client);
-            const isAnimated = persistedAnimated ?? getCachedPackImageAnimated(image.url) ?? false;
-            // Haven: an animated image still gets a small, crisp thumbnail when this homeserver's
-            // own media repo actually honours it (see AnimatedThumbnailSupport.ts's own doc) -
-            // most don't (confirmed live against a real deployment), so this only kicks in once
-            // that's been genuinely confirmed, never assumed. Falls back to exactly today's
-            // existing behavior (the full original, softened by the browser's own 10-20x
-            // downscale into this tiny grid cell) otherwise.
-            if (isAnimated) ensureAnimatedThumbnailSupportChecked(image.url, room.client);
-            const animatedThumbnailSupported = getCachedAnimatedThumbnailSupport(room.client.baseUrl);
-            const imageUrl = isAnimated
-                ? animatedThumbnailSupported
-                    ? getAnimatedThumbnailUrl(image.url, room.client, imageSize)
-                    : (mediaFromMxc(image.url, room.client).srcHttp ?? undefined)
-                : thumbnailUrl(image.url, room.client, imageSize);
+            const imageUrl = packImageUrl(image.url, room.client, imageSize, image.info);
             return {
                 ...custom,
                 imageUrl,
@@ -391,6 +362,20 @@ export function HavenEmojiPicker({
         () => buildRecents(stickerMode, recentUsage, dataByPackCategory),
         [stickerMode, recentUsage, dataByPackCategory],
     );
+    // Haven: the user's own quick reactions (Settings > Emoji & Stickers).
+    const quickReactionsSetting = useSettingValue("Haven.quickReactions");
+    const quickReactions = useMemo(() => {
+        if (stickerMode) return undefined;
+        const client = room?.client ?? MatrixClientPeg.safeGet();
+        return quickReactionsAsPickerEmoji(
+            getQuickReactions(client, packRoom),
+            client,
+            packRoom,
+            Object.values(dataByPackCategory).flat(),
+        ).filter((emoji) => !disableCustomEmoji || !isCustomEmoji(emoji));
+        // quickReactionsSetting: recomputes when it changes (getQuickReactions reads it)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [stickerMode, room, packRoom, dataByPackCategory, disableCustomEmoji, quickReactionsSetting]);
     const onRecordRecentImage = useCallback(
         (emoji: PickerEmoji) => {
             if (isCustomEmoji(emoji)) recentImages.add(packUsage, emoji.mxcUrl);
@@ -528,6 +513,7 @@ export function HavenEmojiPicker({
             onRecordRecent={recent.add}
             onRecordRecentImage={onRecordRecentImage}
             showQuickReactions={showQuickReactions ?? !stickerMode}
+            quickReactions={quickReactions}
             mode={mode}
             extraCategories={stickerMode ? undefined : packCategories}
             dataByExtraCategory={stickerMode ? undefined : dataByPackCategory}

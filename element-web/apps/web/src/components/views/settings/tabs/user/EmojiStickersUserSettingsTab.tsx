@@ -19,6 +19,7 @@ import { _t } from "../../../../../languageHandler";
 import SettingsTab from "../SettingsTab";
 import { SettingsSection } from "../../shared/SettingsSection";
 import { SettingsSubsection } from "../../shared/SettingsSubsection";
+import { QuickReactionsSettings } from "../../QuickReactionsSettings";
 import AccessibleButton from "../../../elements/AccessibleButton";
 import Spinner from "../../../elements/Spinner";
 import SettingsFlag from "../../../elements/SettingsFlag";
@@ -116,6 +117,8 @@ export default function EmojiStickersUserSettingsTab({ closeSettingsFn }: Props)
                     <GunEmojiStyleSwitcher />
                     <EmojiPickerGroupingSwitcher />
                 </SettingsSubsection>
+                {/* Haven: which reactions are the quick reactions */}
+                <QuickReactionsSettings />
                 {/* Haven: keep Favorite Packs last - the long list (and its Save bar) belongs at the bottom. */}
                 <SettingsSubsection
                     heading={_t("settings|emoji_stickers|favorite_packs")}

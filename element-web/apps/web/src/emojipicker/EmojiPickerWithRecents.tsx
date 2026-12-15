@@ -10,6 +10,9 @@ import { EmojiPicker, type EmojiPickerProps } from "@element-hq/web-shared-compo
 import * as recent from "./recent";
 import { useEmojiSkinTone } from "./useEmojiSkinTone";
 import { getWebRovingAction } from "../accessibility/RovingTabIndex";
+import { getQuickReactions, isMxc, quickReactionsAsPickerEmoji } from "./quickReactions";
+import { MatrixClientPeg } from "../MatrixClientPeg";
+import { useSettingValue } from "../hooks/useSettings";
 
 /**
  * Wrapped version of the shared-components emoji picker that passes in
@@ -35,6 +38,15 @@ export function EmojiPickerWithRecents({
     // update when the component mounts which is probably good enough.
     const recentEmojis = useMemo(() => recent.get(), []);
     const skinToneProps = useEmojiSkinTone();
+    // Haven: the user's own quick reactions (Settings > Emoji & Stickers), less the custom emoji
+    // this picker has no packs for.
+    const quickReactionsSetting = useSettingValue("Haven.quickReactions");
+    const quickReactions = useMemo(() => {
+        const client = MatrixClientPeg.get();
+        if (!client) return undefined;
+        const slots = getQuickReactions(client).filter((slot) => !isMxc(slot.key));
+        return quickReactionsAsPickerEmoji(slots, client, undefined);
+    }, [quickReactionsSetting]);
 
     return (
         <EmojiPicker
@@ -48,6 +60,7 @@ export function EmojiPickerWithRecents({
             onFilterChange={onFilterChange}
             belowSearch={belowSearch}
             onFreeformEnter={onFreeformEnter}
+            quickReactions={quickReactions}
             {...skinToneProps}
             stockLayout
         />

@@ -12,6 +12,7 @@ import { type AccountDataEvents } from "matrix-js-sdk/src/matrix";
 
 import SettingsStore from "../settings/SettingsStore";
 import { SettingLevel } from "../settings/SettingLevel";
+import { noteRecentReactionKey } from "./quickReactions";
 
 export type RecentEmojiData = AccountDataEvents["m.recent_emoji"]["recent_emoji"];
 export type LegacyRecentEmojiData = [emoji: string, count: number][];
@@ -61,6 +62,7 @@ export function mergeEmojiData(data1: RecentEmojiData, data2?: RecentEmojiData):
 }
 
 export function add(emoji: string): void {
+    noteRecentReactionKey(emoji); // Haven: the Recently Used quick reactions
     const recents = getRecentEmoji();
     const i = recents.findIndex((entry) => entry.emoji === emoji);
 

@@ -13,7 +13,7 @@ import classNames from "classnames";
 
 import { _t } from "../i18n/i18n";
 import { Toolbar, type RovingTabIndexProviderProps } from "../roving";
-import { Emoji } from "./Emoji";
+import { Emoji, type PickerEmoji } from "./Emoji";
 import { applySkinTone, type EmojiSkinTone } from "./skinTone";
 import { type ButtonEvent } from "./RovingButton";
 import styles from "./EmojiPicker.module.css";
@@ -49,13 +49,32 @@ interface IProps {
      * Haven: skin tone applied to the quick reactions that have variants (👍, 👎, ...). Defaults to none.
      */
     skinTone?: EmojiSkinTone;
+    /**
+     * Haven: the quick reactions to show, in place of the stock eight (the skin tone is applied to
+     * those with variants).
+     */
+    reactions?: PickerEmoji[];
 }
 
 /**
  * A row of quick reaction emojis at the bottom of the emoji picker.
  */
-export const QuickReactions: React.FC<IProps> = ({ selectedEmojis, onClick, getAction, skinTone = "none" }) => {
-    const reactions = useMemo(() => QUICK_REACTIONS.map((emoji) => applySkinTone(emoji, skinTone)), [skinTone]);
+export const QuickReactions: React.FC<IProps> = ({
+    selectedEmojis,
+    onClick,
+    getAction,
+    skinTone = "none",
+    reactions: customReactions,
+}) => {
+    const reactions = useMemo(
+        () =>
+            (customReactions ?? QUICK_REACTIONS).map((emoji) =>
+                (emoji as PickerEmoji).imageUrl || (emoji as PickerEmoji).isFreeform
+                    ? emoji
+                    : applySkinTone(emoji, skinTone),
+            ),
+        [customReactions, skinTone],
+    );
     const [hover, setHover] = useState<IEmoji | undefined>(undefined);
 
     const onMouseEnter = useCallback((emoji: IEmoji): void => {
