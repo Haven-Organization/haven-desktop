@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 import { TypedEventEmitter } from "matrix-js-sdk/src/matrix";
 import { logger as rootLogger } from "matrix-js-sdk/src/logger";
 
+import { _t } from "../languageHandler";
 import { EMBED_IFRAME_ALLOW, EMBED_IFRAME_SANDBOX } from "../utils/richEmbeds";
 import { YouTubeTimeTracker, youtubeEmbedSrc } from "../utils/youtubePlayerTime";
 import { POPOUT_PAGE, popoutWindowName } from "../../../../../src/apps/framework/widgetPopout/protocol";
@@ -80,6 +81,18 @@ interface ActiveMedia {
     popoutWindow?: Window;
     /** Undoes what watches the pop-out window. */
     popoutCleanup?: () => void;
+    /** Where borrowed media goes back to when it closes (see borrow). */
+    home?: MediaHome;
+}
+
+/** The spot in a message a borrowed <video> or <audio> came from, and how it looked there. */
+interface MediaHome {
+    /** Stands in for the media in the message meanwhile. */
+    placeholder: HTMLElement;
+    /** Puts back what the media had in the message: its look, and React's markers. */
+    restore: () => void;
+    /** Undoes the stand-ins on the message's element for React (see standInForReact). */
+    release: () => void;
 }
 
 /**
@@ -188,10 +201,57 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
      * load again. Call it in the same task as it left the page, before the browser pauses it.
      */
     public adopt(media: HTMLMediaElement, title: string): void {
+        this.takeOver(media, title);
+    }
+
+    /**
+     * Plays `media`, a <video> or <audio> playing in a message that is still on the page (scrolled
+     * out of view, say), in picture-in-picture: the element itself, so it carries on without
+     * stopping to load again. A placeholder of the same size keeps its spot in the message, and it
+     * goes back there, paused, when picture-in-picture closes, unless the message has gone by then.
+     */
+    public borrow(media: HTMLMediaElement, title: string): void {
+        const parent = media.parentNode;
+        if (!parent) return this.adopt(media, title);
+        const placeholder = createPlaceholder(media);
+        const saved = {
+            className: media.className,
+            style: media.getAttribute("style"),
+            width: media.getAttribute("width"),
+            height: media.getAttribute("height"),
+            controls: media.controls,
+            playsInline: media instanceof HTMLVideoElement ? media.playsInline : false,
+            react: Object.entries(media).filter(([key]) => key.startsWith("__react")),
+        };
+        // In the same task, so the browser doesn't pause it in between.
+        parent.replaceChild(placeholder, media);
+        const release = standInForReact(parent, media, placeholder);
+        const restore = (): void => {
+            media.className = saved.className;
+            setOrRemove(media, "style", saved.style);
+            setOrRemove(media, "width", saved.width);
+            setOrRemove(media, "height", saved.height);
+            media.controls = saved.controls;
+            if (media instanceof HTMLVideoElement) media.playsInline = saved.playsInline;
+            for (const [key, value] of saved.react) (media as unknown as Record<string, unknown>)[key] = value;
+        };
+        this.takeOver(media, title, { placeholder, restore, release });
+    }
+
+    /** Whether `element` is the media in picture-in-picture or a pop-out window now. */
+    public holds(element: Element): boolean {
+        return this.active?.element === element;
+    }
+
+    private takeOver(media: HTMLMediaElement, title: string, home?: MediaHome): void {
         ++this.openRequest;
         this.close();
         const kind = media instanceof HTMLVideoElement ? "video" : "audio";
-        const active: ActiveMedia = { source: { kind, src: media.currentSrc || media.src, title }, element: media };
+        const active: ActiveMedia = {
+            source: { kind, src: media.currentSrc || media.src, title },
+            element: media,
+            home,
+        };
         // Its message's React markers go too: left on, React would take events on it for the
         // message's (gone) and never the floating player's, losing its click and drag handling.
         for (const key of Object.keys(media)) {
@@ -230,6 +290,21 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         this.active = null;
         active.youtube?.dispose();
         active.popoutCleanup?.();
+        const home = active.home;
+        if (home) {
+            home.release();
+            if (home.placeholder.isConnected) {
+                // Back to its message, paused where it was.
+                const media = active.element as HTMLMediaElement;
+                media.pause();
+                home.restore();
+                home.placeholder.replaceWith(media);
+                if (active.popoutWindow && !active.popoutWindow.closed) active.popoutWindow.close();
+                this.emit(MediaPipStoreEvent.Update);
+                return;
+            }
+            home.placeholder.remove();
+        }
         if (active.source.kind !== "iframe") {
             const media = active.element as HTMLMediaElement;
             media.pause();
@@ -353,6 +428,50 @@ function waitForPopoutDocument(popup: Window): Promise<Document> {
         };
         poll();
     });
+}
+
+/** What stands in a message for media borrowed from it (see MediaPipStore.borrow): the same size. */
+function createPlaceholder(media: HTMLMediaElement): HTMLElement {
+    const placeholder = document.createElement("div");
+    placeholder.className = "mx_MediaPip_placeholder";
+    placeholder.textContent = _t("media_pip|playing_in_pip");
+    const rect = media.getBoundingClientRect();
+    const style = getComputedStyle(media);
+    // Laid out as the media was, so the timeline doesn't move.
+    placeholder.style.display = style.display === "inline" ? "inline-block" : style.display;
+    placeholder.style.verticalAlign = style.verticalAlign;
+    placeholder.style.width = `${rect.width}px`;
+    placeholder.style.height = `${rect.height}px`;
+    placeholder.style.lineHeight = `${rect.height}px`;
+    placeholder.style.borderRadius = style.borderRadius;
+    return placeholder;
+}
+
+/**
+ * While media is borrowed from a message, React still has it as a child of `parent`: has the
+ * placeholder stand in for it there, so React can take it out of the message, or put things next to
+ * it, as usual. Returns what undoes this.
+ */
+function standInForReact(parent: Node, media: Node, placeholder: Node): () => void {
+    const own = parent as Node & Record<"removeChild" | "insertBefore", unknown>;
+    own.removeChild = function <T extends Node>(this: Node, child: T): T {
+        if (child !== media) return Node.prototype.removeChild.call(this, child) as T;
+        if (placeholder.parentNode === this) Node.prototype.removeChild.call(this, placeholder);
+        return child;
+    };
+    own.insertBefore = function <T extends Node>(this: Node, node: T, child: Node | null): T {
+        return Node.prototype.insertBefore.call(this, node, child === media ? placeholder : child) as T;
+    };
+    return () => {
+        // Back to Node's own.
+        Reflect.deleteProperty(parent, "removeChild");
+        Reflect.deleteProperty(parent, "insertBefore");
+    };
+}
+
+function setOrRemove(element: Element, name: string, value: string | null): void {
+    if (value === null) element.removeAttribute(name);
+    else element.setAttribute(name, value);
 }
 
 /** Where adopted media waits for the floating player (see attachToHost). */

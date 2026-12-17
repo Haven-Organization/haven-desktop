@@ -54,6 +54,28 @@ describe("autoPip", () => {
         await vi.waitFor(() => expect(open).toHaveBeenCalledWith(handoff.source, undefined));
     });
 
+    it("moves the playing element itself when it's scrolled out of view, if it can", async () => {
+        const element = document.createElement("div");
+        const borrow = vi.fn(() => true);
+        watchAutoPip(element, { isPlaying: () => true, getHandoff: () => handoff, borrow });
+        observerCallback!([{ isIntersecting: false }]);
+        expect(borrow).toHaveBeenCalledTimes(1);
+        await Promise.resolve();
+        expect(open).not.toHaveBeenCalled();
+    });
+
+    it("leaves media that's already in picture-in-picture", async () => {
+        const element = document.createElement("div");
+        vi.spyOn(MediaPipStore.instance, "holds").mockImplementation((e) => e === element);
+        const borrow = vi.fn(() => true);
+        const stop = watchAutoPip(element, { isPlaying: () => true, getHandoff: () => handoff, borrow });
+        observerCallback!([{ isIntersecting: false }]);
+        stop();
+        await Promise.resolve();
+        expect(borrow).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+    });
+
     it("moves the playing element itself once it has left the page, else hands it over as usual", async () => {
         const adopt = vi.fn(() => true);
         let stop = watchAutoPip(document.createElement("div"), {

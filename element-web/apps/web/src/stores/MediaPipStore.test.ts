@@ -88,6 +88,77 @@ describe("MediaPipStore", () => {
         expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
     });
 
+    describe("borrowing a video still in its message", () => {
+        let message: HTMLDivElement;
+        let video: HTMLVideoElement;
+
+        beforeEach(() => {
+            message = document.createElement("div");
+            video = document.createElement("video");
+            video.src = "https://hs.example.org/video.mp4";
+            video.className = "mx_MVideoBody";
+            video.style.width = "300px";
+            (video as unknown as Record<string, unknown>)["__reactFiber$test"] = { fiber: true };
+            message.append(video);
+            document.body.append(message);
+            store.setHost(host);
+        });
+
+        afterEach(() => message.remove());
+
+        it("plays it in the floating player, without stopping, leaving a placeholder", () => {
+            store.borrow(video, "Clip");
+
+            expect(host.querySelector("video")).toBe(video);
+            expect(store.holds(video)).toBe(true);
+            expect(message.querySelector(".mx_MediaPip_placeholder")).not.toBeNull();
+            expect(video.className).toBe("mx_MediaPip_media");
+            expect(Object.keys(video).some((k) => k.startsWith("__react"))).toBe(false);
+            expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+            expect(HTMLMediaElement.prototype.load).not.toHaveBeenCalled();
+        });
+
+        it("goes back to its message, paused and as it was, when picture-in-picture closes", () => {
+            store.borrow(video, "Clip");
+            store.close();
+
+            expect(message.firstChild).toBe(video);
+            expect(message.querySelector(".mx_MediaPip_placeholder")).toBeNull();
+            expect(host.querySelector("video")).toBeNull();
+            expect(video.className).toBe("mx_MVideoBody");
+            expect(video.style.width).toBe("300px");
+            expect((video as unknown as Record<string, unknown>)["__reactFiber$test"]).toEqual({ fiber: true });
+            expect(video.getAttribute("src")).toBe("https://hs.example.org/video.mp4");
+            expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+            expect(HTMLMediaElement.prototype.load).not.toHaveBeenCalled();
+            expect(store.holds(video)).toBe(false);
+        });
+
+        it("lets React take it out of its message meanwhile, and then stops it on closing", () => {
+            store.borrow(video, "Clip");
+            const sibling = document.createElement("span");
+            message.insertBefore(sibling, video);
+            expect(message.firstChild).toBe(sibling);
+
+            message.removeChild(video);
+            expect(message.querySelector(".mx_MediaPip_placeholder")).toBeNull();
+            expect(host.querySelector("video")).toBe(video);
+
+            store.close();
+            expect(video.isConnected).toBe(false);
+            expect(HTMLMediaElement.prototype.load).toHaveBeenCalled();
+            expect(Object.hasOwn(message, "removeChild")).toBe(false);
+        });
+
+        it("stays out once its message has gone", () => {
+            store.borrow(video, "Clip");
+            message.remove();
+            store.close();
+            expect(video.isConnected).toBe(false);
+            expect(video.parentNode).toBeNull();
+        });
+    });
+
     it("plays a decrypted file from a URL of its own, revoked when it closes", async () => {
         const createObjectURL = vi.fn(() => "blob:own");
         const revokeObjectURL = vi.fn();

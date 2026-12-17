@@ -43,6 +43,12 @@ export interface AutoPipPlayer {
      * usual way.
      */
     adopt?: () => boolean;
+    /**
+     * When it's scrolled out of view: moves the element itself to picture-in-picture, still
+     * playing, leaving a placeholder in its spot (see MediaPipStore.borrow). False if it can't, to
+     * hand it over the usual way.
+     */
+    borrow?: () => boolean;
 }
 
 /**
@@ -57,7 +63,12 @@ export interface AutoPipPlayer {
 export function watchAutoPip(element: Element, player: AutoPipPlayer): () => void {
     let stopped = false;
     const shouldHandOff = (): boolean =>
-        !stopped && !skipping && !!SettingsStore.getValue("Haven.autoPipMedia") && player.isPlaying();
+        !stopped &&
+        !skipping &&
+        // Already there: borrowed when it was scrolled away.
+        !MediaPipStore.instance.holds(element) &&
+        !!SettingsStore.getValue("Haven.autoPipMedia") &&
+        player.isPlaying();
     const handOff = (): void => {
         if (!shouldHandOff()) return;
         void Promise.resolve(player.getHandoff())
@@ -71,7 +82,9 @@ export function watchAutoPip(element: Element, player: AutoPipPlayer): () => voi
         typeof IntersectionObserver === "undefined"
             ? null
             : new IntersectionObserver((entries) => {
-                  if (entries.some((entry) => !entry.isIntersecting)) handOff();
+                  if (!entries.some((entry) => !entry.isIntersecting)) return;
+                  if (player.borrow && shouldHandOff() && player.borrow()) return;
+                  handOff();
               });
     observer?.observe(element);
 
@@ -168,6 +181,12 @@ export function useAutoPipVideo(
             adopt: () => {
                 if (video.isConnected) return false;
                 MediaPipStore.instance.adopt(video, latest.current.title);
+                return true;
+            },
+            // Scrolling away: likewise, with a placeholder keeping its spot in the message.
+            borrow: () => {
+                if (!video.isConnected) return false;
+                MediaPipStore.instance.borrow(video, latest.current.title);
                 return true;
             },
         });

@@ -215,3 +215,18 @@ Please see LICENSE files in the repository root for full details.
     align-items: flex-start;
     gap: var(--cpd-space-1x);
 }
+
+/* Haven: holds a video's spot in its message while the video itself plays in picture-in-picture
+   (MediaPipStore.borrow). Its size and layout are set to the video's. */
+.mx_MediaPip_placeholder {
+    box-sizing: border-box;
+    overflow: hidden;
+    max-width: 100%;
+    background: #000;
+    color: #fff;
+    font: var(--cpd-font-body-sm-regular);
+    text-align: center;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    opacity: 0.8;
+}
