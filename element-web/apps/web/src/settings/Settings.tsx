@@ -440,6 +440,8 @@ export interface Settings {
     // shared-components ReactionsRowButton) - see ReactionPillSizeSwitcher.tsx and
     // ReactionsRowButton.module.css's own doc.
     "Haven.reactionPillSize": IBaseSetting<ReactionPillSize>;
+    // Haven: how wide the user made the Apps menu, in pixels - see AppsPickerModal.tsx.
+    "Haven.appsMenuWidth": IBaseSetting<number>;
     // Haven: Social app - see social-actions.ts's own sendComment/crossPostReply.
     "Social.crossPostReplies": IBaseSetting<boolean>;
     // Haven: what reposting a plain repost sends - the post it reposted, or the repost itself.
@@ -1562,6 +1564,11 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|appearance|room_list_backdrop_opacity"),
         default: 90,
+    },
+    "Haven.appsMenuWidth": {
+        // not really a setting
+        supportedLevels: [SettingLevel.DEVICE],
+        default: 0, // its smallest
     },
     "Haven.reactionPillSize": {
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS,

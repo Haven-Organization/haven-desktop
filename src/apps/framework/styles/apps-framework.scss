@@ -533,20 +533,103 @@
     }
 }
 
-// 3 columns x 3 visible rows, sized so the popup reads as roughly square as requested — anything
-// past 9 apps scrolls rather than growing the popup further.
+// Its size is set by AppsPickerModal.tsx: 3 columns x 3 visible rows at its smallest, and more of
+// both as the user drags it larger. Apps past what fits scroll.
 .haven_AppsPickerModal {
     padding: var(--cpd-space-3x);
 }
 
+.haven_AppsPickerModal_content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-3x);
+}
+
+.haven_AppsPickerModal_search {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-2x);
+    box-sizing: border-box;
+    height: 36px;
+    flex-shrink: 0;
+    padding: 0 var(--cpd-space-3x);
+    border: 1px solid var(--cpd-color-border-interactive-secondary);
+    border-radius: 18px;
+    color: $secondary-content;
+
+    &:focus-within {
+        border-color: $accent;
+    }
+
+    svg {
+        flex-shrink: 0;
+    }
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: none;
+        outline: none;
+        background: none;
+        font: var(--cpd-font-body-md-regular);
+        color: $primary-content;
+    }
+}
+
+.haven_AppsPickerModal_empty {
+    margin: auto;
+    font: var(--cpd-font-body-md-regular);
+    color: $secondary-content;
+}
+
+// In the menu's corner, over its padding.
+.haven_AppsPickerModal_resize {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+    touch-action: none;
+    color: $secondary-content;
+    opacity: 0.6;
+
+    &:hover,
+    &:active {
+        opacity: 1;
+    }
+
+    // Two diagonal lines, clear of the menu's rounded corner.
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 3px 5px 5px 3px;
+        background: linear-gradient(
+            135deg,
+            transparent 50%,
+            currentcolor 50%,
+            currentcolor 60%,
+            transparent 60%,
+            transparent 75%,
+            currentcolor 75%,
+            currentcolor 85%,
+            transparent 85%
+        );
+    }
+}
+
 .haven_AppsPickerModal_grid {
     display: grid;
-    grid-template-columns: repeat(3, 76px);
+    flex: 1;
+    min-height: 0;
+    // 3 columns at the menu's smallest, with or without a scrollbar.
+    grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
     // Tall enough for icon (40) + gap (--cpd-space-1x) + a full line of body-sm label text +
     // top/bottom padding (--cpd-space-2x each) without clipping the label's descenders.
     grid-auto-rows: 84px;
     gap: var(--cpd-space-2x);
-    max-height: calc(84px * 3 + var(--cpd-space-2x) * 2);
+    align-content: start;
     overflow-y: auto;
 }
 
@@ -562,7 +645,7 @@
     gap: var(--cpd-space-1x);
     width: 100%;
     height: 100%;
-    padding: var(--cpd-space-2x);
+    padding: var(--cpd-space-2x) var(--cpd-space-1x);
     background: none;
     border: none;
     border-radius: 8px;
