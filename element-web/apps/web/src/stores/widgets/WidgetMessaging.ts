@@ -64,7 +64,10 @@ import { UPDATE_EVENT } from "../AsyncStore";
 import { runningWidgetApp, type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
 import { startWorldRelay } from "../../../../../../src/apps/framework/worldRelay/host";
 import { bindWidgetSource } from "../../../../../../src/apps/framework/widgetApps/widgetSource";
-import { hookWidgetApp } from "../../../../../../src/apps/framework/widgetApps/widgetMessagingHooks";
+import {
+    hookCreateProfile,
+    hookWidgetApp,
+} from "../../../../../../src/apps/framework/widgetApps/widgetMessagingHooks";
 
 // TODO: Purge this code of its overgrown hacks and compatibility shims.
 
@@ -342,6 +345,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         });
         this.widgetApi.on(`action:${WidgetApiFromWidgetAction.OpenModalWidget}`, this.onOpenModal);
         if (this.havenApp) hookWidgetApp(this.client, this.widgetApi, this.havenApp); // haven patch
+        hookCreateProfile(this.client, this.widgetApi); // haven patch: any widget, app or not
         // haven patch: lets an app the host chose act as the user in worlds
         if (this.havenApp) {
             const name = this.widget.name ?? "This app";
