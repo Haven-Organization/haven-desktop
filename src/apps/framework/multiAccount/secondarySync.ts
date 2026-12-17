@@ -23,7 +23,7 @@ import {
     type Room,
 } from "matrix-js-sdk/src/matrix";
 import { KnownMembership } from "matrix-js-sdk/src/types";
-import { MSC3575_WILDCARD, SlidingSync } from "matrix-js-sdk/src/sliding-sync";
+import { MSC3575_WILDCARD, SlidingSync, SlidingSyncEvent, SlidingSyncState } from "matrix-js-sdk/src/sliding-sync";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
@@ -44,6 +44,20 @@ const SLIDING_SYNC_TIMEOUT_MS = 20 * 1000;
 const TIMELINE_LIMIT = 20;
 /** Everything about a room, like the primary's subscription for encrypted rooms. */
 const ROOM_SUBSCRIPTION = { timeline_limit: TIMELINE_LIMIT, required_state: [[MSC3575_WILDCARD, MSC3575_WILDCARD]] };
+
+/**
+ * Makes every request name the subscribed rooms. The SDK names each one only once, as MSC3575
+ * servers remembered them, but MSC4186 ones (Synapse) only send rooms the request itself asks for.
+ * The primary's rooms are also in its lists, which go in every request; here there are no lists, so
+ * without this the rooms get their first messages and then nothing new.
+ */
+export function keepRoomSubscriptions(slidingSync: SlidingSync): void {
+    slidingSync.on(SlidingSyncEvent.Lifecycle, (state) => {
+        if (state !== SlidingSyncState.Complete) return;
+        // Private to the SDK: the rooms it won't name again.
+        (slidingSync as unknown as { confirmedRoomSubscriptions: Set<string> }).confirmedRoomSubscriptions.clear();
+    });
+}
 
 interface Secondary {
     account: StoredAccount;
@@ -181,6 +195,7 @@ async function startSecondary(account: StoredAccount): Promise<void> {
             client,
             SLIDING_SYNC_TIMEOUT_MS,
         );
+        keepRoomSubscriptions(secondary.slidingSync);
         secondary.slidingSync.modifyRoomSubscriptions(new Set(rooms));
         await client.startClient({ ...opts, slidingSync: secondary.slidingSync });
     } else {
