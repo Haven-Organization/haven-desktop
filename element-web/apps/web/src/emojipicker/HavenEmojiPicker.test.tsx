@@ -67,6 +67,8 @@ describe("HavenEmojiPicker", () => {
         vi.spyOn(animatedThumbnailSupport, "useAnimatedThumbnailSupportVersion").mockReturnValue(0);
         vi.spyOn(animatedThumbnailSupport, "getCachedAnimatedThumbnailSupport").mockReturnValue(undefined);
         vi.spyOn(animatedThumbnailSupport, "ensureAnimatedThumbnailSupportChecked").mockImplementation(() => {});
+        vi.spyOn(animatedThumbnailSupport, "getCachedAnimatedThumbnail").mockReturnValue(undefined);
+        vi.spyOn(animatedThumbnailSupport, "ensureAnimatedThumbnailChecked").mockImplementation(() => {});
     });
 
     it("builds one extra category per emoticon pack, with images resolved via imagesForUsage", () => {
@@ -218,6 +220,28 @@ describe("HavenEmojiPicker", () => {
         const items = capturedProps.dataByExtraCategory[category.id];
         expect(items[0].imageUrl).toContain("animated=true");
         expect(items[0].imageUrl).not.toBe("http://this.is.a.url/example.org/wobble");
+    });
+
+    it("shows the original of an animated pack image whose own thumbnail turned out to be a still", () => {
+        const room = mkStubRoom("!room:example.org", "Room", client);
+        const pack = makePack();
+        vi.spyOn(ImagePacks, "getEmoticonPacks").mockReturnValue([pack]);
+        vi.spyOn(ImagePacks, "getRoomImagePacks").mockReturnValue([pack]);
+        vi.spyOn(ImagePacks, "canManageImagePacks").mockReturnValue(true);
+        vi.spyOn(ImagePacks, "packDisplayName").mockReturnValue("Party Pack");
+        vi.spyOn(ImagePacks, "getPackAvatarMxc").mockReturnValue(undefined);
+        vi.spyOn(ImagePacks, "imagesForUsage").mockReturnValue([
+            { shortcode: "wobble", image: { url: "mxc://example.org/wobble", body: "wobble" } } as never,
+        ]);
+        vi.spyOn(animCache, "getCachedPackImageAnimated").mockReturnValue(true);
+        vi.spyOn(animatedThumbnailSupport, "getCachedAnimatedThumbnailSupport").mockReturnValue(true);
+        vi.spyOn(animatedThumbnailSupport, "getCachedAnimatedThumbnail").mockReturnValue(false);
+
+        render(<HavenEmojiPicker onChoose={vi.fn()} onFinished={vi.fn()} room={room} />);
+
+        const category = capturedProps.extraCategories[0];
+        const items = capturedProps.dataByExtraCategory[category.id];
+        expect(items[0].imageUrl).toBe("http://this.is.a.url/example.org/wobble");
     });
 
     it("offers a create-pack empty-state category in emoji mode when the room has no packs but is manageable", () => {

@@ -12,6 +12,13 @@
  * One check ever needed per homeserver (thumbnailing always happens on OUR OWN media repo, at
  * `client.baseUrl`, regardless of which server a pack image's own mxc:// origin is), unlike
  * PackImageAnimationCache's own per-image check - so this is keyed by baseUrl, not by mxc.
+ *
+ * A server that makes animated thumbnails may still have only still ones for some images: Synapse
+ * with dynamic thumbnails off makes them once, at upload, so an image uploaded before it made
+ * animated ones keeps its stills (seen live 2026-12-15 on Synapse 1.167.0: most of a pack's GIFs
+ * came back as PNGs, the newer ones as animated WebPs). So on such a server each animated image's
+ * own thumbnail is checked too (ensureAnimatedThumbnailChecked), and one that turns out still is
+ * shown from its original instead.
  */
 
 import { useEffect, useState } from "react";
@@ -19,14 +26,20 @@ import { getHttpUriForMxc } from "matrix-js-sdk/src/content-repo";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 const STORAGE_KEY = "mx_haven_animated_thumbnail_support_cache";
+/** Each image's own answer, by homeserver and mxc URL (see ensureAnimatedThumbnailChecked). */
+const IMAGE_STORAGE_KEY = "mx_haven_animated_thumbnail_image_cache";
+/** The most image answers kept from one session to the next: the oldest go first. */
+const IMAGE_STORAGE_LIMIT = 2000;
+/** How many images' thumbnails are checked at once, so opening a big pack doesn't flood the server. */
+const IMAGE_CHECKS_AT_ONCE = 4;
 
 /** A real, animated-capable thumbnail response comes back as one of these - the static fallback
  *  every homeserver we've seen ignore the param with returns image/png or image/jpeg instead. */
 const ANIMATED_CONTENT_TYPES = ["image/gif", "image/webp"];
 
-function loadPersisted(): Map<string, boolean> {
+function loadPersisted(key = STORAGE_KEY): Map<string, boolean> {
     try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(key);
         if (!raw) return new Map();
         const parsed: unknown = JSON.parse(raw);
         if (!Array.isArray(parsed)) return new Map();
@@ -53,6 +66,76 @@ function persist(): void {
  *  before - undefined if it hasn't (yet). */
 export function getCachedAnimatedThumbnailSupport(baseUrl: string): boolean | undefined {
     return cache.get(baseUrl);
+}
+
+/** Whether a thumbnail response is an animated one (a still comes back as a PNG or JPEG). */
+function isAnimatedResponse(res: Response): boolean {
+    const contentType = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    return !!contentType && ANIMATED_CONTENT_TYPES.includes(contentType);
+}
+
+const imageCache = loadPersisted(IMAGE_STORAGE_KEY);
+const imageInFlight = new Set<string>();
+const imageQueue: Array<() => Promise<void>> = [];
+let imageChecksRunning = 0;
+
+const imageKey = (baseUrl: string, mxcUrl: string): string => `${baseUrl} ${mxcUrl}`;
+
+function rememberImage(key: string, animated: boolean): void {
+    imageCache.delete(key); // to the end: the newest are kept
+    imageCache.set(key, animated);
+    try {
+        const entries = [...imageCache.entries()].slice(-IMAGE_STORAGE_LIMIT);
+        localStorage.setItem(IMAGE_STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+        // As persist() above: the check is just done again next session.
+    }
+}
+
+function runImageChecks(): void {
+    while (imageChecksRunning < IMAGE_CHECKS_AT_ONCE && imageQueue.length) {
+        const check = imageQueue.shift()!;
+        imageChecksRunning++;
+        void check().finally(() => {
+            imageChecksRunning--;
+            runImageChecks();
+        });
+    }
+}
+
+/**
+ * Whether `mxcUrl`'s own thumbnail on this homeserver is animated, once checked: false for an image
+ * the server only has still thumbnails of. Undefined until ensureAnimatedThumbnailChecked is done.
+ */
+export function getCachedAnimatedThumbnail(mxcUrl: string, client: MatrixClient): boolean | undefined {
+    return imageCache.get(imageKey(client.baseUrl, mxcUrl));
+}
+
+/**
+ * Checks, once, whether this homeserver's thumbnail of `mxcUrl` (an animated image) is animated too.
+ * Only the response's type is read: its download is canceled. Fire-and-forget, like
+ * ensureAnimatedThumbnailSupportChecked; useAnimatedThumbnailSupportVersion re-renders on the answer.
+ */
+export function ensureAnimatedThumbnailChecked(mxcUrl: string, client: MatrixClient): void {
+    const key = imageKey(client.baseUrl, mxcUrl);
+    if (imageCache.has(key) || imageInFlight.has(key)) return;
+    const url = getAnimatedThumbnailUrl(mxcUrl, client, 64);
+    if (!url) return;
+    imageInFlight.add(key);
+    imageQueue.push(async (): Promise<void> => {
+        try {
+            const res = await fetch(url);
+            void res.body?.cancel().catch(() => {});
+            if (!res.ok) return;
+            rememberImage(key, isAnimatedResponse(res));
+            listeners.forEach((listener) => listener());
+        } catch {
+            // Left unchecked, to try again the next time the image is shown.
+        } finally {
+            imageInFlight.delete(key);
+        }
+    });
+    runImageChecks();
 }
 
 /** Builds the HTTP URL for a small animated thumbnail of `mxcUrl`, sized for `size` (a square, in
@@ -82,11 +165,13 @@ export function ensureAnimatedThumbnailSupportChecked(sampleMxcUrl: string, clie
     void (async (): Promise<void> => {
         try {
             const res = await fetch(probeUrl);
+            void res.body?.cancel().catch(() => {});
             if (!res.ok) return;
-            const contentType = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
-            const supported = !!contentType && ANIMATED_CONTENT_TYPES.includes(contentType);
+            const supported = isAnimatedResponse(res);
             cache.set(baseUrl, supported);
             persist();
+            // That's this image's own answer too.
+            rememberImage(imageKey(baseUrl, sampleMxcUrl), supported);
             listeners.forEach((listener) => listener());
         } catch {
             // Network hiccup etc. - leave uncached, retried harmlessly next time an animated

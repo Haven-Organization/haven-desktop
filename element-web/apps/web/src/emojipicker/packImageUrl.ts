@@ -20,8 +20,10 @@ import {
     useAnimatedImageCacheVersion,
 } from "../utils/PackImageAnimationCache";
 import {
+    ensureAnimatedThumbnailChecked,
     ensureAnimatedThumbnailSupportChecked,
     getAnimatedThumbnailUrl,
+    getCachedAnimatedThumbnail,
     getCachedAnimatedThumbnailSupport,
     useAnimatedThumbnailSupportVersion,
 } from "../utils/AnimatedThumbnailSupport";
@@ -37,8 +39,9 @@ export function thumbnailUrl(mxcUrl: string, client: MatrixClient, size: number)
  * The URL for a pack image at `size`. Whether it's animated comes from the image's own
  * `org.matrix.msc4230.is_animated` when its pack says, otherwise from a check of the image itself
  * (PackImageAnimationCache: assumed still until that's done). An animated image gets a small
- * animated thumbnail where the homeserver is known to make them (AnimatedThumbnailSupport), else
- * the original; a still one a plain thumbnail.
+ * animated thumbnail where the homeserver is known to make them (AnimatedThumbnailSupport) and its
+ * thumbnail of this image hasn't turned out to be a still, else the original; a still one a plain
+ * thumbnail.
  */
 export function packImageUrl(
     mxcUrl: string,
@@ -51,9 +54,12 @@ export function packImageUrl(
     const isAnimated = persistedAnimated ?? getCachedPackImageAnimated(mxcUrl) ?? false;
     if (!isAnimated) return thumbnailUrl(mxcUrl, client, size);
     ensureAnimatedThumbnailSupportChecked(mxcUrl, client);
-    return getCachedAnimatedThumbnailSupport(client.baseUrl)
-        ? getAnimatedThumbnailUrl(mxcUrl, client, size)
-        : (mediaFromMxc(mxcUrl, client).srcHttp ?? undefined);
+    if (getCachedAnimatedThumbnailSupport(client.baseUrl)) {
+        // Assumed animated until its own check says otherwise, as most are.
+        ensureAnimatedThumbnailChecked(mxcUrl, client);
+        if (getCachedAnimatedThumbnail(mxcUrl, client) !== false) return getAnimatedThumbnailUrl(mxcUrl, client, size);
+    }
+    return mediaFromMxc(mxcUrl, client).srcHttp ?? undefined;
 }
 
 /** Re-renders the component as the checks packImageUrl relies on finish. */

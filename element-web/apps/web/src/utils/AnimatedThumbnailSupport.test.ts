@@ -11,8 +11,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import {
+    ensureAnimatedThumbnailChecked,
     ensureAnimatedThumbnailSupportChecked,
     getAnimatedThumbnailUrl,
+    getCachedAnimatedThumbnail,
     getCachedAnimatedThumbnailSupport,
     useAnimatedThumbnailSupportVersion,
 } from "./AnimatedThumbnailSupport";
@@ -122,5 +124,62 @@ describe("AnimatedThumbnailSupport", () => {
         await new Promise((r) => setTimeout(r, 0));
 
         expect(getCachedAnimatedThumbnailSupport(baseUrl)).toBeUndefined();
+    });
+
+    // Synapse makes thumbnails once, at upload: images uploaded before it made animated ones only
+    // have stills, on a server that makes animated ones of everything newer.
+    describe("each image's own thumbnail", () => {
+        const respond = (contentType: string): Response =>
+            ({ ok: true, headers: new Headers({ "content-type": contentType }) }) as Response;
+
+        it("finds an image whose thumbnail is a still, on a server that makes animated ones", async () => {
+            const client = makeClient(freshBaseUrl());
+            vi.mocked(fetch).mockImplementation(async (url) =>
+                respond((url as string).includes("old-upload") ? "image/png" : "image/webp"),
+            );
+
+            ensureAnimatedThumbnailChecked("mxc://example.org/old-upload", client);
+            ensureAnimatedThumbnailChecked("mxc://example.org/new-upload", client);
+
+            await waitFor(() => expect(getCachedAnimatedThumbnail("mxc://example.org/old-upload", client)).toBe(false));
+            await waitFor(() => expect(getCachedAnimatedThumbnail("mxc://example.org/new-upload", client)).toBe(true));
+            expect(JSON.parse(localStorage.getItem("mx_haven_animated_thumbnail_image_cache")!)).toContainEqual([
+                `${client.baseUrl} mxc://example.org/old-upload`,
+                false,
+            ]);
+        });
+
+        it("checks each image once, a few at a time", async () => {
+            const client = makeClient(freshBaseUrl());
+            let running = 0;
+            let most = 0;
+            vi.mocked(fetch).mockImplementation(async () => {
+                most = Math.max(most, ++running);
+                await new Promise((r) => setTimeout(r, 5));
+                running--;
+                return respond("image/webp");
+            });
+
+            const urls = Array.from({ length: 12 }, (_, i) => `mxc://example.org/image${i}`);
+            for (const url of urls) {
+                ensureAnimatedThumbnailChecked(url, client);
+                ensureAnimatedThumbnailChecked(url, client);
+            }
+
+            await waitFor(() => expect(urls.every((url) => getCachedAnimatedThumbnail(url, client))).toBe(true));
+            expect(fetch).toHaveBeenCalledTimes(12);
+            expect(most).toBeLessThanOrEqual(4);
+        });
+
+        it("counts the homeserver's own check as its sample image's answer", async () => {
+            const client = makeClient(freshBaseUrl());
+            vi.mocked(fetch).mockResolvedValue(respond("image/gif"));
+
+            ensureAnimatedThumbnailSupportChecked("mxc://example.org/sample", client);
+
+            await waitFor(() => expect(getCachedAnimatedThumbnail("mxc://example.org/sample", client)).toBe(true));
+            ensureAnimatedThumbnailChecked("mxc://example.org/sample", client);
+            expect(fetch).toHaveBeenCalledTimes(1);
+        });
     });
 });
