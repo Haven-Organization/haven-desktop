@@ -42,6 +42,12 @@ import { mediaFromMxc } from "../../../../customisations/Media";
 import { TimelineRenderingType } from "../../../../contexts/RoomContext";
 import { keepIfSame } from "../../../../utils/keepIfSame";
 import {
+    getPerMessageProfile,
+    type PerMessageProfile,
+    resolvePerMessageAvatarUrl,
+    resolvePerMessageDisplayName,
+} from "../../../../utils/PerMessageProfile";
+import {
     EventPreviewContentCache,
     getEventPreviewContent,
     MatrixEventContentChangeListener,
@@ -300,8 +306,11 @@ export class ThreadMessagePreviewViewModel
     ): Pick<ThreadMessagePreviewViewSnapshot, "avatar" | "senderName" | "showDisplayName"> {
         const member = ThreadMessagePreviewViewModel.getDisplayMember(this.props, mxEvent);
         const sender = mxEvent.getSender() ?? "";
-        const senderName = member?.name ?? sender;
-        const avatar = ThreadMessagePreviewViewModel.computeAvatar(this.props, mxEvent, member);
+        // Haven: a reply sent with a per-message profile (MSC4144) shows under that name and
+        // avatar, as it does in the thread itself.
+        const profile = getPerMessageProfile(mxEvent);
+        const senderName = resolvePerMessageDisplayName(profile) ?? member?.name ?? sender;
+        const avatar = ThreadMessagePreviewViewModel.computeAvatar(this.props, mxEvent, member, profile);
 
         return {
             avatar: keepIfSame(this.snapshot.current.avatar, avatar),
@@ -377,14 +386,17 @@ export class ThreadMessagePreviewViewModel
         props: ThreadMessagePreviewViewModelProps,
         mxEvent: MatrixEvent,
         member: RoomMember | null | undefined,
+        profile?: PerMessageProfile,
     ): ThreadMessagePreviewAvatar {
         const fallbackUserId = mxEvent.getSender() ?? "";
-        const name = member?.name ?? fallbackUserId;
+        const name = resolvePerMessageDisplayName(profile) ?? member?.name ?? fallbackUserId;
+        // Haven: a per-message profile's avatar, or none when it clears it (see MemberAvatar).
+        const overrideAvatarUrl = resolvePerMessageAvatarUrl(profile);
         let src: string | undefined;
         let title: string | undefined;
 
-        if (member?.name) {
-            const mxcAvatarUrl = member.getMxcAvatarUrl();
+        if (member?.name || profile) {
+            const mxcAvatarUrl = overrideAvatarUrl !== undefined ? overrideAvatarUrl : member?.getMxcAvatarUrl();
             if (mxcAvatarUrl && !props.lowBandwidth) {
                 src =
                     mediaFromMxc(mxcAvatarUrl, props.cli).getThumbnailOfSourceHttp(
@@ -394,12 +406,13 @@ export class ThreadMessagePreviewViewModel
                     ) ?? undefined;
             }
 
-            title = member.userId ?? fallbackUserId;
+            // The real sender, so a persona is never mistaken for them.
+            title = member?.userId ?? fallbackUserId;
         }
 
         return {
             className: props.avatarClassName,
-            id: member?.userId ?? fallbackUserId,
+            id: profile?.id ?? member?.userId ?? fallbackUserId,
             name,
             src,
             title,

@@ -782,6 +782,30 @@ describe("ThreadMessagePreviewViewModel", () => {
         );
     });
 
+    it("shows a reply under its per-message profile's name and avatar", async () => {
+        const reply = makeEvent("Persona reply", { senderName: "Bridge", mxcAvatarUrl: "mxc://example.org/bridge" });
+        reply.getContent()["com.beeper.per_message_profile"] = {
+            id: "persona",
+            displayname: "Persona",
+            avatar_url: "mxc://example.org/persona",
+        };
+        const room = new TestRoom() as TestRoom & Room;
+        const { vm } = makePreviewVm({
+            room,
+            thread: Object.assign(new TestThread(room), { replyToEvent: reply }) as TestThread & Thread,
+        });
+
+        await waitFor(() => expect(vm.getSnapshot().senderName).toBe("Persona"));
+        expect(vm.getSnapshot().avatar).toEqual(
+            expect.objectContaining({
+                id: "persona",
+                name: "Persona",
+                title: userId,
+                src: "https://matrix.example.org/_matrix/media/v3/thumbnail/example.org/persona?width=24&height=24&method=crop&allow_redirect=true",
+            }),
+        );
+    });
+
     it("updates the avatar and sender when the current room member profile changes", async () => {
         const room = new TestRoom() as TestRoom & Room;
         const historicalEvent = makeEvent("Profile update reply", { senderName: "Historical Alice" });
