@@ -24,11 +24,13 @@ const { Ready, Hidden, ErrorState } = composeStories(stories);
 class TestVideoBodyViewModel extends MockViewModel<VideoBodyViewSnapshot> implements VideoBodyViewActions {
     public onPreviewClick?: VideoBodyViewActions["onPreviewClick"];
     public onPlay?: VideoBodyViewActions["onPlay"];
+    public onGifClick?: VideoBodyViewActions["onGifClick"];
 
     public constructor(snapshot: VideoBodyViewSnapshot, actions: VideoBodyViewActions = {}) {
         super(snapshot);
         this.onPreviewClick = actions.onPreviewClick;
         this.onPlay = actions.onPlay;
+        this.onGifClick = actions.onGifClick;
     }
 }
 
@@ -199,5 +201,37 @@ describe("VideoBodyView", () => {
         it("has no onError in VideoBodyViewActions", () => {
             expectTypeOf<VideoBodyViewActions>().not.toHaveProperty("onError");
         });
+    });
+
+    it("Haven: opens a GIF when clicked or activated from the keyboard, with its name on hover", () => {
+        const onGifClick = vi.fn();
+        const vm = new TestVideoBodyViewModel(
+            {
+                state: VideoBodyViewState.READY,
+                videoLabel: "dance.mp4",
+                src: "https://example.org/dance.mp4",
+                gif: true,
+                gifLabel: "GIF",
+                playOnHover: true,
+                bannerLabel: "dance.mp4 (1 MB)",
+            },
+            { onGifClick },
+        );
+        render(<VideoBodyView vm={vm} />);
+
+        const gif = screen.getByRole("button", { name: "dance.mp4" });
+        expect(screen.queryByText("dance.mp4 (1 MB)")).not.toBeInTheDocument();
+        expect(screen.getByText("GIF")).toBeInTheDocument();
+
+        fireEvent.mouseEnter(gif);
+        expect(screen.getByText("dance.mp4 (1 MB)")).toBeInTheDocument();
+        expect(screen.queryByText("GIF")).not.toBeInTheDocument();
+
+        fireEvent.click(gif);
+        fireEvent.keyDown(gif, { key: "Enter" });
+        expect(onGifClick).toHaveBeenCalledTimes(2);
+
+        fireEvent.mouseLeave(gif);
+        expect(screen.queryByText("dance.mp4 (1 MB)")).not.toBeInTheDocument();
     });
 });

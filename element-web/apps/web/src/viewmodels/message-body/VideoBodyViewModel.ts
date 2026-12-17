@@ -6,7 +6,7 @@
  */
 
 import { decode } from "blurhash";
-import { type RefObject } from "react";
+import { type ComponentProps, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 import { logger } from "matrix-js-sdk/src/logger";
 import { type MatrixEvent } from "matrix-js-sdk/src/matrix";
 import { type MediaEventContent, type VideoInfo } from "matrix-js-sdk/src/types";
@@ -18,11 +18,24 @@ import {
 } from "@element-hq/web-shared-components";
 
 import { _t } from "../../languageHandler";
+import Modal from "../../Modal";
+import NavigableImageViewDialog from "../../components/views/messages/NavigableImageViewDialog";
+import { TimelineRenderingType } from "../../contexts/RoomContext";
+import { presentableTextForFile } from "../../utils/FileUtils";
+import { type RoomPermalinkCreator } from "../../utils/permalinks/Permalinks";
 import SettingsStore from "../../settings/SettingsStore";
 import { mediaFromContent } from "../../customisations/Media";
 import { BLURHASH_FIELD } from "../../utils/image-media";
 import { type ImageSize, suggestedSize as suggestedVideoSize } from "../../settings/enums/ImageSize";
 import { type MediaEventHelper } from "../../utils/MediaEventHelper";
+import {
+    GIF_MAX_DURATION_MS,
+    gifVideoInfo,
+    gifVideoKey,
+    knownGifVideo,
+    mayBeGifVideo,
+    rememberGifVideo,
+} from "../../utils/media/gifVideos";
 
 export interface VideoBodyViewModelProps {
     /**
@@ -53,6 +66,14 @@ export interface VideoBodyViewModelProps {
      * Ref to the underlying video element used for replay after lazy decryption.
      */
     videoRef: RefObject<HTMLVideoElement | null>;
+    /**
+     * Haven: where the video is shown, which decides whether a GIF shows its file name on hover.
+     */
+    timelineRenderingType?: TimelineRenderingType;
+    /**
+     * Haven: creates permalinks for the lightbox a GIF opens in.
+     */
+    permalinkCreator?: RoomPermalinkCreator;
 }
 
 interface InternalState {
@@ -89,11 +110,46 @@ interface InternalState {
      * Current media sizing preference from settings.
      */
     imageSize: ImageSize;
+    /**
+     * Haven: whether the video turned out to be short with no sound, so it shows as a GIF. Null
+     * until its metadata has loaded and been checked.
+     */
+    gif: boolean | null;
 }
 
 type VideoInfoWithBlurhash = VideoInfo & {
     [BLURHASH_FIELD]?: string;
 };
+
+/**
+ * Haven: the largest encrypted video decrypted up front, without the user pressing play, to check
+ * whether it's a GIF.
+ */
+const GIF_MAX_EAGER_DECRYPT_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Haven: whether a loaded video has a sound track, or undefined when the browser can't tell.
+ * Chromium tells through captureStream, which works here as the media is loaded with CORS (or
+ * from a blob: URL).
+ */
+function videoHasAudio(video: HTMLVideoElement): boolean | undefined {
+    const media = video as HTMLVideoElement & {
+        mozHasAudio?: boolean;
+        audioTracks?: { length: number };
+        captureStream?: () => MediaStream;
+    };
+    if (typeof media.mozHasAudio === "boolean") return media.mozHasAudio;
+    if (media.audioTracks) return media.audioTracks.length > 0;
+    if (typeof media.captureStream !== "function") return undefined;
+    try {
+        const stream = media.captureStream();
+        const hasAudio = stream.getAudioTracks().length > 0;
+        for (const track of stream.getTracks()) track.stop();
+        return hasAudio;
+    } catch {
+        return undefined;
+    }
+}
 
 /**
  * View model for the video message body, encapsulating media-loading and playback state.
@@ -131,7 +187,48 @@ export class VideoBodyViewModel
             posterLoading: false,
             blurhashUrl: null,
             imageSize: SettingsStore.getValue("Images.size"),
+            gif: null,
         };
+    }
+
+    /**
+     * Haven: whether the video could show as a GIF: it's played here and {@link mayBeGifVideo}
+     * says so.
+     */
+    private static mayBeGif(props: VideoBodyViewModelProps): boolean {
+        if (props.forExport || props.inhibitInteraction) return false;
+        return mayBeGifVideo(props.mxEvent);
+    }
+
+    /** Haven: whether the video shows as a GIF, as far as is known so far. */
+    private static isGif(props: VideoBodyViewModelProps, state: InternalState): boolean {
+        if (!VideoBodyViewModel.mayBeGif(props)) return false;
+        if (gifVideoInfo(props.mxEvent)?.["fi.mau.gif"] === true) return true;
+        return state.gif ?? knownGifVideo(gifVideoKey(props.mxEvent)) ?? false;
+    }
+
+    /** Haven: as on images, the file name isn't shown on hover in the threads and files lists. */
+    private static shouldShowBanner(timelineRenderingType: TimelineRenderingType | undefined): boolean {
+        return (
+            timelineRenderingType !== TimelineRenderingType.ThreadsList &&
+            timelineRenderingType !== TimelineRenderingType.File
+        );
+    }
+
+    /**
+     * Haven: whether an encrypted video is decrypted straight away, without waiting for play, to
+     * check whether it's a GIF (or to play it as one).
+     */
+    private static decryptForGif(props: VideoBodyViewModelProps, state: InternalState): boolean {
+        if (!VideoBodyViewModel.mayBeGif(props)) return false;
+        if (state.gif === false || knownGifVideo(gifVideoKey(props.mxEvent)) === false) return false;
+        const info = props.mxEvent.getContent<MediaEventContent & { info?: VideoInfoWithBlurhash }>().info;
+        // Needs to know it's short and small before downloading it unasked.
+        return (
+            typeof info?.duration === "number" &&
+            typeof info.size === "number" &&
+            info.size <= GIF_MAX_EAGER_DECRYPT_BYTES
+        );
     }
 
     /**
@@ -221,7 +318,12 @@ export class VideoBodyViewModel
             };
         }
 
-        if (!props.forExport && content.file !== undefined && state.decryptedUrl === null && autoplay) {
+        if (
+            !props.forExport &&
+            content.file !== undefined &&
+            state.decryptedUrl === null &&
+            (autoplay || VideoBodyViewModel.decryptForGif(props, state))
+        ) {
             return {
                 state: VideoBodyViewState.LOADING,
                 maxWidth,
@@ -237,6 +339,33 @@ export class VideoBodyViewModel
             preload = "none";
             poster = thumbnailUrl;
         }
+
+        // Haven: a short video with no sound shows as a GIF (see onLoadedMetadata).
+        if (VideoBodyViewModel.isGif(props, state)) {
+            const autoplayGifs = !!SettingsStore.getValue("autoplayGifs");
+            return {
+                state: VideoBodyViewState.READY,
+                videoLabel: content.body,
+                maxWidth,
+                maxHeight,
+                aspectRatio,
+                src: VideoBodyViewModel.getContentUrl(props, state),
+                poster,
+                preload: autoplayGifs ? "auto" : poster ? "none" : "metadata",
+                controls: false,
+                muted: true,
+                autoPlay: autoplayGifs,
+                gif: true,
+                gifLabel: autoplayGifs ? undefined : "GIF",
+                playOnHover: !autoplayGifs,
+                // As on GIF images: the file name shows on hover, and a click opens the lightbox.
+                bannerLabel: VideoBodyViewModel.shouldShowBanner(props.timelineRenderingType)
+                    ? presentableTextForFile(content, _t("common|video"), true, true)
+                    : undefined,
+            };
+        }
+        // Haven: one that may be a GIF loads its metadata to find out.
+        if (VideoBodyViewModel.mayBeGif(props) && state.gif === null) preload = "metadata";
 
         return {
             state: VideoBodyViewState.READY,
@@ -285,6 +414,7 @@ export class VideoBodyViewModel
             fetchingData: false,
             posterLoading: false,
             blurhashUrl: null,
+            gif: null,
         };
     }
 
@@ -364,7 +494,7 @@ export class VideoBodyViewModel
                 return;
             }
 
-            if (autoplay) {
+            if (autoplay || VideoBodyViewModel.decryptForGif(this.props, this.state)) {
                 logger.log("Preloading video");
                 this.state = {
                     ...this.state,
@@ -478,6 +608,53 @@ export class VideoBodyViewModel
 
     public onPreviewClick = (): void => {
         this.props.onPreviewClick?.();
+    };
+
+    /**
+     * Haven: once the video's length and tracks are known, shows it as a GIF if it's short with
+     * no sound.
+     */
+    public onLoadedMetadata = (event: SyntheticEvent<HTMLVideoElement>): void => {
+        const video = event.currentTarget;
+        if (!VideoBodyViewModel.mayBeGif(this.props) || this.state.gif !== null) return;
+        if (!video.currentSrc || video.currentSrc.startsWith("data:")) return;
+
+        const short = Number.isFinite(video.duration) && video.duration * 1000 <= GIF_MAX_DURATION_MS;
+        const gif = short && videoHasAudio(video) === false;
+        rememberGifVideo(gifVideoKey(this.props.mxEvent), gif);
+        this.state = { ...this.state, gif };
+        this.updateSnapshotFromState();
+
+        // Already on the page, so it doesn't autoplay on its own.
+        if (gif && SettingsStore.getValue("autoplayGifs") && video.paused) {
+            video.muted = true;
+            video.play().catch(() => {});
+        }
+    };
+
+    /**
+     * Haven: opens a GIF video in the lightbox, as clicking a GIF image does.
+     */
+    public onGifClick = (event: MouseEvent<HTMLElement>): void => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+        if (!VideoBodyViewModel.isGif(this.props, this.state)) return;
+        event.preventDefault();
+
+        let thumbnailInfo: ComponentProps<typeof NavigableImageViewDialog>["thumbnailInfo"];
+        const video = this.props.videoRef.current;
+        if (video) {
+            const rect = video.getBoundingClientRect();
+            thumbnailInfo = { width: rect.width, height: rect.height, positionX: rect.x, positionY: rect.y };
+        }
+
+        const params: Omit<ComponentProps<typeof NavigableImageViewDialog>, "onFinished"> = {
+            initialEvent: this.props.mxEvent,
+            permalinkCreator: this.props.permalinkCreator,
+            thumbnailInfo,
+            // An encrypted video not decrypted yet is decrypted by the lightbox.
+            initialSrc: VideoBodyViewModel.getContentUrl(this.props, this.state) ?? "",
+        };
+        Modal.createDialog(NavigableImageViewDialog, params, "mx_Dialog_lightbox", undefined, true);
     };
 
     public onPlay = async (): Promise<void> => {

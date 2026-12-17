@@ -19,6 +19,7 @@ import {
 } from "matrix-js-sdk/src/matrix";
 import { getMockClientWithEventEmitter } from "test-utils";
 
+import SettingsStore from "../../settings/SettingsStore";
 import { LightboxNavigationViewModel } from "./LightboxNavigationViewModel";
 
 const { urlsByEvent, helperInstances } = vi.hoisted(() => ({
@@ -382,6 +383,30 @@ describe("LightboxNavigationViewModel", () => {
         expect(vm.getSnapshot()).toMatchObject({ currentEvent: img2, canGoToNext: false });
         await vm.goToPrevious();
         expect(vm.getSnapshot().currentEvent).toBe(img1);
+    });
+
+    it("Haven: steps through videos shown as GIFs along with the images", async () => {
+        const originalGetValue = SettingsStore.getValue;
+        const getValue = vi
+            .spyOn(SettingsStore, "getValue")
+            .mockImplementation((setting, ...args) =>
+                setting === "Haven.silentVideosAsGifs" ? true : originalGetValue(setting, ...args),
+            );
+        const img1 = mkImageEvent("$img1", "first");
+        const gif = mkMessageEvent("$gif", { msgtype: "m.video", body: "dance.mp4", info: { "fi.mau.gif": true } });
+        const video = mkMessageEvent("$video", { msgtype: "m.video", body: "clip.mp4" });
+        mockRoomTimeline([img1, gif, video]);
+
+        try {
+            const vm = createViewModel(img1);
+            await loaded(vm);
+
+            await vm.goToNext();
+            expect(vm.getSnapshot()).toMatchObject({ currentEvent: gif, name: "dance.mp4", canGoToNext: false });
+            await vi.waitFor(() => expect(vm.getSnapshot().src).toBe("blob:mock-src"));
+        } finally {
+            getValue.mockRestore();
+        }
     });
 
     it("shows an unencrypted SVG through its http URL", async () => {

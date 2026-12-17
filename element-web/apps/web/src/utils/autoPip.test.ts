@@ -145,6 +145,15 @@ describe("autoPip", () => {
             expect(playing.isPlaying()).toBe(false);
         });
 
+        it("doesn't count a looping video, shown as a GIF", () => {
+            setActivation(true);
+            const video = document.createElement("video");
+            video.loop = true;
+            const playing = watchUserPlaying(video);
+            video.dispatchEvent(new Event("play"));
+            expect(playing.isPlaying()).toBe(false);
+        });
+
         it("doesn't count a video that started on its own", () => {
             setActivation(false);
             const video = document.createElement("video");

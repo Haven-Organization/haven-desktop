@@ -412,6 +412,8 @@ export interface Settings {
     // Haven: hand media the user is playing to the floating player when they scroll it out of view
     // or move to another room, page or app - see utils/autoPip.ts.
     "Haven.autoPipMedia": IBaseSetting<boolean>;
+    // Haven: short videos with no sound show like GIFs - see VideoBodyViewModel.
+    "Haven.silentVideosAsGifs": IBaseSetting<boolean>;
     // Haven: the user's own blockquote style, overriding the host's "haven.blockquote_style" - see
     // src/apps/framework/config.ts's getBlockquoteStyle. null means "use the host's".
     "Haven.blockquoteStyle": IBaseSetting<"stock" | "greentext" | null>;
@@ -1595,6 +1597,12 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|preferences|auto_pip_media"),
         description: _td("settings|preferences|auto_pip_media_description"),
+        default: true,
+    },
+    "Haven.silentVideosAsGifs": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|preferences|silent_videos_as_gifs"),
+        description: _td("settings|preferences|silent_videos_as_gifs_description"),
         default: true,
     },
     // Account-level so it follows the user to every device. Unset until they pick one, so the

@@ -20,6 +20,8 @@ import { ImageSize } from "../../settings/enums/ImageSize";
 import { type Media, mediaFromContent } from "../../customisations/Media";
 import { BLURHASH_FIELD } from "../../utils/image-media";
 import { type MediaEventHelper } from "../../utils/MediaEventHelper";
+import Modal from "../../Modal";
+import { TimelineRenderingType } from "../../contexts/RoomContext";
 import { VideoBodyViewModel } from "./VideoBodyViewModel";
 
 vi.mock("../../customisations/Media", () => ({
@@ -34,6 +36,9 @@ describe("VideoBodyViewModel", () => {
     const mockedDecode = vi.mocked(decode);
     const videoRef = { current: null };
     let imageSizeWatcher: ((...args: [unknown, unknown, unknown, unknown, ImageSize]) => void) | undefined;
+    // Haven: off for the stock behavior's tests; the GIF tests turn it on.
+    let silentVideosAsGifs = false;
+    let autoplayGifs = false;
 
     const flushPromises = async (): Promise<void> => {
         await Promise.resolve();
@@ -122,6 +127,8 @@ describe("VideoBodyViewModel", () => {
             if (setting === "autoplayVideo") {
                 return false;
             }
+            if (setting === "Haven.silentVideosAsGifs") return silentVideosAsGifs;
+            if (setting === "autoplayGifs") return autoplayGifs;
             return originalGetValue(setting, ...args);
         });
         vi.spyOn(SettingsStore, "watchSetting").mockImplementation((_name, _roomId, callback) => {
@@ -138,6 +145,8 @@ describe("VideoBodyViewModel", () => {
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
         imageSizeWatcher = undefined;
+        silentVideosAsGifs = false;
+        autoplayGifs = false;
     });
 
     // Haven: queues requestAnimationFrame callbacks instead of running them, so a test can assert
@@ -219,6 +228,7 @@ describe("VideoBodyViewModel", () => {
         vi.spyOn(SettingsStore, "getValue").mockImplementation((setting, ...args) => {
             if (setting === "Images.size") return ImageSize.Normal;
             if (setting === "autoplayVideo") return true;
+            if (setting === "Haven.silentVideosAsGifs") return false;
             return originalGetValue(setting, ...args);
         });
 
@@ -488,6 +498,158 @@ describe("VideoBodyViewModel", () => {
     // it false-positived, e.g. right after a video played through to the end, so the feature was
     // dropped) and for the deferred play() retry that stays in its place. An upstream merge
     // re-introducing an error handler, or losing the requestAnimationFrame deferral, fails here.
+    describe("Haven: short videos with no sound show as GIFs", () => {
+        let eventCount = 0;
+
+        beforeEach(() => {
+            silentVideosAsGifs = true;
+        });
+
+        /** A video event with a file URL of its own, so earlier tests' answers don't carry over. */
+        const createClip = (info: Record<string, unknown> = {}): MatrixEvent =>
+            createEvent({ content: { url: `https://server/clip-${++eventCount}.mp4`, info } });
+
+        const loadedVideo = ({ duration = 5, audio = false } = {}): HTMLVideoElement => {
+            const video = document.createElement("video");
+            Object.defineProperty(video, "currentSrc", { value: "https://server/clip.mp4" });
+            Object.defineProperty(video, "duration", { value: duration });
+            Object.defineProperty(video, "captureStream", {
+                value: () => ({ getAudioTracks: () => (audio ? [{}] : []), getTracks: () => [] }),
+            });
+            return video;
+        };
+
+        const loadMetadata = (vm: VideoBodyViewModel, video: HTMLVideoElement): void =>
+            vm.onLoadedMetadata({ currentTarget: video } as unknown as React.SyntheticEvent<HTMLVideoElement>);
+
+        it("loads a possible GIF's metadata, then shows it as one, playing on hover", () => {
+            const vm = createVm({ mxEvent: createClip(), mediaVisible: true });
+            expect(vm.getSnapshot()).toEqual(expect.objectContaining({ preload: "metadata", controls: true }));
+
+            loadMetadata(vm, loadedVideo());
+
+            expect(vm.getSnapshot()).toEqual(
+                expect.objectContaining({
+                    gif: true,
+                    controls: false,
+                    muted: true,
+                    autoPlay: false,
+                    gifLabel: "GIF",
+                    playOnHover: true,
+                }),
+            );
+        });
+
+        it("plays it straight away, with no badge, when GIFs autoplay", () => {
+            autoplayGifs = true;
+            const vm = createVm({ mxEvent: createClip(), mediaVisible: true });
+            const video = loadedVideo();
+            Object.defineProperty(video, "paused", { value: true });
+            const play = vi.spyOn(video, "play").mockResolvedValue(undefined);
+
+            loadMetadata(vm, video);
+
+            expect(vm.getSnapshot()).toEqual(
+                expect.objectContaining({ gif: true, autoPlay: true, gifLabel: undefined, playOnHover: false }),
+            );
+            expect(play).toHaveBeenCalled();
+        });
+
+        it("keeps a video with sound, or a long one, as a video", () => {
+            const withSound = createVm({ mxEvent: createClip(), mediaVisible: true });
+            loadMetadata(withSound, loadedVideo({ audio: true }));
+            expect(withSound.getSnapshot()).toEqual(expect.objectContaining({ controls: true }));
+            expect(withSound.getSnapshot().gif).toBeUndefined();
+
+            const long = createVm({ mxEvent: createClip(), mediaVisible: true });
+            loadMetadata(long, loadedVideo({ duration: 31 }));
+            expect(long.getSnapshot().gif).toBeUndefined();
+
+            // Too long by its event: not even checked.
+            const known = createVm({ mxEvent: createClip({ duration: 60_000 }), mediaVisible: true });
+            expect(known.getSnapshot().preload).toBe("none");
+            loadMetadata(known, loadedVideo());
+            expect(known.getSnapshot().gif).toBeUndefined();
+        });
+
+        it("remembers the answer for the same file", () => {
+            const mxEvent = createClip();
+            loadMetadata(createVm({ mxEvent, mediaVisible: true }), loadedVideo());
+            expect(createVm({ mxEvent, mediaVisible: true }).getSnapshot().gif).toBe(true);
+        });
+
+        it("shows a bridge's GIF as one straight away", () => {
+            const vm = createVm({ mxEvent: createClip({ "fi.mau.gif": true }), mediaVisible: true });
+            expect(vm.getSnapshot().gif).toBe(true);
+        });
+
+        it("shows the file name on hover and opens in the lightbox when clicked, as GIF images do", () => {
+            const createDialog = vi.spyOn(Modal, "createDialog").mockReturnValue({} as any);
+            const mxEvent = createClip({ "fi.mau.gif": true });
+            (mxEvent.getContent() as Record<string, unknown>).body = "dance.mp4";
+            const vm = createVm({ mxEvent, mediaVisible: true });
+            expect(vm.getSnapshot().bannerLabel).toContain("dance.mp4");
+            // No tooltip: the banner shows the name instead.
+            expect(vm.getSnapshot().videoTitle).toBeUndefined();
+
+            const preventDefault = vi.fn();
+            vm.onGifClick({ button: 0, preventDefault } as unknown as React.MouseEvent<HTMLElement>);
+            expect(preventDefault).toHaveBeenCalled();
+            expect(createDialog).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({ initialEvent: mxEvent, initialSrc: expect.stringContaining("clip-") }),
+                "mx_Dialog_lightbox",
+                undefined,
+                true,
+            );
+
+            // Not for other buttons, or a video that isn't a GIF.
+            createDialog.mockClear();
+            vm.onGifClick({ button: 1, preventDefault } as unknown as React.MouseEvent<HTMLElement>);
+            createVm({ mxEvent: createClip(), mediaVisible: true }).onGifClick({
+                button: 0,
+                preventDefault,
+            } as unknown as React.MouseEvent<HTMLElement>);
+            expect(createDialog).not.toHaveBeenCalled();
+        });
+
+        it("doesn't show the file name in the threads list", () => {
+            const vm = createVm({
+                mxEvent: createClip({ "fi.mau.gif": true }),
+                mediaVisible: true,
+                timelineRenderingType: TimelineRenderingType.ThreadsList,
+            });
+            expect(vm.getSnapshot().bannerLabel).toBeUndefined();
+        });
+
+        it("leaves videos alone with the setting off", () => {
+            silentVideosAsGifs = false;
+            const vm = createVm({ mxEvent: createClip({ "fi.mau.gif": true }), mediaVisible: true });
+            loadMetadata(vm, loadedVideo());
+            expect(vm.getSnapshot().gif).toBeUndefined();
+            expect(vm.getSnapshot().controls).toBe(true);
+        });
+
+        it("decrypts a short, small encrypted video up front to check it", async () => {
+            const mediaEventHelper = createMediaEventHelper({ encrypted: true });
+            const mxEvent = createEvent({
+                content: {
+                    file: { url: `mxc://server/secret-${++eventCount}` },
+                    url: undefined,
+                    info: { duration: 4000, size: 1024 },
+                },
+            });
+            const vm = createVm({ mxEvent, mediaEventHelper, mediaVisible: true });
+            expect(vm.getSnapshot().state).toBe(VideoBodyViewState.LOADING);
+            vm.loadInitialMediaIfVisible();
+            await flushPromises();
+            await flushPromises();
+            expect(vm.getSnapshot()).toEqual(
+                expect.objectContaining({ state: VideoBodyViewState.READY, src: "blob:video" }),
+            );
+        });
+    });
+
     describe("Haven: no runtime playback-error overlay, deferred play() after decrypt", () => {
         const createEncryptedLazyVm = (
             overrides: Partial<ConstructorParameters<typeof VideoBodyViewModel>[0]> & {

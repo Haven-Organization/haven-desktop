@@ -7,7 +7,10 @@
 
 import React, {
     type CSSProperties,
+    useRef,
+    useState,
     type JSX,
+    type KeyboardEvent,
     type MouseEventHandler,
     type PropsWithChildren,
     type ReactNode,
@@ -15,6 +18,7 @@ import React, {
     type Ref,
 } from "react";
 import classNames from "classnames";
+import { useMergeRefs } from "react-merge-refs";
 import { FileErrorIcon, VisibilityOnIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 import { InlineSpinner } from "@vector-im/compound-web";
 
@@ -90,6 +94,23 @@ export interface VideoBodyViewSnapshot {
      * Whether the video should autoplay.
      */
     autoPlay?: boolean;
+    /**
+     * Haven: shown like a GIF: looping, with no controls or overlay.
+     */
+    gif?: boolean;
+    /**
+     * Haven: a GIF badge in the corner, while the video isn't playing.
+     */
+    gifLabel?: string;
+    /**
+     * Haven: plays only while the pointer is over it or it has focus, as a GIF does when GIFs
+     * don't autoplay.
+     */
+    playOnHover?: boolean;
+    /**
+     * Haven: a GIF's file name and size, shown over it while hovered or focused, as on GIF images.
+     */
+    bannerLabel?: string;
 }
 
 export interface VideoBodyViewActions {
@@ -101,6 +122,14 @@ export interface VideoBodyViewActions {
      * Invoked when the video starts playing.
      */
     onPlay?: ReactEventHandler<HTMLVideoElement>;
+    /**
+     * Haven: invoked once the video's length and tracks are known.
+     */
+    onLoadedMetadata?: ReactEventHandler<HTMLVideoElement>;
+    /**
+     * Haven: invoked when a GIF is clicked, or activated from the keyboard, to open it larger.
+     */
+    onGifClick?: MouseEventHandler<HTMLElement>;
 }
 
 export type VideoBodyViewModel = ViewModel<VideoBodyViewSnapshot, VideoBodyViewActions>;
@@ -162,7 +191,36 @@ export function VideoBodyView({
         controls,
         muted,
         autoPlay,
+        gif,
+        gifLabel,
+        playOnHover,
+        bannerLabel,
     } = useViewModel(vm);
+
+    // Haven: the video element, also handed to the caller's ref, for playing it on hover.
+    const ownVideoRef = useRef<HTMLVideoElement | null>(null);
+    const setVideoRef = useMergeRefs([ownVideoRef, videoRef]);
+    const [hovered, setHovered] = useState(false);
+    const startHover = (): void => {
+        setHovered(true);
+        if (!playOnHover) return;
+        void ownVideoRef.current?.play().catch(() => {});
+    };
+    const endHover = (): void => {
+        setHovered(false);
+        if (!playOnHover) return;
+        const video = ownVideoRef.current;
+        if (!video) return;
+        video.pause();
+        video.currentTime = 0;
+    };
+
+    // Haven: Enter or Space opens a focused GIF, as a click does.
+    const onGifKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        event.currentTarget.click();
+    };
 
     const rootClassName = classNames(className, styles.root);
     const resolvedContainerClassName = classNames(containerClassName, styles.container);
@@ -222,14 +280,23 @@ export function VideoBodyView({
     return (
         <span className={rootClassName}>
             <div
-                className={classNames(resolvedContainerClassName, unsized && styles.unsized)}
+                className={classNames(resolvedContainerClassName, unsized && styles.unsized, gif && styles.gif)}
                 style={readyContainerStyle}
                 data-video-body-mask-target=""
+                role={gif ? "button" : undefined}
+                aria-label={gif ? videoLabel : undefined}
+                tabIndex={gif ? 0 : undefined}
+                onClick={gif ? vm.onGifClick : undefined}
+                onKeyDown={gif ? onGifKeyDown : undefined}
+                onMouseEnter={startHover}
+                onMouseLeave={endHover}
+                onFocus={startHover}
+                onBlur={endHover}
             >
                 {/* Captions will be supplied from app-side data once the VM wiring is in place. */}
                 <video
                     className={styles.video}
-                    ref={videoRef}
+                    ref={setVideoRef}
                     src={src}
                     aria-label={videoLabel}
                     title={videoTitle}
@@ -239,10 +306,15 @@ export function VideoBodyView({
                     preload={preload}
                     muted={muted}
                     autoPlay={autoPlay}
+                    loop={gif}
+                    disablePictureInPicture={gif}
                     poster={poster}
                     onPlay={vm.onPlay}
+                    onLoadedMetadata={vm.onLoadedMetadata}
                 />
-                {overlay}
+                {gifLabel && !hovered && <p className={styles.gifLabel}>{gifLabel}</p>}
+                {gif && bannerLabel && hovered && <span className={styles.banner}>{bannerLabel}</span>}
+                {!gif && overlay}
             </div>
             {children}
         </span>

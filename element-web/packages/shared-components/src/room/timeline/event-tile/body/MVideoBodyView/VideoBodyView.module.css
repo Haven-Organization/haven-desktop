@@ -28,6 +28,43 @@
     max-height: inherit;
 }
 
+/* Haven: the GIF badge, as on GIF images (see ImageBodyView.module.css). */
+.gifLabel {
+    position: absolute;
+    display: block;
+    top: var(--cpd-space-0x);
+    left: 14px;
+    padding: 5px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.7);
+    border: 2px solid rgba(0, 0, 0, 0.2);
+    color: rgba(255, 255, 255, 1);
+    pointer-events: none;
+}
+
+/* Haven: a GIF opens larger when clicked, as GIF images do. */
+.gif {
+    cursor: pointer;
+}
+
+/* Haven: the file name over a hovered GIF (see ImageBodyView.module.css). */
+.banner {
+    position: absolute;
+    bottom: var(--cpd-space-2x);
+    left: var(--cpd-space-2x);
+    max-width: min(100%, 350px);
+    overflow: hidden;
+    padding: var(--cpd-space-1x);
+    border-radius: 8px;
+    background-color: rgb(0 0 0 / 0.6);
+    color: #fff;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--cpd-font-body-sm-regular);
+    user-select: none;
+    pointer-events: none;
+}
+
 .hiddenButton {
     border: none;
     width: 100%;

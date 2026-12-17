@@ -26,6 +26,7 @@ import { _t } from "../../languageHandler";
 import { MediaEventHelper } from "../../utils/MediaEventHelper";
 import { isMimeTypeAllowed } from "../../utils/blobs";
 import { shouldImageFallbackToFileBody } from "../../utils/media/imageEvents";
+import { isGifVideoEvent } from "../../utils/media/gifVideos";
 
 /**
  * How many pages of history to fetch, at most, per "Previous" or "Next" when looking for an older or
@@ -67,6 +68,8 @@ export interface LightboxNavigationViewModelSnapshot extends LightboxNavigationV
 
 function isImageEvent(ev: MatrixEvent): boolean {
     if (ev.isRedacted()) return false;
+    // Haven: videos shown as GIFs open in the lightbox too, so they're stepped through with the images.
+    if (isGifVideoEvent(ev)) return true;
     if (ev.getType() !== EventType.RoomMessage) return false;
 
     const content = ev.getContent<ImageContent>();
@@ -89,8 +92,9 @@ function eventToName(ev: MatrixEvent): string {
  *
  * The collection navigated is the images of the timeline the event was opened from: the room's
  * main timeline, or, for a reply inside a thread, that thread. Only `m.image` events are included
- * (an image thread root opened from the main timeline navigates the room's images). Videos, files
- * and other media are not part of the collection as they never open in the lightbox.
+ * (an image thread root opened from the main timeline navigates the room's images), plus Haven's
+ * videos shown as GIFs. Other videos, files and other media are not part of the collection as they
+ * never open in the lightbox.
  */
 export class LightboxNavigationViewModel
     extends BaseViewModel<LightboxNavigationViewModelSnapshot, LightboxNavigationViewModelProps>
@@ -349,9 +353,11 @@ export class LightboxNavigationViewModel
         let src: string | null = null;
         try {
             const content = event.getContent<ImageContent>();
+            const isVideo = event.getContent().msgtype === MsgType.Video;
             // Encrypted images of a type we do not render inline are shown only through their thumbnail, as in
             // the timeline. Never fall back to the source: for security, we do not show it.
-            const isUnsafeType = Boolean(content.file) && !isMimeTypeAllowed(content.info?.mimetype ?? "");
+            // A video's thumbnail is a still, so a video is only ever shown from its source.
+            const isUnsafeType = !isVideo && Boolean(content.file) && !isMimeTypeAllowed(content.info?.mimetype ?? "");
             src = isUnsafeType
                 ? await helper.thumbnailUrl.value
                 : ((await helper.sourceUrl.value) ?? (await helper.thumbnailUrl.value));
@@ -363,6 +369,6 @@ export class LightboxNavigationViewModel
         if (this.mediaHelper !== helper) return;
         // The initial URL only shows the initial image, so any other image shows an error instead
         const isInitial = event.getId() === this.props.initialEvent.getId();
-        this.snapshot.merge({ src: src ?? (isInitial ? this.props.initialSrc : null) });
+        this.snapshot.merge({ src: src ?? ((isInitial && this.props.initialSrc) || null) });
     }
 }

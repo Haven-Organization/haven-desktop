@@ -50,6 +50,28 @@ describe("<ImageView />", () => {
         expect(container).toMatchSnapshot();
     });
 
+    it("Haven: plays a video shown as a GIF on a silent loop", () => {
+        stubClient();
+        const mxEvent = new MatrixEvent({
+            type: "m.room.message",
+            room_id: "!room:server",
+            sender: "@alice:server",
+            event_id: "$gif",
+            origin_server_ts: 1,
+            content: { msgtype: "m.video", body: "dance.mp4", url: "mxc://server/dance" },
+        });
+        const { container } = render(
+            <ImageView src="https://example.com/dance.mp4" mxEvent={mxEvent} onFinished={vi.fn()} />,
+        );
+        const video = container.ownerDocument.querySelector<HTMLVideoElement>("video.mx_ImageView_image")!;
+        expect(video).toBeTruthy();
+        expect(video.getAttribute("src")).toBe("https://example.com/dance.mp4");
+        expect(video.loop).toBe(true);
+        expect(video.muted).toBe(true);
+        expect(video.autoplay).toBe(true);
+        expect(container.ownerDocument.querySelector<HTMLImageElement>("img.mx_ImageView_image")!.hidden).toBe(true);
+    });
+
     it("should close on Escape when the lightbox itself has focus", async () => {
         const onFinished = vi.fn();
         const { getByRole } = render(<ImageView src="https://example.com/image.png" onFinished={onFinished} />);

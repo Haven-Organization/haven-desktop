@@ -109,7 +109,8 @@ export function watchAutoPip(element: Element, player: AutoPipPlayer): () => voi
 
 /**
  * Tracks whether the user started a <video> or <audio> playing. One that started on its own (a
- * video set to autoplay) doesn't count, so scrolling past it doesn't open a player.
+ * video set to autoplay) doesn't count, so scrolling past it doesn't open a player, and nor does
+ * one that loops.
  */
 export function watchUserPlaying(media: HTMLMediaElement): { isPlaying: () => boolean; stop: () => void } {
     let playing = false;
@@ -124,7 +125,8 @@ export function watchUserPlaying(media: HTMLMediaElement): { isPlaying: () => bo
     media.addEventListener("pause", onPause);
     media.addEventListener("ended", onPause);
     return {
-        isPlaying: () => playing && !media.ended,
+        // A looping one is shown as a GIF (see VideoBodyViewModel), which stays where it is.
+        isPlaying: () => playing && !media.ended && !media.loop,
         stop: () => {
             media.removeEventListener("play", onPlay);
             media.removeEventListener("pause", onPause);

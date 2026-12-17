@@ -3066,6 +3066,8 @@
             "show_avatars_pills": "Show avatars in user, room and event mentions",
             "show_pinned_messages_banner": "Show pinned messages banner",
             "show_polls_button": "Show polls button",
+            "silent_videos_as_gifs": "Show short videos with no sound as GIFs",
+            "silent_videos_as_gifs_description": "Videos up to 30 seconds long with no sound play on a loop with no controls, like GIFs, and follow Autoplay GIFs.",
             "startup_window_behaviour_label": "Start-up and window behaviour",
             "surround_text": "Surround selected text when typing special characters",
             "time_heading": "Displaying time",

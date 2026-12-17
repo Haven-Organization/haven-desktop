@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { type JSX, createRef, type CSSProperties, useEffect } from "react";
 import FocusLock from "react-focus-lock";
-import { type MatrixEvent } from "matrix-js-sdk/src/matrix";
+import { type MatrixEvent, MsgType } from "matrix-js-sdk/src/matrix";
 import {
     CloseIcon,
     DownloadIcon,
@@ -142,6 +142,8 @@ export default class ImageView extends React.Component<IProps, IState> {
     private focusLock = createRef<any>();
     private imageWrapper = createRef<HTMLDivElement>();
     private image = createRef<HTMLImageElement>();
+    // Haven: a video shown as a GIF plays here instead of the image.
+    private video = createRef<HTMLVideoElement>();
 
     private downloadFunction?: () => Promise<void>;
 
@@ -163,6 +165,23 @@ export default class ImageView extends React.Component<IProps, IState> {
         window.addEventListener("resize", this.recalculateZoom);
         // After the image loads for the first time we want to calculate the zoom
         this.image.current?.addEventListener("load", this.imageLoaded);
+    }
+
+    /** Haven: whether the event shown is a video (shown as a GIF) rather than an image. */
+    private get isVideo(): boolean {
+        return this.props.mxEvent?.getContent().msgtype === MsgType.Video;
+    }
+
+    /** The image or video element showing the current media. */
+    private get media(): HTMLImageElement | HTMLVideoElement | null {
+        return this.isVideo ? this.video.current : this.image.current;
+    }
+
+    /** The media's own size, in pixels. */
+    private static naturalSize(media: HTMLImageElement | HTMLVideoElement): { width: number; height: number } {
+        return media instanceof HTMLVideoElement
+            ? { width: media.videoWidth, height: media.videoHeight }
+            : { width: media.naturalWidth, height: media.naturalHeight };
     }
 
     public componentDidUpdate(prevProps: IProps): void {
@@ -190,12 +209,13 @@ export default class ImageView extends React.Component<IProps, IState> {
     }
 
     private imageLoaded = (): void => {
-        if (!this.image.current) return;
+        const media = this.media;
+        if (!media) return;
         // First, we calculate the zoom, so that the image has the same size as
         // the thumbnail
         const { thumbnailInfo } = this.props;
         if (thumbnailInfo?.width && !this.hasLoadedOnce) {
-            this.setState({ zoom: thumbnailInfo.width / this.image.current.naturalWidth });
+            this.setState({ zoom: thumbnailInfo.width / ImageView.naturalSize(media).width });
         }
         this.hasLoadedOnce = true;
 
@@ -218,7 +238,7 @@ export default class ImageView extends React.Component<IProps, IState> {
     };
 
     private setZoomAndRotation = (inputRotation?: number): void => {
-        const image = this.image.current;
+        const image = this.media;
         const imageWrapper = this.imageWrapper.current;
         if (!image || !imageWrapper) return;
 
@@ -227,8 +247,9 @@ export default class ImageView extends React.Component<IProps, IState> {
         const imageIsNotFlipped = rotation % 180 === 0;
 
         // If the image is rotated take it into account
-        const width = imageIsNotFlipped ? image.naturalWidth : image.naturalHeight;
-        const height = imageIsNotFlipped ? image.naturalHeight : image.naturalWidth;
+        const natural = ImageView.naturalSize(image);
+        const width = imageIsNotFlipped ? natural.width : natural.height;
+        const height = imageIsNotFlipped ? natural.height : natural.width;
 
         const zoomX = imageWrapper.clientWidth / width;
         const zoomY = imageWrapper.clientHeight / height;
@@ -282,7 +303,8 @@ export default class ImageView extends React.Component<IProps, IState> {
                 translationX: (this.state.translationX * newZoom) / oldZoom,
                 translationY: (this.state.translationY * newZoom) / oldZoom,
             });
-        } else if (this.image.current) {
+        } else if (this.media) {
+            const media = this.media;
             // Zoom relative to the given point on the image.
             // First we need to figure out the offset of the anchor point
             // relative to the center of the image, accounting for rotation.
@@ -293,20 +315,20 @@ export default class ImageView extends React.Component<IProps, IState> {
             const rotation = (((this.state.rotation % 360) + 360) % 360) as 0 | 90 | 180 | 270;
             switch (rotation) {
                 case 0:
-                    offsetX = this.image.current.clientWidth / 2 - anchorX;
-                    offsetY = this.image.current.clientHeight / 2 - anchorY;
+                    offsetX = media.clientWidth / 2 - anchorX;
+                    offsetY = media.clientHeight / 2 - anchorY;
                     break;
                 case 90:
-                    offsetX = anchorY - this.image.current.clientHeight / 2;
-                    offsetY = this.image.current.clientWidth / 2 - anchorX;
+                    offsetX = anchorY - media.clientHeight / 2;
+                    offsetY = media.clientWidth / 2 - anchorX;
                     break;
                 case 180:
-                    offsetX = anchorX - this.image.current.clientWidth / 2;
-                    offsetY = anchorY - this.image.current.clientHeight / 2;
+                    offsetX = anchorX - media.clientWidth / 2;
+                    offsetY = anchorY - media.clientHeight / 2;
                     break;
                 case 270:
-                    offsetX = this.image.current.clientHeight / 2 - anchorY;
-                    offsetY = anchorX - this.image.current.clientWidth / 2;
+                    offsetX = media.clientHeight / 2 - anchorY;
+                    offsetY = anchorX - media.clientWidth / 2;
             }
 
             // Apply the zoom and offset
@@ -319,7 +341,7 @@ export default class ImageView extends React.Component<IProps, IState> {
     }
 
     private onWheel = (ev: WheelEvent): void => {
-        if (ev.target === this.image.current) {
+        if (ev.target === this.media) {
             ev.stopPropagation();
             ev.preventDefault();
 
@@ -577,6 +599,7 @@ export default class ImageView extends React.Component<IProps, IState> {
             );
         }
 
+        const isVideo = this.isVideo;
         const image = (
             <div
                 className="mx_ImageView_image_wrapper"
@@ -593,8 +616,8 @@ export default class ImageView extends React.Component<IProps, IState> {
                 )}
                 {/* Hidden rather than removed: the load listener added on mount must stay on this element */}
                 <img
-                    src={this.props.src ?? undefined}
-                    hidden={this.props.src === null}
+                    src={isVideo ? undefined : (this.props.src ?? undefined)}
+                    hidden={isVideo || this.props.src === null}
                     style={style}
                     alt={this.props.name}
                     ref={this.image}
@@ -602,6 +625,24 @@ export default class ImageView extends React.Component<IProps, IState> {
                     draggable={true}
                     onMouseDown={this.onStartMoving}
                 />
+                {/* Haven: a video shown as a GIF loops silently, as a GIF image would. */}
+                {isVideo && (
+                    <video
+                        src={this.props.src ?? undefined}
+                        hidden={this.props.src === null}
+                        style={style}
+                        aria-label={this.props.name}
+                        ref={this.video}
+                        className={`mx_ImageView_image ${transitionClassName}`}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        disablePictureInPicture
+                        onLoadedMetadata={this.imageLoaded}
+                        onMouseDown={this.onStartMoving}
+                    />
+                )}
             </div>
         );
 

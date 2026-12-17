@@ -110,7 +110,10 @@ export function VideoBodyFactory({
     mediaEventHelper,
     forExport,
     inhibitInteraction,
-}: Readonly<Pick<IBodyProps, "mxEvent" | "mediaEventHelper" | "forExport" | "inhibitInteraction">>): JSX.Element {
+    permalinkCreator,
+}: Readonly<
+    Pick<IBodyProps, "mxEvent" | "mediaEventHelper" | "forExport" | "inhibitInteraction" | "permalinkCreator">
+>): JSX.Element {
     const { timelineRenderingType } = useContext(RoomContext);
     const [mediaVisible, setMediaVisible] = useMediaVisible(mxEvent);
     const videoRef = useRef<HTMLVideoElement>(null);
@@ -125,6 +128,8 @@ export function VideoBodyFactory({
                 mediaVisible,
                 onPreviewClick: (): void => setMediaVisible(true),
                 videoRef,
+                timelineRenderingType,
+                permalinkCreator,
             }),
     );
 
