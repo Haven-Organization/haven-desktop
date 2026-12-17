@@ -16,8 +16,10 @@ export function runPopoutPage(win: Window): void {
     const opener: Window | null = win.opener;
     let frame: HTMLIFrameElement | null = null;
 
-    const toOpener = (message: FromPopout): void => {
-        if (opener && !opener.closed) opener.postMessage(message, win.location.origin);
+    const toOpener = (message: FromPopout, ports: readonly MessagePort[] = []): void => {
+        if (!opener || opener.closed) return;
+        if (ports.length) opener.postMessage(message, win.location.origin, [...ports]);
+        else opener.postMessage(message, win.location.origin);
     };
 
     if (!opener) {
@@ -27,7 +29,7 @@ export function runPopoutPage(win: Window): void {
 
     win.addEventListener("message", (ev: MessageEvent) => {
         if (frame && ev.source === frame.contentWindow) {
-            toOpener({ [POPOUT_MESSAGE_KEY]: "in", data: ev.data });
+            toOpener({ [POPOUT_MESSAGE_KEY]: "in", data: ev.data }, ev.ports);
             return;
         }
         // Only Haven's own main window drives this page.

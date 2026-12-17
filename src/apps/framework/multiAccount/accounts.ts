@@ -22,6 +22,7 @@ import {
     REFRESH_TOKEN_STORAGE_KEY,
     tryDecryptToken,
 } from "../../../../element-web/apps/web/src/utils/tokens/tokens";
+import { clearSealedWidgetStorage } from "../widgetApps/sealedWidgetStorage";
 
 export const MULTI_ACCOUNT_LAB = "feature_haven_multi_account";
 
@@ -362,6 +363,7 @@ export async function removeAccount(userId: string): Promise<void> {
 }
 
 async function forget(account: StoredAccount): Promise<void> {
+    await clearSealedWidgetStorage(account.userId);
     await deleteDatabases(account.dbPrefix);
     await StorageAccess.idbDelete("account", SNAPSHOT_KEY_PREFIX + account.userId).catch(() => {});
     if (account.deviceId) await destroyPickleKey(account.userId, account.deviceId).catch(() => {});

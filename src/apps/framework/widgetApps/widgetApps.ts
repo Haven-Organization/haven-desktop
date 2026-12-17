@@ -51,7 +51,7 @@ export interface WidgetAppEntry {
     /** Bundled, and may ask to act as the user in worlds (worldRelay/relay.ts). Only ever from the host's config. */
     worldRelay?: true;
     /**
-     * Bundled, and served from Haven's own copy of a bridge's widget (bundledApps.ts): the widget's
+     * Bundled, and run from Haven's own copy of a bridge's widget (bundledApps.ts): the widget's
      * name. Only ever from the host's config.
      */
     bridgeWidget?: string;

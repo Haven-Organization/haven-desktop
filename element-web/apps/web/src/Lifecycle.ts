@@ -78,6 +78,7 @@ import {
     restoreAllSnapshots,
     takeOverAfterSignOut,
 } from "../../../../src/apps/framework/multiAccount/accounts";
+import { clearSealedWidgetStorage } from "../../../../src/apps/framework/widgetApps/sealedWidgetStorage";
 import { stopSecondarySync } from "../../../../src/apps/framework/multiAccount/secondarySync";
 import { CallStore } from "./stores/CallStore.ts";
 import { ModuleApi } from "./modules/Api.ts";
@@ -1264,6 +1265,8 @@ export async function clearStorage(opts?: { deleteEverything?: boolean }): Promi
 
     // Clear this before awaiting anything, so that we cannot wipe data stored for a login started in the meantime
     window.sessionStorage?.clear();
+    // Haven: the sign-ins the bridge widgets kept for this account.
+    const widgetStorageCleared = clearSealedWidgetStorage(window.localStorage?.getItem("mx_user_id") ?? null);
 
     if (window.localStorage) {
         // get the currently defined device language, if set, so we can restore it later
@@ -1320,6 +1323,8 @@ export async function clearStorage(opts?: { deleteEverything?: boolean }): Promi
             }
         }
     }
+
+    await widgetStorageCleared;
 
     // create a temporary client to clear out the persistent stores.
     const cli = createMatrixClient({

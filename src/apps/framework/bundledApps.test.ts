@@ -3,11 +3,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { config } = vi.hoisted(() => ({
-    config: { list: [] as unknown[], off: "", bridgeWidgetsUrl: undefined as string | undefined },
+    config: { list: [] as unknown[], off: "" },
 }));
 vi.mock("./config", () => ({
     getBundledAppsConfig: () => config.list,
-    getBridgeWidgetsUrl: () => config.bridgeWidgetsUrl,
     isAppEnabled: (id: string) => id !== config.off,
 }));
 vi.mock("../../../element-web/apps/web/src/customisations/Media", () => ({
@@ -22,7 +21,6 @@ describe("bundled apps", () => {
     beforeEach(() => {
         config.off = "";
         config.list = [];
-        config.bridgeWidgetsUrl = undefined;
         delete (window as { electron?: unknown }).electron;
     });
 
@@ -79,23 +77,14 @@ describe("bundled apps", () => {
             expect(widget.content.waitForIframeLoad).toBe(false);
         });
 
-        it("open the copy at haven.bridge_widgets_url on the web", () => {
-            config.bridgeWidgetsUrl = "https://{name}.widgets.example/bridge-widgets/{name}";
+        it("open Haven's own copy on the web, telling its server nothing about the user", () => {
             config.list = [entry];
-            expect(getBundledWidgets()[0].content.url).toBe(
-                "https://bluesky.widgets.example/bridge-widgets/bluesky/index.html?user=$matrix_user_id&theme=$theme",
+            const [widget] = getBundledWidgets();
+            expect(widget.content.url).toBe(
+                `${new URL("bridge-widgets/bluesky/index.html", window.location.href)}#user=$matrix_user_id&theme=$theme`,
             );
-        });
-
-        it("open the bridge's own page without a copy on another origin", () => {
-            config.list = [entry];
-            expect(getBundledWidgets()[0].content.url).toBe(hosted);
-            expect(getBundledWidgets()[0].bridgeWidget).toBeUndefined();
-            expect(getBundledWidgets()[0].content.waitForIframeLoad).toBeUndefined();
-
-            config.bridgeWidgetsUrl = "/bridge-widgets/{name}/";
-            config.list = [{ ...entry }];
-            expect(getBundledWidgets()[0].content.url).toBe(hosted);
+            expect(widget).toMatchObject({ bridgeWidget: "bluesky", hostedUrl: hosted });
+            expect(widget.content.waitForIframeLoad).toBe(false);
         });
 
         it("ignore a bundle that isn't a widget name", () => {

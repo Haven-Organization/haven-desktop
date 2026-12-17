@@ -54,10 +54,15 @@ export interface PopOutRequest {
  * contentWindow to post to and a "load" event. Posting goes to the pop-out window instead.
  */
 class RelayFrame extends EventTarget {
-    public src = "";
     public readonly contentWindow: { postMessage(data: unknown, targetOrigin: string): void };
 
-    public constructor(post: (message: ToPopout) => void) {
+    /** Set for a sealed widget (widgetApps/sealedWidget.ts), which takes its messages itself. */
+    public onWidgetMessage?: (data: unknown, ports: readonly MessagePort[]) => void;
+
+    public constructor(
+        public src: string,
+        post: (message: ToPopout) => void,
+    ) {
         super();
         this.contentWindow = {
             postMessage: (data, targetOrigin): void => post({ [POPOUT_MESSAGE_KEY]: "out", data, targetOrigin }),
@@ -128,7 +133,7 @@ export class WidgetPopoutStore {
         const entry: Entry = {
             request,
             popup: opened,
-            frame: new RelayFrame((message) => this.post(opened, message)),
+            frame: new RelayFrame(request.src, (message) => this.post(opened, message)),
             messaging: null,
             readyTimer: setTimeout(() => {
                 if (this.entries.get(request.uid) !== entry || entry.messaging) return;
@@ -201,12 +206,17 @@ export class WidgetPopoutStore {
                 entry.frame.dispatchEvent(new Event("load"));
                 return;
             case "in": {
+                const { data } = message as { data: unknown };
+                if (entry.frame.onWidgetMessage) {
+                    entry.frame.onWidgetMessage(data, ev.ports ?? []);
+                    return;
+                }
                 // Hand the widget's message to the connection's transport, as if the widget had
                 // posted it to this window directly, the way it does when embedded.
                 const transport = entry.messaging?.widgetApi?.transport as
                     | { handleMessage?: (ev: { data: unknown }) => void }
                     | undefined;
-                transport?.handleMessage?.({ data: (message as { data: unknown }).data });
+                transport?.handleMessage?.({ data });
                 return;
             }
             case "closing":

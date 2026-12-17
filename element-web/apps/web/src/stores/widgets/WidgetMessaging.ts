@@ -63,6 +63,11 @@ import { UPDATE_EVENT } from "../AsyncStore";
 // haven patch: widgets in the user's apps
 import { runningWidgetApp, type RunningWidgetApp } from "../../../../../../src/apps/framework/widgetApps/runningWidget";
 import { startWorldRelay } from "../../../../../../src/apps/framework/worldRelay/host";
+import {
+    connectSealedWidget,
+    isSealedWidgetPage,
+    sealedFrameUrl,
+} from "../../../../../../src/apps/framework/widgetApps/sealedWidget";
 import { bindWidgetSource } from "../../../../../../src/apps/framework/widgetApps/widgetSource";
 import {
     hookCreateProfile,
@@ -198,6 +203,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
     private readonly virtual: boolean;
     // haven patch: set when the widget is one of the user's apps, with a room of the user's choosing or none
     private readonly havenApp?: RunningWidgetApp;
+    private readonly havenSealed?: string; // haven patch: a bridge widget run from Haven's own files, by name
     private havenStopRelay?: () => void; // haven patch
     private havenUnbindSource?: () => void; // haven patch
     private readonly themeWatcher = new ThemeWatcher();
@@ -218,6 +224,7 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         this.virtual = isAppWidget(options.app) && options.app.eventId === undefined;
         this.stickyPromise = options.stickyPromise;
         this.havenApp = runningWidgetApp(options.app); // haven patch
+        if (isSealedWidgetPage(options.app.url)) this.havenSealed = this.havenApp?.bridgeWidget; // haven patch
     }
 
     private _widgetApi: ClientWidgetApi | null = null;
@@ -260,6 +267,14 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
         };
         const templated = this.widget.getCompleteUrl(defaults, opts?.asPopout);
 
+        // haven patch: a sealed widget takes them after the "#"
+        if (this.havenSealed) {
+            return sealedFrameUrl(templated, {
+                widgetId: this.widget.id,
+                parentUrl: window.location.href.split("#", 2)[0],
+            });
+        }
+
         const parsed = new URL(templated);
 
         // Add in some legacy support sprinkles (for non-popout widgets)
@@ -288,7 +303,12 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
     private onOpenModal = async (ev: CustomEvent<IModalWidgetOpenRequest>): Promise<void> => {
         ev.preventDefault();
         // haven patch: an app with a world relay asks through that: a dialog of its own could pass for Haven's
-        if (!this.havenApp?.relayOrigin && ModalWidgetStore.instance.canOpenModalWidget()) {
+        // and a sealed widget has no dialogs
+        if (
+            !this.havenApp?.relayOrigin &&
+            !this.havenSealed &&
+            ModalWidgetStore.instance.canOpenModalWidget()
+        ) {
             ModalWidgetStore.instance.openModalWidget(
                 ev.detail.data,
                 this.widget,
@@ -334,9 +354,12 @@ export class WidgetMessaging extends TypedEventEmitter<WidgetMessagingEvent, Wid
 
         this.widgetApi = new ClientWidgetApi(this.widget, iframe, driver);
         // haven patch: a bridge widget built into Haven, allowed more, hears only from its own frame
-        this.havenUnbindSource = bindWidgetSource(this.widgetApi, iframe, {
-            ownFrameOnly: !!this.havenApp?.bridgeWidget,
-        });
+        this.havenUnbindSource = this.havenSealed
+            ? connectSealedWidget(this.widgetApi, iframe, {
+                  name: this.havenSealed,
+                  userId: this.client.getSafeUserId(),
+              })
+            : bindWidgetSource(this.widgetApi, iframe, { ownFrameOnly: !!this.havenApp?.bridgeWidget });
         this.widgetApi.once("ready", () => {
             this.themeWatcher.start();
             this.themeWatcher.on(ThemeWatcherEvent.Change, this.onThemeChange);

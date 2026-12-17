@@ -8,7 +8,9 @@
  *
  * The widget's own messages are relayed as they are: the pop-out window forwards what the widget
  * sends ("in"), and sends the widget what Haven's main window hands it ("out"), so to the widget
- * the pop-out window is the parent it talks to, the same as Haven is when it's embedded.
+ * the pop-out window is the parent it talks to, the same as Haven is when it's embedded. Ports the
+ * widget sends with a message are passed on with it: a sealed widget (widgetApps/sealedWidget.ts)
+ * then talks to Haven's main window through its port, not through these.
  */
 
 export const POPOUT_MESSAGE_KEY = "havenWidgetPopout";

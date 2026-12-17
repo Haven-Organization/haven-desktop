@@ -61,6 +61,7 @@ import { SDKContext } from "../../../contexts/SDKContext.ts";
 // haven patch: pop widgets out into Haven's own window, still connected to the client
 import { WidgetPopoutStore } from "../../../../../../../src/apps/framework/widgetPopout/WidgetPopoutStore";
 import { isBundledWidgetApp, runningWidgetApp } from "../../../../../../../src/apps/framework/widgetApps/runningWidget";
+import { isSealedWidgetPage, SEALED_SANDBOX } from "../../../../../../../src/apps/framework/widgetApps/sealedWidget";
 import { AddToAppsButton } from "../../../../../../../src/apps/framework/widgetApps/AddToAppsButton";
 import {
     WidgetPoppedOut,
@@ -79,8 +80,11 @@ export const sandboxFlags =
 
 // haven patch: what widgets the host bundles may do besides (Buzzar captures the mouse for looking around)
 const bundledSandboxFlags = `${sandboxFlags} allow-pointer-lock`;
-export const havenSandboxFlags = (app: object): string =>
-    isBundledWidgetApp(app) ? bundledSandboxFlags : sandboxFlags;
+export const havenSandboxFlags = (app: object): string => {
+    // The bridge widgets' files are on Haven's own address, so whatever runs them runs them sealed.
+    if (isSealedWidgetPage((app as { url?: unknown }).url)) return SEALED_SANDBOX;
+    return isBundledWidgetApp(app) ? bundledSandboxFlags : sandboxFlags;
+};
 
 // Additional iframe feature permissions
 // (see - https://sites.google.com/a/chromium.org/dev/Home/chromium-security/deprecating-permissions-in-cross-origin-iframes and https://wicg.github.io/feature-policy/)

@@ -38,33 +38,29 @@ fi
 command -v git >/dev/null || { echo "Bridge widgets need git" >&2; exit 1; }
 command -v "$PYTHON" >/dev/null || { echo "Bridge widgets need Python 3 ($PYTHON); set HAVEN_PYTHON" >&2; exit 1; }
 
-# One line per widget: name, repo, live origins (space-separated).
+# One line per widget: name, repo.
 manifest_entries() {
     "$PYTHON" - "$MANIFEST" <<'EOF'
 import json, sys
 for name, e in json.load(open(sys.argv[1])).items():
     if name.startswith("/"): continue
     if not name.isalnum() or not name.islower(): sys.exit(f"bad widget name {name!r}")
-    print(name, e["repo"], " ".join(e["live"]), sep="\t")
+    print(name, e["repo"], sep="\t")
 EOF
 }
 
-# export <checkout> <out dir> <live origins...>
+# export <checkout> <out dir>
+# Without --live: the page only ever runs the code exported here, not its bridge's current page.
 export_widget() {
     local src=$1 out=$2
-    shift 2
-    local live=() origin
-    for origin in "$@"; do live+=(--live "$origin"); done
-    (cd "$src" && PYTHONPATH="$src" "$PYTHON" -m bridge.widget_export "$out" "${live[@]}")
+    (cd "$src" && PYTHONPATH="$src" "$PYTHON" -m bridge.widget_export "$out")
     [ -f "$out/index.html" ] || { echo "The export in $out has no index.html" >&2; exit 1; }
 }
 
 mkdir -p "$DEST" "$CACHE"
 wanted=()
-while IFS=$'\t' read -r name repo live; do
+while IFS=$'\t' read -r name repo; do
     wanted+=("$name")
-    # shellcheck disable=SC2086
-    set -- $live
     var="HAVEN_BRIDGE_WIDGET_SRC_${name^^}"
     local_src=${!var:-}
     WORK=$(mktemp -d)
@@ -76,7 +72,7 @@ while IFS=$'\t' read -r name repo live; do
     if [ -n "$local_src" ]; then
         local_src=$(cd "$local_src" && pwd)
         echo "Bridge widgets: $name from $local_src ($(git -C "$local_src" log -1 --format=%h 2>/dev/null || echo '?'), as checked out)"
-        export_widget "$local_src" "$WORK/export" "$@"
+        export_widget "$local_src" "$WORK/export"
         source_line="local checkout $local_src at $(git -C "$local_src" rev-parse HEAD 2>/dev/null || echo unknown)"
         from="$WORK/export"
     else
@@ -85,13 +81,14 @@ while IFS=$'\t' read -r name repo live; do
             echo "Bridge widgets: couldn't get the latest commit of $repo" >&2
             exit 1
         fi
-        from="$CACHE/$name/$commit"
+        # "-bundled": ones cached by commit alone could still run their bridge's current page.
+        from="$CACHE/$name/$commit-bundled"
         if [ ! -f "$from/index.html" ]; then
             echo "Bridge widgets: exporting $name from $repo at $commit"
             git init --quiet "$WORK/src"
             git -C "$WORK/src" fetch --quiet --depth 1 "$repo" "$commit"
             git -C "$WORK/src" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
-            export_widget "$WORK/src" "$WORK/export" "$@"
+            export_widget "$WORK/src" "$WORK/export"
             mkdir -p "$CACHE/$name"
             rm -rf "$from"
             mv "$WORK/export" "$from"
@@ -106,11 +103,13 @@ while IFS=$'\t' read -r name repo live; do
     "$PYTHON" - "$MANIFEST" "$name" "$DEST/$name/config.json" <<'EOF'
 import json, sys
 config = json.load(open(sys.argv[1]))[sys.argv[2]]["config"]
+# On the web they're on Haven's own address, where they may only run sealed off from it.
+config["sealed_only"] = True
 with open(sys.argv[3], "w") as f:
     json.dump(config, f, indent=4)
     f.write("\n")
 EOF
-    printf 'Exported from %s\nlive: %s\n' "$source_line" "$*" > "$DEST/$name/SOURCE.txt"
+    printf 'Exported from %s\n' "$source_line" > "$DEST/$name/SOURCE.txt"
     rm -rf "$WORK"
 done < <(manifest_entries)
 

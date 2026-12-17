@@ -137,23 +137,14 @@ instead of its `url`:
 ```
 
 `bundle` is the widget's name in the build: `fediverse`, `bluesky` or `nostr`. `url` is still
-needed: it's the bridge's own page, opened where Haven's copy can't be (see below), and copies of
-that page in rooms count as this app, showing once in the user's apps. Which bridges the copy uses
-is set when it's built, not here.
+needed: copies of that page in rooms count as this app, showing once in the user's apps. Which
+bridges the copy uses is set when it's built, not here.
 
-The desktop app serves each copy from an origin of its own. The web app needs them on a site other
-than Haven's, as widgets can reach the storage of the site they're on. Serve the build's
-`bridge-widgets/` folder from one and point Haven at it:
-
-```json
-"haven": {
-    "bridge_widgets_url": "https://{name}.widgets.example.org/bridge-widgets/{name}/"
-}
-```
-
-`{name}` is replaced by the widget's name, so with a wildcard DNS record and certificate each widget
-gets a hostname of its own; a single hostname without `{name}` works too. On Haven's own origin it's
-ignored. Without it, the web app opens each app's `url`.
+The desktop app serves each copy from an origin of its own. The web app runs it from its own files,
+in a frame sealed off from Haven: it can't reach Haven's storage or the user's session, and Haven
+keeps what it needs to remember (sign-ins to other networks, for example) in the browser, separately
+for each Matrix account, until that account signs out. There's nothing to set up. Earlier versions
+served the copies from another site, given as `haven.bridge_widgets_url`, which is now ignored.
 
 ## Blockquote style
 

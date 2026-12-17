@@ -58,8 +58,8 @@ repos, every time `./scripts/setup.sh` or `pnpm dist` runs, so a build always ha
 widgets. For each widget listed in `scripts/bridge-widgets.json`, that script:
 
 1. asks the bridge's repo (`repo`) for the latest commit on its default branch, and checks it out;
-2. runs the bridge's own export, `python -m bridge.widget_export <out> --live <origin> ...`, with
-   the origins in `live` (it needs only Python's standard library);
+2. runs the bridge's own export, `python -m bridge.widget_export <out>` (it needs only Python's
+   standard library);
 3. puts the result in `element-web/apps/web/res/bridge-widgets/<name>/` (not tracked by git), with a
    `config.json` written from that widget's `config` in the same file, and a `SOURCE.txt` saying
    what it was made from.
@@ -75,12 +75,6 @@ Each export is a page (`index.html`), the code it runs (`page/loader.js` and fil
 of their content), its fonts, and a `README.txt` from the bridge that explains its `config.json`
 in full. What Haven sets there:
 
-- `live`: users of these homeservers run their bridge's current page in the bundled one, so fixes
-  to the widget reach them without a new Haven release. If the bridge doesn't answer within 3
-  seconds, or its page fails to load or start, they get the bundled page. Only the origins given to
-  the export with `--live` can ever be loaded live: they're baked into the page's
-  Content-Security-Policy. To add a bridge here, add it to both `live` lists in
-  `scripts/bridge-widgets.json`.
 - `bridges`: which bridge the page signs in to, by the user's homeserver. Users of the homeservers
   with a bridge of their own sign in to it straight away. Everyone else starts without a bridge,
   browsing the networks directly. Sign In lets them pick their own homeserver, when its
@@ -88,6 +82,10 @@ in full. What Haven sets there:
   server or bridge address. The `"servers": ["*"]` entry (`"sign_in": "ask"`) only keeps users
   who signed in through it before signed in, so leave it in place.
 - `instances` (Fediverse only): the instances Home lists to start with.
+
+Everyone runs the copy Haven was built with. The bridges' export can also have a copy run its
+bridge's current page instead (`live` in its README), which Haven doesn't use, on the web or the
+desktop: changes to the widgets reach users with a new build of Haven.
 
 The widget signs in with the same OpenID token the bridge's own widget asks for. Haven gives it
 without asking the user, as it's part of Haven.
@@ -110,12 +108,12 @@ checkout's own `res/bridge-widgets/`, so run `./scripts/fetch-bridge-widgets.sh`
 left. Then leave `bundle` out of the apps in `config.json` (see below), or the desktop app has
 nothing to open for them.
 
-**Each widget has to run on an origin other than Haven's.** Widgets are given
-`allow-same-origin`, so on Haven's own origin one could read Haven's storage, the user's session
-included. The desktop app serves each from an origin of its own, `haven-widget://<name>/`. The web
-app needs them served from another site, given as `haven.bridge_widgets_url` in `config.json`;
-without it, the web app opens the bridges' own hosted pages instead. See
-[configure.md](configure.md#bridge-widgets) for the config.
+**Widgets never run with Haven's own origin.** On it, one could read Haven's storage, the user's
+session included. The desktop app serves each from an origin of its own, `haven-widget://<name>/`.
+The web app serves them with its other files, at `bridge-widgets/<name>/`, and runs them in a frame
+without `allow-same-origin`; `"sealed_only": true` in each widget's `config.json` has its page refuse
+to run any other way. To serve a copy from a site of its own, for other apps to use, take
+`sealed_only` out. See [configure.md](configure.md#bridge-widgets) for the config.
 
 ## Build options
 
