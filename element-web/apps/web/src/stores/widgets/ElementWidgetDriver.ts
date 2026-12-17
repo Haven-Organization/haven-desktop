@@ -908,6 +908,15 @@ export class ElementWidgetDriver extends WidgetDriver {
     public async uploadFile(file: XMLHttpRequestBodyInit): Promise<{ contentUri: string }> {
         const client = MatrixClientPeg.safeGet();
 
+        // haven patch: a file picked in a widget's frame is only readable by that frame's process when
+        // it's walled off from ours (another site, or a sandbox without allow-same-origin). Uploading
+        // it as it is, through our service worker, makes Chromium kill our whole tab. So upload a copy.
+        if (file instanceof Blob) {
+            const { type } = file;
+            const bytes = await file.arrayBuffer();
+            file = file instanceof File ? new File([bytes], file.name, { type }) : new Blob([bytes], { type });
+        }
+
         const uploadResult = await client.uploadContent(file);
 
         return { contentUri: uploadResult.content_uri };

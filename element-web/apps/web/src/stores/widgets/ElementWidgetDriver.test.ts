@@ -160,7 +160,10 @@ describe("ElementWidgetDriver", () => {
                 "org.matrix.msc2762.send.state_event:m.room.member#@fediverse:example.org",
             ];
             expect(await driver.validateCapabilities(new Set(asked))).toEqual(new Set());
-            expect(dialog).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ requestedCapabilities: new Set(asked) }));
+            expect(dialog).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.objectContaining({ requestedCapabilities: new Set(asked) }),
+            );
         });
 
         it("doesn't let a room widget with its id and URL have any of it", async () => {
@@ -1071,6 +1074,24 @@ describe("ElementWidgetDriver", () => {
             });
 
             expect(client.uploadContent).toHaveBeenCalledWith("data");
+        });
+
+        // haven patch
+        it("uploads a copy of a picked file, which may only be readable by the widget's process", async () => {
+            client.uploadContent.mockResolvedValue({ content_uri: "mxc://..." });
+            const picked = new File(["picture"], "cat.png", { type: "image/png" });
+            await driver.uploadFile(picked);
+
+            const uploaded = client.uploadContent.mock.lastCall![0] as File;
+            expect(uploaded).not.toBe(picked);
+            expect([uploaded.name, uploaded.type, await uploaded.text()]).toEqual(["cat.png", "image/png", "picture"]);
+
+            const blob = new Blob(["data"], { type: "text/plain" });
+            await driver.uploadFile(blob);
+            const uploadedBlob = client.uploadContent.mock.lastCall![0] as Blob;
+            expect(uploadedBlob).not.toBe(blob);
+            expect(uploadedBlob).not.toBeInstanceOf(File);
+            expect([uploadedBlob.type, await uploadedBlob.text()]).toEqual(["text/plain", "data"]);
         });
     });
 
