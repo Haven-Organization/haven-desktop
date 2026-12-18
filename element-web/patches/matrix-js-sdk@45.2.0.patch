@@ -93,3 +93,21 @@ index f91afa64e464d53cf9c973a4cc1e0d5e95f8b0be..103d1568fc927a92f222a5a078be406b
  function getOrCreate<K, V>(m: Map<K, V>, key: K, createFn: () => V): V {
      const found = m.get(key);
      if (found) {
+diff --git a/src/sync.ts b/src/sync.ts
+--- a/src/sync.ts
++++ b/src/sync.ts
+@@ -1372,9 +1372,13 @@
+                     // which we'll try to paginate but not get any new events (which
+                     // will stop us linking the empty timeline into the chain).
+                     //
++                    // Haven: only an event in the live timeline counts. One in another timeline (such
++                    // as one loaded to jump to an event) isn't where the rest is added, so taking it as
++                    // a sign there's no gap put the new events after an older, unrelated stretch of the
++                    // live timeline, which that other timeline was then linked to.
+                     for (let i = timelineEvents.length - 1; i >= 0; i--) {
+                         const eventId = timelineEvents[i].getId()!;
+-                        if (room.getTimelineForEvent(eventId)) {
++                        if (room.getTimelineForEvent(eventId) === room.getLiveTimeline()) {
+                             this.syncOpts.logger.debug(`Already have event ${eventId} in limited sync - not resetting`);
+                             limited = false;
+ 
