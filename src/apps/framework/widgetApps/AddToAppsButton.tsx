@@ -2,7 +2,8 @@
  * Haven apps framework - "Add to Apps" button for a room widget
  *
  * Shown in a widget's title bar (AppTile.tsx) and on its row in the room's Extensions list
- * (ExtensionsCard.tsx). Everyone can use it, not only people allowed to change the room's widgets,
+ * (ExtensionsCard.tsx). For a widget the host bundles, it adds the widget itself beside the bundled
+ * app. Everyone can use it, not only people allowed to change the room's widgets,
  * which is why it isn't in the widget's options menu: Element only shows that menu to them.
  */
 
@@ -20,7 +21,8 @@ import { isAppWidget } from "../../../../element-web/apps/web/src/stores/WidgetS
 import { widgetAppsEnabled } from "../registry";
 import { getBundledWidgets } from "../bundledApps";
 import { confirmRemoveFromApps } from "../removeFromApps";
-import { addWidgetApp, findWidgetAppFor, isWidgetPresent, useWidgetAppEntries } from "./widgetApps";
+import { setAppPinned } from "../pinnedApps";
+import { addWidgetApp, findWidgetAppFor, isWidgetPresent, updateWidgetApp, useWidgetAppEntries } from "./widgetApps";
 import { widgetAppName } from "./widgetAppName";
 import { runningWidgetApp } from "./runningWidget";
 
@@ -40,17 +42,24 @@ export function AddToAppsButton({ app, room, className, iconClassName }: Props):
     if (!widgetAppsEnabled() || !room || !isAppWidget(app) || app.eventId === undefined) return null;
     if (runningWidgetApp(app) || !isWidgetPresent(room, app.id)) return null;
     const widget = { roomId: room.roomId, widgetId: app.id, url: app.url };
-    // The host gives it to everyone already.
-    if (findWidgetAppFor(getBundledWidgets(), widget)) return null;
+    // The host bundles it, running its own copy: this adds the widget itself beside that.
+    const live = !!findWidgetAppFor(getBundledWidgets(), widget);
 
-    const added = findWidgetAppFor(entries, widget);
+    const found = findWidgetAppFor(entries, widget);
+    // A copy added some other way is merged into the bundled app, so it's out of sight: adding
+    // it here shows that copy beside the bundled app instead.
+    const merged = live && found && !found.keepSeparate ? found : undefined;
+    const added = merged ? undefined : found;
     const label = added ? "Remove from Apps" : "Add to Apps";
 
     const onClick = async (): Promise<void> => {
         setBusy(true);
         try {
             if (added) await confirmRemoveFromApps(client, added.id, widgetAppName(added));
-            else await addWidgetApp(client, room, app.id);
+            else if (merged) {
+                await updateWidgetApp(client, merged.id, { keepSeparate: true });
+                await setAppPinned(client, merged.id, true);
+            } else await addWidgetApp(client, room, app.id, live);
         } catch (e) {
             logger.error("Couldn't change the widget's place in Apps", e);
             Modal.createDialog(ErrorDialog, {

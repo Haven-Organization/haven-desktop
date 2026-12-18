@@ -75,4 +75,30 @@ describe("apps merged into the bundled one", () => {
         expect(ids(getLaunchableApps())).toEqual(["social", "widget:added", "widget:other"]);
         expect(shownPinnedIds(["widget:added"])).toEqual(["widget:added"]);
     });
+
+    it("shows a widget the user added on purpose beside the bundled one, named as the widget", () => {
+        client.accountData.set(WIDGET_APPS_EVENT_TYPE, {
+            widgets: [
+                {
+                    id: "widget:added",
+                    content: { type: "m.custom", url: ADDED_URL, name: "Bridge" },
+                    keep_separate: true,
+                },
+            ],
+        });
+        expect(getMergedAppIds().size).toBe(0);
+        expect(ids(getLaunchableApps())).toEqual(["social", "bundled:bridge", "widget:added"]);
+        expect(getApp("widget:added")?.name).toBe("Bridge (Widget)");
+        expect(getApp("bundled:bridge")?.name).toBe("Bridge");
+    });
+
+    it("doesn't call it the widget when it's the only one shown", () => {
+        hidden.add("bundled:bridge");
+        expect(getApp("widget:added")?.name).toBe("Bridge");
+        expect(getApp("widget:other")?.name).toBe("Other");
+        config.list = [];
+        resetBundledApps();
+        hidden.clear();
+        expect(getApp("widget:added")?.name).toBe("Bridge");
+    });
 });

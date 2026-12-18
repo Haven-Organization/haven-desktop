@@ -19,6 +19,7 @@ import { getWidgetAppEntries, isSameWidget, widgetAppHomeAction, type WidgetAppE
 import { widgetIdentity } from "./widgetTemplate";
 import { widgetAppName } from "./widgetAppName";
 import { bundledIconUrl } from "./runningWidget";
+import { isAppShownByUser } from "../appPreferences";
 
 // Lazy for the same reason as Social's view (see social/app.ts): this file is imported at boot by
 // the registry, and these pull in AppTile and the widget stores.
@@ -48,9 +49,20 @@ export function imageFor(client: MatrixClient, entry: WidgetAppEntry): string | 
     return entry.bundled ? bundledIconUrl(avatar) : undefined;
 }
 
+/**
+ * Whether the user's widget app is a widget the host also bundles, and the bundled app is shown:
+ * both are listed then, so the user's one is named as the widget it is.
+ */
+function hasShownBundledTwin(client: MatrixClient, entry: WidgetAppEntry): boolean {
+    if (entry.bundled) return false;
+    const identity = widgetIdentity(entry.content.url as string);
+    const twin = getBundledWidgets().find((b) => isSameWidget(b, identity));
+    return !!twin && isAppShownByUser(client, twin.id);
+}
+
 function appFor(client: MatrixClient, entry: WidgetAppEntry): HavenApp {
     const { id } = entry;
-    const name = widgetAppName(entry);
+    const name = hasShownBundledTwin(client, entry) ? `${widgetAppName(entry)} (Widget)` : widgetAppName(entry);
     const image = imageFor(client, entry);
     const cached = apps.get(id);
     if (cached && cached.name === name && cached.image === image) return cached;
@@ -72,13 +84,14 @@ function appFor(client: MatrixClient, entry: WidgetAppEntry): HavenApp {
 /**
  * The user's widget apps that are a widget the host also bundles, each with the bundled app's id.
  * Adding it from a room on a device whose Haven doesn't bundle it (another host, or Haven Android)
- * would otherwise show it twice.
+ * would otherwise show it twice. A live copy the user added on purpose (keepSeparate) isn't one.
  */
 export function getBundledDuplicates(client: MatrixClient | null | undefined): Map<string, string> {
     const duplicates = new Map<string, string>();
     if (!client) return duplicates;
     const bundled = getBundledWidgets();
     for (const entry of getWidgetAppEntries(client)) {
+        if (entry.keepSeparate) continue;
         const identity = widgetIdentity(entry.content.url as string);
         const match = bundled.find((b) => isSameWidget(b, identity));
         if (match) duplicates.set(entry.id, match.id);

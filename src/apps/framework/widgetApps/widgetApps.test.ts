@@ -9,6 +9,7 @@ import { PINNED_APPS_EVENT_TYPE } from "../pinnedApps";
 import { getAppSettings, setAppSettings } from "../appSettings";
 import {
     addWidgetApp,
+    updateWidgetApp,
     addWidgetToRoom,
     canAddWidgetToRoom,
     contentForRoom,
@@ -167,6 +168,15 @@ describe("widget apps", () => {
             stateTypes: [LEGACY_WIDGET_TYPE, WIDGET_TYPE],
         });
         expect(pinned(client)).toEqual([entry.id]);
+    });
+
+    it("keeps the live copy of a bundled widget apart, and remembers it", async () => {
+        await addWidgetApp(client, home.room, WIDGET_ID, true);
+        const entry = getWidgetAppEntries(client)[0];
+        expect(entry.keepSeparate).toBe(true);
+        await updateWidgetApp(client, entry.id, { defaultRoomId: OTHER_ID });
+        expect(getWidgetAppEntries(client)[0]).toMatchObject({ keepSeparate: true, defaultRoomId: OTHER_ID });
+        expect((await add()).keepSeparate).toBeUndefined();
     });
 
     it("is the same app for every room's copy", async () => {

@@ -57,6 +57,12 @@ export interface WidgetAppEntry {
     bridgeWidget?: string;
     /** The bridge's own page for a bridge widget, which copies of it in rooms are. */
     hostedUrl?: string;
+    /**
+     * Added on purpose from a room as the widget itself, though the host bundles it, so it's shown
+     * beside the bundled app instead of merged into it (getBundledDuplicates): it runs from the
+     * bridge's own server, for trying a bridge's changes without rebuilding Haven.
+     */
+    keepSeparate?: true;
 }
 
 const str = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -86,6 +92,7 @@ function entryFrom(value: unknown): WidgetAppEntry | undefined {
             ? e.state_types.filter((t): t is string => WIDGET_STATE_TYPES.includes(t))
             : undefined,
         defaultRoomId: str(e.default_room_id),
+        ...(e.keep_separate === true ? { keepSeparate: true as const } : {}),
     };
 }
 
@@ -98,6 +105,7 @@ function stored(entry: WidgetAppEntry): Record<string, unknown> {
         linked: linked && { room_id: linked.roomId, widget_id: linked.widgetId, room_name: linked.roomName },
         state_types: entry.stateTypes,
         default_room_id: entry.defaultRoomId,
+        keep_separate: entry.keepSeparate,
     };
 }
 
@@ -217,7 +225,12 @@ function changeWidgets(client: MatrixClient, change: (widgets: unknown[]) => unk
 }
 
 /** Adds the room's widget to the user's apps, and pins it to the space bar. */
-export async function addWidgetApp(client: MatrixClient, room: Room, widgetId: string): Promise<void> {
+export async function addWidgetApp(
+    client: MatrixClient,
+    room: Room,
+    widgetId: string,
+    keepSeparate = false,
+): Promise<void> {
     const ev = getWidgetStateEvent(room, widgetId);
     const content = ev ? contentOfStateEvent(ev) : undefined;
     if (!ev || !content?.url) throw new Error(`Room ${room.roomId} has no widget ${widgetId}`);
@@ -231,6 +244,7 @@ export async function addWidgetApp(client: MatrixClient, room: Room, widgetId: s
         ),
         // One that says which room it's in starts in the room it came from.
         defaultRoomId: usesRoomId(content) ? room.roomId : undefined,
+        ...(keepSeparate ? { keepSeparate: true as const } : {}),
     };
     await changeWidgets(client, (widgets) => [...widgets.filter((w) => !hasId(w, entry.id)), stored(entry)]);
     await setAppPinned(client, entry.id, true);
