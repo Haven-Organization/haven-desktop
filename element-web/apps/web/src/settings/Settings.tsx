@@ -251,6 +251,7 @@ export interface Settings {
     "feature_msc4589_formatted_displaynames": IFeature;
     "feature_haven_multi_account": IFeature;
     "Haven.secondarySyncMethod": IBaseSetting<"sliding" | "legacy">;
+    "Haven.dmSoleOwner": IBaseSetting<boolean>;
     "feature_user_status": IFeature;
     "feature_login_with_qr": IFeature;
     // These are in the feature namespace but aren't actually features
@@ -592,6 +593,11 @@ export const SETTINGS: Settings = {
     "Haven.secondarySyncMethod": {
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS,
         default: "sliding",
+    },
+    // Haven: the new-DM screen's "Make me the only owner" toggle, remembered for the next DM.
+    "Haven.dmSoleOwner": {
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS,
+        default: false,
     },
     "mediaPreviewConfig": {
         controller: new MediaPreviewConfigController(),

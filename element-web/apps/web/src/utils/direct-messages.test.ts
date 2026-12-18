@@ -213,7 +213,16 @@ describe("direct-messages", () => {
 
                 await dmModule.createRoomFromLocalRoom(mockClient, localRoom);
 
-                expect(startDm).toHaveBeenCalledWith(mockClient, localRoom.targets, false, encrypted);
+                expect(startDm).toHaveBeenCalledWith(mockClient, localRoom.targets, false, encrypted, false);
+            });
+
+            it("passes localRoom.soleOwner through to startDm", async () => {
+                localRoom.encrypted = false;
+                localRoom.soleOwner = true;
+
+                await dmModule.createRoomFromLocalRoom(mockClient, localRoom);
+
+                expect(startDm).toHaveBeenCalledWith(mockClient, localRoom.targets, false, false, true);
             });
         });
     });

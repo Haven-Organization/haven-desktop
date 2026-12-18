@@ -273,13 +273,50 @@ exports[`RoomView > for a local room > in state ERROR > should match the snapsho
                     </span>
                   </div>
                 </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        class="_input"
+                        id="react-use-id-3"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="react-use-id-3"
+                    >
+                      Make me the only owner
+                    </label>
+                    <span
+                      class="_message _help-message"
+                      id="radix-react-use-id-4"
+                    >
+                      When off, you both get full control of the conversation. When on, they join as a regular member and only you can change its settings.
+                    </span>
+                  </div>
+                </div>
               </form>
             </ol>
           </div>
         </div>
       </div>
       <div
-        aria-labelledby="react-use-id-3"
+        aria-labelledby="react-use-id-5"
         class="_banner"
         data-type="critical"
         role="status"
@@ -305,7 +342,7 @@ exports[`RoomView > for a local room > in state ERROR > should match the snapsho
         >
           <p
             class="_typography _font-body-md-medium _title"
-            id="react-use-id-3"
+            id="react-use-id-5"
           >
             Could not start a chat with this user
           </p>
@@ -536,6 +573,43 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
                     </span>
                   </div>
                 </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        class="_input"
+                        id="react-use-id-3"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="react-use-id-3"
+                    >
+                      Make me the only owner
+                    </label>
+                    <span
+                      class="_message _help-message"
+                      id="radix-react-use-id-4"
+                    >
+                      When off, you both get full control of the conversation. When on, they join as a regular member and only you can change its settings.
+                    </span>
+                  </div>
+                </div>
               </form>
             </ol>
           </div>
@@ -557,7 +631,7 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
             >
               <svg
                 aria-label="Messages in this room are not end-to-end encrypted"
-                aria-labelledby="react-use-id-3"
+                aria-labelledby="react-use-id-5"
                 class="mx_E2EIcon mx_MessageComposer_e2eIcon"
                 color="var(--cpd-color-icon-info-primary)"
                 fill="currentColor"
@@ -576,7 +650,7 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
               >
                 <span
                   class="_clamp"
-                  id="react-use-id-3"
+                  id="react-use-id-5"
                   style="--cpd-tooltip-max-lines: 2;"
                 >
                   Messages in this room are not end-to-end encrypted
@@ -756,7 +830,7 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
               </div>
               <button
                 aria-label="Attachment"
-                aria-labelledby="react-use-id-4"
+                aria-labelledby="react-use-id-6"
                 class="_icon-button"
                 data-kind="primary"
                 role="button"
@@ -787,7 +861,7 @@ exports[`RoomView > for a local room > in state NEW > should match the snapshot 
               >
                 <span
                   class="_clamp"
-                  id="react-use-id-4"
+                  id="react-use-id-6"
                   style="--cpd-tooltip-max-lines: 2;"
                 >
                   Attachment
@@ -1015,6 +1089,43 @@ exports[`RoomView > for a local room > in state NEW > that is encrypted > should
                     </span>
                   </div>
                 </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        class="_input"
+                        id="react-use-id-4"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="react-use-id-4"
+                    >
+                      Make me the only owner
+                    </label>
+                    <span
+                      class="_message _help-message"
+                      id="radix-react-use-id-5"
+                    >
+                      When off, you both get full control of the conversation. When on, they join as a regular member and only you can change its settings.
+                    </span>
+                  </div>
+                </div>
               </form>
             </ol>
           </div>
@@ -1204,7 +1315,7 @@ exports[`RoomView > for a local room > in state NEW > that is encrypted > should
               </div>
               <button
                 aria-label="Attachment"
-                aria-labelledby="react-use-id-4"
+                aria-labelledby="react-use-id-6"
                 class="_icon-button"
                 data-kind="primary"
                 role="button"
@@ -1235,7 +1346,7 @@ exports[`RoomView > for a local room > in state NEW > that is encrypted > should
               >
                 <span
                   class="_clamp"
-                  id="react-use-id-4"
+                  id="react-use-id-6"
                   style="--cpd-tooltip-max-lines: 2;"
                 >
                   Attachment

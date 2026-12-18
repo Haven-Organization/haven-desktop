@@ -74,6 +74,8 @@ import RightPanel from "./RightPanel";
 import RoomScrollStateStore, { type ScrollState } from "../../stores/RoomScrollStateStore";
 import WidgetEchoStore from "../../stores/WidgetEchoStore";
 import SettingsStore from "../../settings/SettingsStore";
+import { SettingLevel } from "../../settings/SettingLevel";
+import { getAddressType } from "../../UserAddress";
 import { Layout } from "../../settings/enums/Layout";
 import AccessibleButton, { type ButtonEvent } from "../views/elements/AccessibleButton";
 import { TimelineRenderingType, MainSplitContentType } from "../../contexts/RoomContext";
@@ -385,6 +387,21 @@ export function LocalRoomView(props: LocalRoomViewProps): ReactElement {
         applyEncrypted(evt.target.checked);
     };
 
+    // Haven: "Make me the only owner" - only for a DM with one Matrix user, where the room would
+    // otherwise be created with trusted_private_chat and give them the same power as us.
+    const showSoleOwner =
+        props.localRoom.targets.length === 1 &&
+        getAddressType(props.localRoom.targets[0].userId) === "mx-user-id" &&
+        props.localRoom.targets[0].userId !== cli.getUserId();
+    const [soleOwner, setSoleOwner] = useState<boolean>(() => SettingsStore.getValue("Haven.dmSoleOwner"));
+    useEffect(() => {
+        props.localRoom.soleOwner = showSoleOwner && soleOwner;
+    }, [props.localRoom, showSoleOwner, soleOwner]);
+    const onSoleOwnerChange: ChangeEventHandler<HTMLInputElement> = (evt): void => {
+        setSoleOwner(evt.target.checked);
+        void SettingsStore.setValue("Haven.dmSoleOwner", null, SettingLevel.DEVICE, evt.target.checked);
+    };
+
     let encryptionMicrocopy: string;
     if (privateShouldBeEncrypted(cli)) {
         encryptionMicrocopy = canChangeEncryption
@@ -430,6 +447,15 @@ export function LocalRoomView(props: LocalRoomViewProps): ReactElement {
                                         disabled={!canChangeEncryption}
                                         helpMessage={encryptionMicrocopy}
                                     />
+                                    {showSoleOwner && (
+                                        <SettingsToggleInput
+                                            name="local-room-sole-owner-toggle"
+                                            label={_t("create_room|dm_sole_owner_label")}
+                                            onChange={onSoleOwnerChange}
+                                            checked={soleOwner}
+                                            helpMessage={_t("create_room|dm_sole_owner_help")}
+                                        />
+                                    )}
                                 </Form.Root>
                             </ScrollPanel>
                         </div>

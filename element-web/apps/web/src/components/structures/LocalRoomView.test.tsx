@@ -8,7 +8,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import React, { type PropsWithChildren } from "react";
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "test-utils-rtl";
 import userEvent from "@testing-library/user-event";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
@@ -19,6 +19,8 @@ import { LocalRoom, LOCAL_ROOM_ID_PREFIX } from "../../models/LocalRoom";
 import MatrixClientContext from "../../contexts/MatrixClientContext";
 import { checkUserIsAllowedToChangeEncryption } from "../../createRoom";
 import { privateShouldBeEncrypted } from "../../utils/rooms";
+import SettingsStore from "../../settings/SettingsStore";
+import { SettingLevel } from "../../settings/SettingLevel";
 import type ResizeNotifier from "../../utils/ResizeNotifier";
 import type { RoomPermalinkCreator } from "../../utils/permalinks/Permalinks";
 
@@ -146,5 +148,85 @@ describe("<LocalRoomView /> pre-send encryption toggle", () => {
         await waitFor(() => expect(getToggle()).toBeDisabled());
         expect(getToggle().checked).toBe(false);
         expect(currentRoom.encrypted).toBe(false);
+    });
+});
+
+describe('<LocalRoomView /> "Make me the only owner" toggle', () => {
+    let client: MatrixClient;
+
+    function renderView(): void {
+        render(
+            <MatrixClientContext.Provider value={client}>
+                <LocalRoomView
+                    localRoom={currentRoom}
+                    resizeNotifier={{} as unknown as ResizeNotifier}
+                    permalinkCreator={{} as unknown as RoomPermalinkCreator}
+                    roomView={{ current: null }}
+                    onEncryptionChanged={vi.fn()}
+                />
+            </MatrixClientContext.Provider>,
+        );
+    }
+
+    const queryToggle = (): HTMLInputElement | null =>
+        screen.queryByRole("switch", { name: "Make me the only owner" }) as HTMLInputElement | null;
+
+    beforeEach(() => {
+        client = createTestClient();
+        currentRoom = new LocalRoom(LOCAL_ROOM_ID_PREFIX + "test", client, "@me:localhost");
+        vi.mocked(privateShouldBeEncrypted).mockReturnValue(false);
+        vi.mocked(checkUserIsAllowedToChangeEncryption).mockResolvedValue({ allowChange: true });
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((name: string) =>
+            name === "Haven.dmSoleOwner" ? false : (undefined as any),
+        );
+        vi.spyOn(SettingsStore, "setValue").mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("shows for a DM with one person and writes the choice to the room and the setting", async () => {
+        currentRoom.targets = [{ userId: "@them:localhost", name: "Them", getMxcAvatarUrl: () => undefined }];
+        renderView();
+
+        expect(queryToggle()!.checked).toBe(false);
+        expect(currentRoom.soleOwner).toBe(false);
+
+        await userEvent.click(queryToggle()!);
+
+        expect(queryToggle()!.checked).toBe(true);
+        expect(currentRoom.soleOwner).toBe(true);
+        expect(SettingsStore.setValue).toHaveBeenCalledWith("Haven.dmSoleOwner", null, SettingLevel.DEVICE, true);
+    });
+
+    it("starts from the remembered setting", async () => {
+        vi.mocked(SettingsStore.getValue).mockImplementation((name: string) =>
+            name === "Haven.dmSoleOwner" ? true : (undefined as any),
+        );
+        currentRoom.targets = [{ userId: "@them:localhost", name: "Them", getMxcAvatarUrl: () => undefined }];
+        renderView();
+
+        expect(queryToggle()!.checked).toBe(true);
+        await waitFor(() => expect(currentRoom.soleOwner).toBe(true));
+    });
+
+    it("is hidden for group DMs and email invites", async () => {
+        vi.mocked(SettingsStore.getValue).mockImplementation((name: string) =>
+            name === "Haven.dmSoleOwner" ? true : (undefined as any),
+        );
+        currentRoom.targets = [
+            { userId: "@a:localhost", name: "A", getMxcAvatarUrl: () => undefined },
+            { userId: "@b:localhost", name: "B", getMxcAvatarUrl: () => undefined },
+        ];
+        renderView();
+        expect(queryToggle()).toBeNull();
+        expect(currentRoom.soleOwner).toBe(false);
+    });
+
+    it("is hidden for an email invite", async () => {
+        currentRoom.targets = [{ userId: "them@example.com", name: "Them", getMxcAvatarUrl: () => undefined }];
+        renderView();
+        expect(queryToggle()).toBeNull();
     });
 });

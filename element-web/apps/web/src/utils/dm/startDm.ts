@@ -6,7 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type IInvite3PID, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import { type IInvite3PID, type MatrixClient, Preset, type Room } from "matrix-js-sdk/src/matrix";
 
 import { Action } from "../../dispatcher/actions";
 import { type ViewRoomPayload } from "../../dispatcher/payloads/ViewRoomPayload";
@@ -25,6 +25,9 @@ import createRoom, { type IOpts } from "../../createRoom";
  *   determineCreateRoomEncryptionOption() - lets createRoomFromLocalRoom() honour an explicit
  *   encryption choice the user made on the pre-send DM screen's toggle (see LocalRoomView in
  *   RoomView.tsx / LocalRoom.setEncrypted()) instead of silently recomputing the default.
+ * @param soleOwner - Haven: for a DM with one person, create the room with only us as owner and
+ *   invite them as a regular member, instead of the trusted_private_chat preset that gives them
+ *   the same power as us.
  * @returns {Promise<string | null} Resolves to the room id.
  */
 export async function startDm(
@@ -32,6 +35,7 @@ export async function startDm(
     targets: Member[],
     showSpinner = true,
     encryptionOverride?: boolean,
+    soleOwner = false,
 ): Promise<string | null> {
     const targetIds = targets.map((t) => t.userId);
 
@@ -66,6 +70,8 @@ export async function startDm(
     const isSelf = targetIds.length === 1 && targetIds[0] === client.getUserId();
     if (targetIds.length === 1 && !isSelf) {
         createRoomOptions.dmUserId = targetIds[0];
+        // createRoom() still invites them with is_direct set; only the preset changes.
+        if (soleOwner) createRoomOptions.createOpts = { preset: Preset.PrivateChat };
     }
 
     if (targetIds.length > 1) {

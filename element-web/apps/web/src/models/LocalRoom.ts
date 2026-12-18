@@ -35,6 +35,11 @@ export enum LocalRoomState {
 export class LocalRoom extends Room {
     /** Whether the actual room should be encrypted. */
     public encrypted = false;
+    /**
+     * Haven: create the actual room with only us as owner. The other person is invited as a
+     * regular member instead of getting the same power as us (see startDm()).
+     */
+    public soleOwner = false;
     /** If the actual room has been created, this holds its ID. */
     public actualRoomId?: string;
     /** DM chat partner */

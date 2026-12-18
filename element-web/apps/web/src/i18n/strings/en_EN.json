@@ -691,6 +691,8 @@
         "action_create_video_room": "Create video room",
         "alias_heading_profile": "Profile address",
         "ask_to_follow": "Ask to Follow",
+        "dm_sole_owner_help": "When off, you both get full control of the conversation. When on, they join as a regular member and only you can change its settings.",
+        "dm_sole_owner_label": "Make me the only owner",
         "encrypted_video_room_warning": "You can't disable this later. The room will be encrypted but the embedded call will not.",
         "encrypted_warning": "You can't disable this later. Bridges & most bots won't work yet.",
         "encryption_forced": "Your server requires encryption to be enabled in private rooms.",

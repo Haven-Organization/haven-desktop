@@ -15,6 +15,7 @@ import { startDm } from "./startDm";
 import { determineCreateRoomEncryptionOption, type Member } from "../direct-messages";
 import createRoom from "../../createRoom";
 import { findDMForUser } from "./findDMForUser";
+import DMRoomMap from "../DMRoomMap";
 
 vi.mock("../direct-messages", () => ({
     determineCreateRoomEncryptionOption: vi.fn(),
@@ -79,5 +80,43 @@ describe("startDm encryptionOverride", () => {
 
         expect(determineCreateRoomEncryptionOption).toHaveBeenCalledTimes(1);
         expect(lastCreateRoomOptions()).not.toHaveProperty("encryption");
+    });
+});
+
+// Haven: the new-DM screen's "Make me the only owner" toggle.
+describe("startDm soleOwner", () => {
+    let client: MatrixClient;
+    const member = { userId: "@target:example.com", name: "Target", getMxcAvatarUrl: () => undefined } as Member;
+    const other = { userId: "@other:example.com", name: "Other", getMxcAvatarUrl: () => undefined } as Member;
+
+    const lastCreateRoomOptions = (): Record<string, any> => vi.mocked(createRoom).mock.calls[0][1] as any;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        client = createTestClient();
+        vi.mocked(findDMForUser).mockReturnValue(undefined);
+        vi.mocked(createRoom).mockResolvedValue("!new:example.com");
+    });
+
+    it("uses the private_chat preset for a one-person DM, still as a DM with them", async () => {
+        await startDm(client, [member], false, false, true);
+
+        expect(lastCreateRoomOptions().dmUserId).toBe("@target:example.com");
+        expect(lastCreateRoomOptions().createOpts).toEqual({ preset: "private_chat" });
+    });
+
+    it("leaves the preset to createRoom when off", async () => {
+        await startDm(client, [member], false, false);
+
+        expect(lastCreateRoomOptions().dmUserId).toBe("@target:example.com");
+        expect(lastCreateRoomOptions().createOpts).toBeUndefined();
+    });
+
+    it("doesn't change group DMs, which already make no one else an owner", async () => {
+        vi.spyOn(DMRoomMap, "shared").mockReturnValue({ getDMRoomForIdentifiers: () => null } as any);
+        await startDm(client, [member, other], false, false, true);
+
+        expect(lastCreateRoomOptions().createOpts.preset).toBeUndefined();
+        expect(lastCreateRoomOptions().createOpts.invite).toEqual(["@target:example.com", "@other:example.com"]);
     });
 });
