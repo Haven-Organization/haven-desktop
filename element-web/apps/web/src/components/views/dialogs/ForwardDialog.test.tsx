@@ -376,6 +376,60 @@ describe("ForwardDialog", () => {
         });
     });
 
+    // Haven: the "Other" option, for the extra data a message carries besides its body and file.
+    describe("Other option", () => {
+        const RELATES = { "org.matrix.msc4501.social.relates_to": { event_id: "$post", rel_type: "repost" } };
+        const send = (container: HTMLElement): void =>
+            act(() => {
+                fireEvent.click(container.querySelector(".mx_ForwardList_sendButton")!);
+            });
+        const lastContent = (): Record<string, unknown> =>
+            mockClient.sendEvent.mock.calls.at(-1)![2] as unknown as Record<string, unknown>;
+        const message = (content: object) =>
+            mkEvent({ type: "m.room.message", room: sourceRoom, user: "@bob:example.org", content, event: true });
+
+        it("isn't shown for a message with nothing extra", () => {
+            mountForwardDialog(message({ msgtype: "m.text", body: "hi" }));
+            expect(screen.queryByRole("checkbox", { name: "Other" })).toBeNull();
+        });
+
+        it("sends the extra data by default", async () => {
+            const { container } = mountForwardDialog(message({ msgtype: "m.text", body: "hi", ...RELATES }));
+            expect((screen.getByRole("checkbox", { name: "Other" }) as HTMLInputElement).checked).toBe(true);
+            send(container);
+            expect(lastContent()).toMatchObject(RELATES);
+        });
+
+        it("leaves the extra data out when unticked", async () => {
+            const { container } = mountForwardDialog(message({ msgtype: "m.text", body: "hi", ...RELATES }));
+            fireEvent.click(screen.getByRole("checkbox", { name: "Other" }));
+            send(container);
+            expect(lastContent()).toEqual({ "msgtype": "m.text", "body": "hi", "m.mentions": {} });
+        });
+
+        it("keeps a file's information without the extra data", async () => {
+            const info = { "mimetype": "image/png", "size": 5, "w": 1, "h": 1, "xyz.amorgan.blurhash": "x" };
+            const { container } = mountForwardDialog(
+                message({
+                    msgtype: "m.image",
+                    body: "a caption",
+                    filename: "cat.png",
+                    url: "mxc://server/cat",
+                    info,
+                    ...RELATES,
+                }),
+            );
+            expect(screen.getByRole("checkbox", { name: "Body" })).toBeTruthy();
+            fireEvent.click(screen.getByRole("checkbox", { name: "Other" }));
+            fireEvent.click(screen.getByRole("checkbox", { name: "Body" }));
+            send(container);
+            expect(lastContent()).toEqual(
+                expect.objectContaining({ msgtype: "m.image", url: "mxc://server/cat", info, body: "cat.png" }),
+            );
+            expect(lastContent()).not.toHaveProperty("org.matrix.msc4501.social.relates_to");
+        });
+    });
+
     describe("Location events", () => {
         // 14.03.2022 16:15
         const now = 1647270879403;

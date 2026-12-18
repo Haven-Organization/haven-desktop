@@ -66,6 +66,7 @@ import SettingsStore from "../../../settings/SettingsStore";
 import { parseEvent } from "../../../editor/deserialize";
 import EditorModel from "../../../editor/model";
 import StyledCheckbox from "../elements/StyledCheckbox";
+import { forwardExtraKeys, withoutKeys } from "../../../utils/forwardExtras";
 import { SOCIAL_CHAT_KEY } from "../../../../../../../src/apps/social/utils/socialChat";
 import { withImageSourcePacksForForward } from "../../../utils/imageSourcePacks";
 
@@ -331,6 +332,12 @@ const ForwardDialog: React.FC<IProps> = ({
 
     const [includeBody, setIncludeBody] = useState(!(showAttachmentToggle && initialOmitBody));
     const [includeAttachment, setIncludeAttachment] = useState(true);
+    // Haven: the extra data that travels with the message (forwardExtraKeys), sent unless "Other"
+    // is unticked. Independent of the other two: the file's own information always goes with it.
+    const extraKeys = useMemo(() => forwardExtraKeys(type, content), [type, content]);
+    const showOtherToggle = extraKeys.length > 0;
+    const [includeOther, setIncludeOther] = useState(true);
+    const onToggleOther = (): void => setIncludeOther((include) => !include);
 
     const onToggleBody = (): void => {
         if (includeBody) {
@@ -365,7 +372,7 @@ const ForwardDialog: React.FC<IProps> = ({
         toggle();
     };
 
-    const { type: effectiveType, content: effectiveContent } = useMemo((): { type: string; content: IContent } => {
+    const chosen = useMemo((): { type: string; content: IContent } => {
         if (!showAttachmentToggle || (includeBody && includeAttachment)) {
             return { type, content };
         }
@@ -380,6 +387,11 @@ const ForwardDialog: React.FC<IProps> = ({
         const { formatted_body, format, filename, ...rest } = content;
         return { type, content: { ...rest, body: filename ?? content.body } };
     }, [type, content, showAttachmentToggle, includeBody, includeAttachment]);
+    const { type: effectiveType, content: effectiveContent } = useMemo(
+        (): { type: string; content: IContent } =>
+            includeOther ? chosen : { type: chosen.type, content: withoutKeys(chosen.content, extraKeys) },
+        [chosen, includeOther, extraKeys],
+    );
 
     // For the message preview we fake the sender as ourselves. Memoized for the same reason as
     // transformEvent above - the identity must stay stable while effectiveContent/profileInfo are
@@ -498,32 +510,47 @@ const ForwardDialog: React.FC<IProps> = ({
                     />
                 </EventPresentationContextProvider>
             </div>
-            {showAttachmentToggle && (
+            {(showAttachmentToggle || showOtherToggle) && (
                 <div className="mx_ForwardDialog_attachmentOptions">
-                    <div
-                        className={classnames("mx_ForwardDialog_attachmentOption", {
-                            mx_ForwardDialog_attachmentOption_disabled: !includeAttachment,
-                        })}
-                        onClick={onOptionClick(onToggleBody, !includeAttachment)}
-                    >
-                        <StyledCheckbox checked={includeBody} disabled={!includeAttachment} onChange={onToggleBody}>
-                            {_t("forward|body_label")}
-                        </StyledCheckbox>
-                    </div>
-                    <div
-                        className={classnames("mx_ForwardDialog_attachmentOption", {
-                            mx_ForwardDialog_attachmentOption_disabled: !includeBody,
-                        })}
-                        onClick={onOptionClick(onToggleAttachment, !includeBody)}
-                    >
-                        <StyledCheckbox
-                            checked={includeAttachment}
-                            disabled={!includeBody}
-                            onChange={onToggleAttachment}
+                    {showAttachmentToggle && (
+                        <>
+                            <div
+                                className={classnames("mx_ForwardDialog_attachmentOption", {
+                                    mx_ForwardDialog_attachmentOption_disabled: !includeAttachment,
+                                })}
+                                onClick={onOptionClick(onToggleBody, !includeAttachment)}
+                            >
+                                <StyledCheckbox checked={includeBody} disabled={!includeAttachment} onChange={onToggleBody}>
+                                    {_t("forward|body_label")}
+                                </StyledCheckbox>
+                            </div>
+                            <div
+                                className={classnames("mx_ForwardDialog_attachmentOption", {
+                                    mx_ForwardDialog_attachmentOption_disabled: !includeBody,
+                                })}
+                                onClick={onOptionClick(onToggleAttachment, !includeBody)}
+                            >
+                                <StyledCheckbox
+                                    checked={includeAttachment}
+                                    disabled={!includeBody}
+                                    onChange={onToggleAttachment}
+                                >
+                                    {attachmentLabel(msgtype)}
+                                </StyledCheckbox>
+                            </div>
+                        </>
+                    )}
+                    {showOtherToggle && (
+                        <div
+                            className="mx_ForwardDialog_attachmentOption"
+                            title={extraKeys.join(", ")}
+                            onClick={onOptionClick(onToggleOther, false)}
                         >
-                            {attachmentLabel(msgtype)}
-                        </StyledCheckbox>
-                    </div>
+                            <StyledCheckbox checked={includeOther} onChange={onToggleOther}>
+                                {_t("forward|other_label")}
+                            </StyledCheckbox>
+                        </div>
+                    )}
                 </div>
             )}
             <hr />
