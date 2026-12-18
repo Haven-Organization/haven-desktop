@@ -10,7 +10,7 @@ import { RoomEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matri
 
 const dispatched: Array<{ action: string; membership?: string; oldMembership?: string; room?: unknown }> = [];
 vi.mock("../../../../element-web/apps/web/src/dispatcher/dispatcher", () => ({
-    default: { dispatch: (payload: (typeof dispatched)[number]) => dispatched.push(payload) },
+    default: { dispatch: (payload: (typeof dispatched)[number]) => dispatched.push(payload), register: () => "" },
 }));
 
 const settings = { lab: false };
@@ -24,7 +24,15 @@ vi.mock("./secondarySync", async (original) => ({
     getSecondaryClient: (userId: string) => secondaries.get(userId),
 }));
 
-import { borrowRoom, getBorrowedRoomOwner, installBorrowedRooms, returnRoom } from "./borrowedRooms";
+import {
+    borrowRoom,
+    getBorrowedRoomOwner,
+    hasBorrowedRooms,
+    installBorrowedRooms,
+    ownUserIdIn,
+    returnRoom,
+} from "./borrowedRooms";
+import { getLastTimestamp } from "../../../../element-web/apps/web/src/stores/room-list-v3/skip-list/sorters/utils/getLastTimestamp";
 import { chooseSyncMethod } from "./secondarySync";
 import { SEND_AS_EVENT_TYPE, getSender, setSender } from "./sendAs";
 
@@ -120,6 +128,37 @@ describe("borrowed rooms", () => {
         expect(getBorrowedRoomOwner("!own:example.org")).toBeUndefined();
         expect(primary.getVisibleRooms()).toHaveLength(1);
         expect(dispatched).toEqual([]);
+    });
+
+    it("says who the user is in a room: the account it's from, or the primary", () => {
+        const room = fakeRoom("!theirs:example.org");
+        expect(ownUserIdIn(room.roomId, "@primary:example.org")).toBe("@primary:example.org");
+        borrowRoom(room, owner);
+        expect(ownUserIdIn(room.roomId, "@primary:example.org")).toBe("@owner:example.org");
+        expect(ownUserIdIn("!own:example.org", "@primary:example.org")).toBe("@primary:example.org");
+        expect(ownUserIdIn(undefined, "@primary:example.org")).toBe("@primary:example.org");
+    });
+
+    it("sorts by time, not by Sliding Sync's counters, while rooms are borrowed", () => {
+        const message = (ts: number, sender: string): unknown => ({
+            getTs: () => ts,
+            getSender: () => sender,
+            getType: () => "m.room.message",
+            getContent: () => ({}),
+            getPrevContent: () => ({}),
+        });
+        const room = fakeRoom("!theirs:example.org");
+        Object.assign(room, {
+            client: owner,
+            getBumpStamp: () => 314,
+            getThreads: () => [],
+            // The last one is the user's own, from the account that's in the room.
+            getLiveTimeline: () => ({ getEvents: () => [message(1000, "@x:y"), message(2000, "@owner:example.org")] }),
+        });
+        expect(hasBorrowedRooms()).toBe(false);
+        expect(getLastTimestamp(room, "@primary:example.org")).toBe(314);
+        borrowRoom(room, owner);
+        expect(getLastTimestamp(room, "@primary:example.org")).toBe(2000);
     });
 });
 

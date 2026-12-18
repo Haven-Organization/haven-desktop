@@ -13,6 +13,7 @@ import { type IAlgorithm } from "./IAlgorithm";
 import { MatrixClientPeg } from "../../../../MatrixClientPeg";
 import * as Unread from "../../../../Unread";
 import { EffectiveMembership, getEffectiveMembership } from "../../../../utils/membership";
+import { hasBorrowedRooms, ownUserIdIn } from "../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 export function shouldCauseReorder(event: MatrixEvent): boolean {
     const type = event.getType();
@@ -63,6 +64,7 @@ export const sortRooms = (rooms: Room[]): Room[] => {
 };
 
 export const getLastTs = (r: Room, userId: string): number => {
+    userId = ownUserIdIn(r?.roomId, userId); // Haven: the account that's in the room
     const mainTimelineLastTs = ((): number => {
         // Apparently we can have rooms without timelines, at least under testing
         // environments. Just return MAX_INT when this happens.
@@ -71,7 +73,9 @@ export const getLastTs = (r: Room, userId: string): number => {
         }
         // MSC4186: Simplified Sliding Sync sets this.
         // If it's present, sort by it.
-        const bumpStamp = r.getBumpStamp();
+        // Haven: not with rooms from other accounts (multiAccount/) in the list. It's a counter, not a
+        // time, so it can't be compared with another server's, or with the time a /sync room goes by.
+        const bumpStamp = hasBorrowedRooms() ? undefined : r.getBumpStamp();
         if (bumpStamp) {
             return bumpStamp;
         }

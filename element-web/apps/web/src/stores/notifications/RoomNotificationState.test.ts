@@ -20,7 +20,7 @@ import {
     RoomEvent,
 } from "matrix-js-sdk/src/matrix";
 import { KnownMembership } from "matrix-js-sdk/src/types";
-import { mkEvent, muteRoom, stubClient, tearDownAfterTest } from "test-utils";
+import { createTestClient, mkEvent, muteRoom, stubClient, tearDownAfterTest } from "test-utils";
 import { createMessageEventContent } from "test-utils/events";
 
 import type { MatrixClient } from "matrix-js-sdk/src/matrix";
@@ -224,6 +224,33 @@ describe("RoomNotificationState", () => {
 
         expect(roomNotifState.level).toBe(NotificationLevel.Activity);
         expect(roomNotifState.symbol).toBe(null);
+    });
+
+    // Haven: a room shown from another of the user's accounts (multiAccount/)
+    it("goes by the receipts of the account the room is from", () => {
+        const other = createTestClient();
+        vi.mocked(other.getUserId).mockReturnValue("@other:example.org");
+        vi.mocked(other.getSafeUserId).mockReturnValue("@other:example.org");
+        const theirs = new Room("!theirs:example.com", other, "@other:example.org", {
+            pendingEventOrdering: PendingEventOrdering.Detached,
+        });
+        theirs.setUnreadNotificationCount(NotificationCountType.Total, 1);
+        const state = tearDownAfterTest(new RoomNotificationState(theirs, false));
+        const updated = vi.fn();
+        state.on(NotificationStateEvents.Update, updated);
+        const receipt = (userId: string): MatrixEvent =>
+            new MatrixEvent({
+                type: "m.receipt",
+                room_id: theirs.roomId,
+                content: { $read: { "m.read": { [userId]: { ts: 1 } } } },
+            });
+
+        // Straight to the count's field, so only the receipt can bring the update.
+        (theirs as unknown as { notificationCounts: object }).notificationCounts = {};
+        theirs.emit(RoomEvent.Receipt, receipt("@someone:example.org"), theirs);
+        expect(updated).not.toHaveBeenCalled();
+        theirs.emit(RoomEvent.Receipt, receipt("@other:example.org"), theirs);
+        expect(updated).toHaveBeenCalled();
     });
 
     describe("computed attributes", () => {

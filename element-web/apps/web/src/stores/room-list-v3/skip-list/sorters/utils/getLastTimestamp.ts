@@ -9,6 +9,10 @@ import { EventTimeline, EventType, type MatrixEvent, type Room } from "matrix-js
 
 import { EffectiveMembership, getEffectiveMembership } from "../../../../../utils/membership";
 import * as Unread from "../../../../../Unread";
+import {
+    hasBorrowedRooms,
+    ownUserIdIn,
+} from "../../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 function shouldCauseReorder(event: MatrixEvent): boolean {
     const type = event.getType();
@@ -33,12 +37,15 @@ function shouldCauseReorder(event: MatrixEvent): boolean {
  * @returns timestamp
  */
 export const getLastTimestamp = (r: Room, userId: string): number => {
+    userId = ownUserIdIn(r?.roomId, userId); // Haven: the account that's in the room
     const mainTimelineLastTs = ((): number => {
         const timeline = r.getLiveTimeline().getEvents();
 
         // MSC4186: Simplified Sliding Sync sets this.
         // If it's present, sort by it.
-        const bumpStamp = r.getBumpStamp();
+        // Haven: not with rooms from other accounts (multiAccount/) in the list. It's a counter, not a
+        // time, so it can't be compared with another server's, or with the time a /sync room goes by.
+        const bumpStamp = hasBorrowedRooms() ? undefined : r.getBumpStamp();
         if (bumpStamp) {
             return bumpStamp;
         }

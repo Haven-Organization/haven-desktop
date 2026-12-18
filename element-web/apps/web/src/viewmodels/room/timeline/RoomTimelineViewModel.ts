@@ -45,6 +45,7 @@ import {
     type ShownReadReceipt,
 } from "../../../utils/read-receipts";
 import type { IReadReceiptProps } from "../../../components/views/rooms/EventTile";
+import { ownUserIdIn } from "../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 const DEBUG_TIMELINE = false;
 
@@ -539,7 +540,7 @@ export class RoomTimelineViewModel
 
                 const atLiveEnd = !this.timelineWindow.canPaginate(Direction.Forward);
                 // Accumulate unread count only for messages from other users.
-                if (!this.isAtBottom && event.getSender() !== this.opts.client.getSafeUserId()) {
+                if (!this.isAtBottom && event.getSender() !== this.ownUserId) {
                     this.unreadMessageCount++;
                 }
                 this.baseItems = items;
@@ -1047,6 +1048,11 @@ export class RoomTimelineViewModel
             this.readReceiptDebounceTimer = null;
             this.sendAutoReadReceipt();
         }, READ_RECEIPT_DEBOUNCE_MS);
+    }
+
+    /** Haven: who the user is in this room, which may be from another account (multiAccount/). */
+    private get ownUserId(): string {
+        return ownUserIdIn(this.opts.room.roomId, this.opts.client.getSafeUserId());
     }
 
     /**
@@ -1695,7 +1701,7 @@ export class RoomTimelineViewModel
             return previous.size === 0 ? previous : new Map();
         }
         const { room, client } = this.opts;
-        const myUserId = client.getSafeUserId();
+        const myUserId = this.ownUserId;
         const { receiptsByEvent, receiptsByUserId } = getReadReceiptsByShownEvent(
             events,
             isShown,
@@ -1713,7 +1719,7 @@ export class RoomTimelineViewModel
         isShown: (event: MatrixEvent) => boolean,
     ): string | null {
         // Pending messages count: one the server has accepted takes the tick before its echo arrives.
-        const index = findLastSuccessfulWeSent(events, isShown, this.opts.client.getSafeUserId());
+        const index = findLastSuccessfulWeSent(events, isShown, this.ownUserId);
         return index >= 0 ? (events[index].getId() ?? null) : null;
     }
 

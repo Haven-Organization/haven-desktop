@@ -26,6 +26,7 @@ import { useMatrixClientContext } from "../../../../contexts/MatrixClientContext
 import { useEventEmitter } from "../../../../hooks/useEventEmitter";
 import { isRoomVisible } from "../../../../stores/room-list-v3/isRoomVisible";
 import { getRoomNotifsState, RoomNotifState } from "../../../../RoomNotifs";
+import { ownUserIdIn } from "../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 const MIN_UPDATE_INTERVAL_MS = 500;
 
@@ -272,7 +273,7 @@ function evaluateThreadUnread(client: MatrixClient, room: Room, thread: Thread):
  */
 function hasReadThroughLatestEvent(client: MatrixClient, room: Room, thread: Thread): boolean {
     const latestEventId = thread.events.at(-1)?.getId();
-    return !!latestEventId && room.hasUserReadEvent(client.getSafeUserId(), latestEventId);
+    return !!latestEventId && room.hasUserReadEvent(ownUserIdIn(room.roomId, client.getSafeUserId()), latestEventId);
 }
 
 /**

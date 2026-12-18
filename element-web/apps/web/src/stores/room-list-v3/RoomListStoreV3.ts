@@ -298,7 +298,8 @@ export default class RoomListStoreV3 extends AsyncStoreWithClient<EmptyObject> {
          */
         switch (payload.action) {
             case "MatrixActions.Room.receipt": {
-                if (readReceiptChangeIsFor(payload.event, this.matrixClient)) {
+                // Haven: the room's own client, as it may be from another account (multiAccount/)
+                if (readReceiptChangeIsFor(payload.event, payload.room?.client ?? this.matrixClient)) {
                     const room = payload.room;
                     if (!room) {
                         logger.warn(`Own read receipt was in unknown room ${room.roomId}`);

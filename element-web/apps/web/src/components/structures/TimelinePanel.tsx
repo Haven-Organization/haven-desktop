@@ -59,6 +59,7 @@ import { type ViewRoomPayload } from "../../dispatcher/payloads/ViewRoomPayload"
 import { getKeyBindingsManager } from "../../KeyBindingsManager";
 import { KeyBindingAction } from "../../accessibility/KeyboardShortcuts";
 import { haveRendererForEvent } from "../../events/EventTileFactory";
+import { ownUserIdIn } from "../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 // These pagination sizes are higher than they may possibly need be
 // once https://github.com/matrix-org/matrix-spec-proposals/pull/3874 lands
@@ -736,7 +737,7 @@ class TimelinePanel extends React.Component<IProps, IState> {
                 // read-marker when a remote echo of an event we have just sent takes
                 // more than the timeout on userActiveRecently.
                 //
-                const myUserId = MatrixClientPeg.safeGet().credentials.userId;
+                const myUserId = this.ownUserId(MatrixClientPeg.safeGet());
                 callRMUpdated = false;
                 if (ev.getSender() !== myUserId && !UserActivity.sharedInstance().userActiveRecently()) {
                     updatedState.readMarkerVisible = true;
@@ -1223,7 +1224,7 @@ class TimelinePanel extends React.Component<IProps, IState> {
         }
 
         // now think about advancing it
-        const myUserId = MatrixClientPeg.safeGet().credentials.userId;
+        const myUserId = this.ownUserId(MatrixClientPeg.safeGet());
         for (i++; i < events.length; i++) {
             const ev = events[i];
             if (ev.getSender() !== myUserId) {
@@ -1673,7 +1674,7 @@ class TimelinePanel extends React.Component<IProps, IState> {
         const messagePanelNode = this.messagePanelDiv;
         if (!messagePanelNode) return null; // sometimes this happens for fresh rooms/post-sync
         const wrapperRect = messagePanelNode.getBoundingClientRect();
-        const myUserId = MatrixClientPeg.safeGet().credentials.userId;
+        const myUserId = this.ownUserId(MatrixClientPeg.safeGet());
 
         const isNodeInView = (node?: HTMLElement): boolean => {
             if (node) {
@@ -1743,6 +1744,11 @@ class TimelinePanel extends React.Component<IProps, IState> {
         return null;
     }
 
+    /** Haven: who the user is in this room, which may be from another account (multiAccount/). */
+    private ownUserId(client: MatrixClient): string {
+        return ownUserIdIn(this.props.timelineSet.room?.roomId, client.getSafeUserId());
+    }
+
     /**
      * Get the id of the event corresponding to our user's latest read-receipt.
      *
@@ -1759,7 +1765,7 @@ class TimelinePanel extends React.Component<IProps, IState> {
             return null;
         }
 
-        const myUserId = client.getSafeUserId();
+        const myUserId = this.ownUserId(client);
         const receiptStore = this.props.timelineSet.thread ?? this.props.timelineSet.room;
         return receiptStore?.getEventReadUpTo(myUserId, ignoreSynthesized) ?? null;
     }
@@ -1880,7 +1886,7 @@ class TimelinePanel extends React.Component<IProps, IState> {
                 canBackPaginate={this.state.canBackPaginate}
                 showUrlPreview={this.props.showUrlPreview}
                 showReadReceipts={this.props.showReadReceipts}
-                ourUserId={MatrixClientPeg.safeGet().getSafeUserId()}
+                ourUserId={this.ownUserId(MatrixClientPeg.safeGet())}
                 stickyBottom={stickyBottom}
                 onScroll={this.onMessageListScroll}
                 onFillRequest={this.onMessageListFillRequest}

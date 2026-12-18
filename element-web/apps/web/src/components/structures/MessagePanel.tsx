@@ -48,6 +48,7 @@ import { getLateEventInfo } from "./grouper/LateEventGrouper";
 import { findLastSuccessfulWeSent } from "../../viewmodels/room/timeline/event-tile/EventTileReceiptState";
 import { getReadReceiptsByShownEvent, getReadReceiptsForEvent, type ShownReadReceipt } from "../../utils/read-receipts";
 import { DateSeparatorWrapper } from "./DateSeparatorWrapper";
+import { ownUserIdIn } from "../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 const CONTINUATION_MAX_INTERVAL = 5 * 60 * 1000; // 5 minutes
 const continuedTypes = [EventType.Sticker, EventType.RoomMessage];
@@ -617,7 +618,8 @@ export default class MessagePanel extends React.Component<IProps, IState> {
             };
         });
 
-        const userId = MatrixClientPeg.safeGet().getSafeUserId();
+        // Haven: the user's own account in this room (multiAccount/)
+        const userId = ownUserIdIn(this.props.room?.roomId, MatrixClientPeg.safeGet().getSafeUserId());
 
         const lastSuccessfulIndex = findLastSuccessfulWeSent(
             this.props.events,
@@ -858,8 +860,6 @@ export default class MessagePanel extends React.Component<IProps, IState> {
     // Get a list of read receipts that should be shown next to this event
     // Receipts are objects which have a 'userId', 'roomMember' and 'ts'.
     private getReadReceiptsForEvent(event: MatrixEvent): IReadReceiptProps[] | null {
-        const myUserId = MatrixClientPeg.safeGet().credentials.userId;
-
         // get list of read receipts, sorted most recent first
         const { room } = this.props;
         if (!room) {
@@ -875,7 +875,10 @@ export default class MessagePanel extends React.Component<IProps, IState> {
             return [];
         }
 
-        return getReadReceiptsForEvent(event, receiptDestination, room, MatrixClientPeg.safeGet(), myUserId);
+        const client = MatrixClientPeg.safeGet();
+        // Haven: the user's own account in this room (multiAccount/)
+        const myUserId = ownUserIdIn(room.roomId, client.getSafeUserId());
+        return getReadReceiptsForEvent(event, receiptDestination, room, client, myUserId);
     }
 
     // Get an object that maps from event ID to a list of read receipts that

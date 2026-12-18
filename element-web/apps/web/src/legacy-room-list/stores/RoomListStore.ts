@@ -174,7 +174,8 @@ export class RoomListStoreClass extends AsyncStoreWithClient<EmptyObject> implem
         if (payload.action === "MatrixActions.Room.receipt") {
             // First see if the receipt event is for our own user. If it was, trigger
             // a room update (we probably read the room on a different device).
-            if (readReceiptChangeIsFor(payload.event, this.matrixClient)) {
+            // Haven: the room's own client, as it may be from another account (multiAccount/)
+            if (readReceiptChangeIsFor(payload.event, payload.room?.client ?? this.matrixClient)) {
                 const room = payload.room;
                 if (!room) {
                     logger.warn(`Own read receipt was in unknown room ${room.roomId}`);

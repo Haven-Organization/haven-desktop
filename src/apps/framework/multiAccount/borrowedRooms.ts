@@ -146,6 +146,19 @@ export function getBorrowedRoomOwner(roomId: string): MatrixClient | undefined {
     return getBorrowedRoom(roomId) ? borrowed.get(roomId)!.owner : undefined;
 }
 
+/** Whether any rooms are borrowed. */
+export function hasBorrowedRooms(): boolean {
+    return borrowed.size > 0;
+}
+
+/**
+ * Who the user is in a room: the account a borrowed room comes from, or `primaryUserId` in any other.
+ * Receipts and "sent by me" in a room go by this.
+ */
+export function ownUserIdIn(roomId: string | undefined, primaryUserId: string): string {
+    return (roomId && getBorrowedRoomOwner(roomId)?.getUserId()) || primaryUserId;
+}
+
 /** Calls `listener` whenever rooms are borrowed or dropped. Returns the unsubscribe function. */
 export function onBorrowedRoomsChanged(listener: () => void): () => void {
     listeners.add(listener);
