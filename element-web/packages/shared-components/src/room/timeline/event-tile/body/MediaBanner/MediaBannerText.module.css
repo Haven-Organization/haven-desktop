@@ -1,0 +1,23 @@
+/*
+ * Copyright 2026 Haven
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Commercial
+ * Please see LICENSE files in the repository root for full details.
+ */
+
+.head,
+.headClipped {
+    min-width: 0;
+    overflow: hidden;
+    white-space: pre;
+    text-overflow: ellipsis;
+}
+
+.headClipped {
+    text-overflow: clip;
+}
+
+.tail {
+    flex-shrink: 0;
+    white-space: pre;
+}

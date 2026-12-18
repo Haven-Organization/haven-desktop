@@ -62,6 +62,11 @@
     white-space: nowrap;
     font: var(--cpd-font-body-sm-regular);
     user-select: none;
+    /* Haven: lets MediaBannerText shrink the name but not the extension and size. */
+    display: flex;
+    box-sizing: border-box;
+    /* Stay inside the media: 100% plus the left offset and padding ran past its right edge. */
+    max-width: min(calc(100% - 2 * var(--cpd-space-2x, 8px)), 350px);
     pointer-events: none;
 }
 

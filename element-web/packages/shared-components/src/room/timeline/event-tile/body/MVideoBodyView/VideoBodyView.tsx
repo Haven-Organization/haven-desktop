@@ -23,6 +23,7 @@ import { FileErrorIcon, VisibilityOnIcon } from "@vector-im/compound-design-toke
 import { InlineSpinner } from "@vector-im/compound-web";
 
 import { type ViewModel, useViewModel } from "../../../../../core/viewmodel";
+import { MediaBannerText } from "../MediaBanner/MediaBannerText";
 import styles from "./VideoBodyView.module.css";
 
 /**
@@ -313,7 +314,11 @@ export function VideoBodyView({
                     onLoadedMetadata={vm.onLoadedMetadata}
                 />
                 {gifLabel && !hovered && <p className={styles.gifLabel}>{gifLabel}</p>}
-                {gif && bannerLabel && hovered && <span className={styles.banner}>{bannerLabel}</span>}
+                {gif && bannerLabel && hovered && (
+                    <span className={styles.banner}>
+                        <MediaBannerText label={bannerLabel} />
+                    </span>
+                )}
                 {!gif && overlay}
             </div>
             {children}

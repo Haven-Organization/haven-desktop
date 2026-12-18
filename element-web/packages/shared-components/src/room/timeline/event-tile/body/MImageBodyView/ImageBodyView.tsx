@@ -22,6 +22,7 @@ import { InlineSpinner, Tooltip } from "@vector-im/compound-web";
 
 import { useI18n } from "../../../../../core/i18n/i18nContext";
 import { type ViewModel, useViewModel } from "../../../../../core/viewmodel";
+import { MediaBannerText } from "../MediaBanner/MediaBannerText";
 import styles from "./ImageBodyView.module.css";
 
 /**
@@ -354,7 +355,9 @@ export function ImageBodyView({
 
     const banner =
         state === ImageBodyViewState.READY && bannerLabel && hoverOrFocus ? (
-            <span className={styles.banner}>{bannerLabel}</span>
+            <span className={styles.banner}>
+                <MediaBannerText label={bannerLabel} />
+            </span>
         ) : null;
 
     const gifBadge =

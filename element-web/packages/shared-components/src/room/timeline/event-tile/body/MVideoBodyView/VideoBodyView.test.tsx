@@ -220,11 +220,12 @@ describe("VideoBodyView", () => {
         render(<VideoBodyView vm={vm} />);
 
         const gif = screen.getByRole("button", { name: "dance.mp4" });
-        expect(screen.queryByText("dance.mp4 (1 MB)")).not.toBeInTheDocument();
+        expect(screen.queryByText("(1 MB)", { exact: false })).not.toBeInTheDocument();
         expect(screen.getByText("GIF")).toBeInTheDocument();
 
         fireEvent.mouseEnter(gif);
-        expect(screen.getByText("dance.mp4 (1 MB)")).toBeInTheDocument();
+        // The name and the extension with the size are separate parts, so the size always fits.
+        expect(screen.getByText(".mp4 (1 MB)").parentElement).toHaveTextContent("dance.mp4 (1 MB)");
         expect(screen.queryByText("GIF")).not.toBeInTheDocument();
 
         fireEvent.click(gif);
@@ -232,6 +233,37 @@ describe("VideoBodyView", () => {
         expect(onGifClick).toHaveBeenCalledTimes(2);
 
         fireEvent.mouseLeave(gif);
-        expect(screen.queryByText("dance.mp4 (1 MB)")).not.toBeInTheDocument();
+        expect(screen.queryByText("(1 MB)", { exact: false })).not.toBeInTheDocument();
+    });
+
+    it("Haven: cuts the name short, not the size, when a narrow GIF's banner doesn't fit", () => {
+        const vm = new TestVideoBodyViewModel({
+            state: VideoBodyViewState.READY,
+            videoLabel: "179727626923648.mp4",
+            src: "https://example.org/a.mp4",
+            gif: true,
+            playOnHover: true,
+            maxWidth: 182,
+            maxHeight: 320,
+            aspectRatio: "182 / 320",
+            bannerLabel: "179727626923648...mp4 (3.1 MB)",
+        });
+        render(
+            <div style={{ width: "120px" }}>
+                <VideoBodyView vm={vm} />
+            </div>,
+        );
+        fireEvent.mouseEnter(screen.getByRole("button", { name: "179727626923648.mp4" }));
+
+        const tail = screen.getByText("...mp4 (3.1 MB)");
+        const banner = tail.parentElement!;
+        const head = screen.getByText("179727626923648");
+        // The name is narrower than its text; the extension and size are shown whole, inside the banner.
+        expect(head.clientWidth).toBeLessThan(head.scrollWidth);
+        expect(tail.clientWidth).toBe(tail.scrollWidth);
+        expect(tail.getBoundingClientRect().right).toBeLessThanOrEqual(banner.getBoundingClientRect().right);
+        expect(banner.getBoundingClientRect().right).toBeLessThanOrEqual(
+            banner.parentElement!.getBoundingClientRect().right,
+        );
     });
 });
