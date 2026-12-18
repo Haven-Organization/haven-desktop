@@ -13,7 +13,8 @@ vi.mock("../../../../element-web/apps/web/src/dispatcher/dispatcher", () => ({
     default: { dispatch: (payload: (typeof dispatched)[number]) => dispatched.push(payload), register: () => "" },
 }));
 
-const settings = { lab: false };
+// Hoisted with the mock: some stores read a setting as soon as they're imported.
+const settings = vi.hoisted(() => ({ lab: false }));
 vi.mock("../../../../element-web/apps/web/src/settings/SettingsStore", () => ({
     default: { getValue: () => settings.lab, watchSetting: () => "", unwatchSetting: () => {} },
 }));

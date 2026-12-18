@@ -40,6 +40,17 @@ export interface PermissionDetails {
     externalURL?: string;
 }
 
+/**
+ * Whether a request or check is for the camera or microphone, which upstream's widget media permissions
+ * (media-permissions.ts) decide: asked about in the app, saved per site, and managed in Security settings.
+ * Screen capture without a picker stays here.
+ */
+export function isCameraOrMicrophone(permission: string, details: PermissionDetails): boolean {
+    if (permission !== "media") return false;
+    if (details.mediaTypes) return details.mediaTypes.length > 0;
+    return details.mediaType !== undefined;
+}
+
 /** Whether a URL is one of Haven's own pages. */
 export function isOwnUrl(url: string | undefined): boolean {
     try {

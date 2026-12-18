@@ -75,6 +75,10 @@ import { type OpenForwardDialogPayload } from "../../../dispatcher/payloads/Open
 import { type OpenReportEventDialogPayload } from "../../../dispatcher/payloads/OpenReportEventDialogPayload";
 import { createMapSiteLinkFromEvent } from "../../../utils/location";
 import { getForwardableEvent } from "../../../events/forward/getForwardableEvent";
+import { isSelectableForMultiForward } from "../../../events/forward/isSelectableForMultiForward";
+import { useMultiSelectContext } from "../../../contexts/MultiSelectContext";
+import { MultiSelectAction } from "../../../models/MultiSelect";
+import { useScopedRoomContext } from "../../../contexts/ScopedRoomContext";
 import { getShareableLocationEvent } from "../../../events/location/getShareableLocationEvent";
 import { type ShowThreadPayload } from "../../../dispatcher/payloads/ShowThreadPayload";
 import { CardContext } from "../right_panel/context";
@@ -127,6 +131,50 @@ const ReplyInThreadButton: React.FC<IReplyInThreadButton> = ({ mxEvent, closeMen
     };
 
     return <IconizedContextMenuOption icon={<ThreadsIcon />} label={_t("action|reply_in_thread")} onClick={onClick} />;
+};
+
+interface ForwardButtonProps {
+    /** The message the menu is for. */
+    mxEvent: MatrixEvent;
+    permalinkCreator?: RoomPermalinkCreator;
+    closeMenu: () => void;
+}
+
+/**
+ * In a timeline that can select messages (main timeline or thread), it starts selecting with this message
+ * selected. Anywhere else, and for messages that can't be selected (stickers, live location), it opens today's
+ * forward dialog. Renders nothing for messages that can't be forwarded at all.
+ */
+const ForwardButton: React.FC<ForwardButtonProps> = ({ mxEvent, permalinkCreator, closeMenu }) => {
+    const multiSelect = useMultiSelectContext();
+    const { timelineRenderingType } = useScopedRoomContext("timelineRenderingType");
+    // What today's forward dialog sends. Polls can't be forwarded, and a live location forwards its latest position.
+    const forwardableEvent = getForwardableEvent(mxEvent, MatrixClientPeg.safeGet());
+    if (!forwardableEvent) return null;
+
+    const onClick = (ev: ButtonEvent): void => {
+        // For now, multi-select should only work on the room and thread timeline.
+        const canSelect =
+            (timelineRenderingType === TimelineRenderingType.Room ||
+                timelineRenderingType === TimelineRenderingType.Thread) &&
+            isSelectableForMultiForward(mxEvent);
+        if (multiSelect && canSelect) {
+            multiSelect.startSelection(mxEvent, MultiSelectAction.Forward);
+        } else {
+            // In other cases, just show the old dialog.
+            dis.dispatch<OpenForwardDialogPayload>({
+                action: Action.OpenForwardDialog,
+                event: forwardableEvent,
+                permalinkCreator: permalinkCreator ?? null,
+                // Haven: Shift+clicking Forward pre-unchecks the Body toggle in ForwardDialog, so only
+                // the attachment is selected by default.
+                initialOmitBody: "shiftKey" in ev && ev.shiftKey,
+            });
+        }
+        closeMenu();
+    };
+
+    return <IconizedContextMenuOption icon={<ForwardIcon />} label={_t("action|forward")} onClick={onClick} />;
 };
 
 interface IProps extends MenuProps {
@@ -309,19 +357,6 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         const { mxEvent, reactions } = this.props;
         if (!reactions) return;
         Modal.createDialog(ReactionsDialog, { mxEvent, reactions }, "mx_ReactionsDialog_wrapper");
-        this.closeMenu();
-    };
-
-    private onForwardClick = (forwardableEvent: MatrixEvent) => (ev: ButtonEvent): void => {
-        // Haven: Shift+clicking Forward pre-unchecks the Body toggle in ForwardDialog, so only
-        // the attachment is selected by default.
-        const shiftHeld = "shiftKey" in ev && ev.shiftKey;
-        dis.dispatch<OpenForwardDialogPayload>({
-            action: Action.OpenForwardDialog,
-            event: forwardableEvent,
-            permalinkCreator: this.props.permalinkCreator ?? null,
-            initialOmitBody: shiftHeld,
-        });
         this.closeMenu();
     };
 
@@ -536,13 +571,12 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         }
 
         let forwardButton: JSX.Element | undefined;
-        const forwardableEvent = getForwardableEvent(mxEvent, cli);
-        if (contentActionable && forwardableEvent) {
+        if (contentActionable) {
             forwardButton = (
-                <IconizedContextMenuOption
-                    icon={<ForwardIcon />}
-                    label={_t("action|forward")}
-                    onClick={this.onForwardClick(forwardableEvent)}
+                <ForwardButton
+                    mxEvent={mxEvent}
+                    permalinkCreator={this.props.permalinkCreator}
+                    closeMenu={this.closeMenu}
                 />
             );
         }

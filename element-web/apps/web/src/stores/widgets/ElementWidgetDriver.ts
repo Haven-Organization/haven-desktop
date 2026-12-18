@@ -53,7 +53,7 @@ import { iterableDiff, iterableIntersection } from "../../utils/iterables";
 import { MatrixClientPeg } from "../../MatrixClientPeg";
 import Modal from "../../Modal";
 import WidgetOpenIDPermissionsDialog from "../../components/views/dialogs/WidgetOpenIDPermissionsDialog";
-import WidgetCapabilitiesPromptDialog from "../../components/views/dialogs/WidgetCapabilitiesPromptDialog";
+import { WidgetCapabilitiesPromptDialog } from "../../components/views/dialogs/WidgetCapabilitiesPromptDialog";
 import { OIDCState } from "./WidgetPermissionStore";
 import { WidgetType } from "../../widgets/WidgetType";
 import { CHAT_EFFECTS } from "../../effects";
@@ -77,6 +77,8 @@ function rememberedCapabilitiesKey(widget: Widget, havenApp: boolean): string | 
     return widget.id.startsWith("haven_") ? undefined : `widget_${widget.id}_approved_caps`;
 }
 
+// haven patch: what one of the user's own apps was allowed is remembered under the app's own key
+// (rememberedCapabilitiesKey); room widgets use WidgetPermissionStore.
 function getRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean): Capability[] {
     const key = rememberedCapabilitiesKey(widget, havenApp);
     if (!key) return [];
@@ -111,6 +113,8 @@ const normalizeTurnServer = ({ urls, username, credential }: IClientTurnServer):
 // Replace with matrix-rust-sdk?
 export class ElementWidgetDriver extends WidgetDriver {
     private allowedCapabilities: Set<Capability>;
+    // Whether the widget is one we control, so may always verify the user's identity
+    private autoApproveOpenId = false;
 
     // TODO: Refactor widgetKind into the Widget class
     public constructor(
@@ -233,7 +237,7 @@ export class ElementWidgetDriver extends WidgetDriver {
                 "m.rtc.decline",
                 // MSC4310 The main membership event is sent via a room sticky event.
                 EventType.RTCMembership,
-                "m.rtc.member",
+                EventType.RTCMembershipStable,
             ];
             for (const eventType of [...sendRoomEvents, ...sendRecvRoomEvents])
                 this.allowedCapabilities.add(WidgetEventCapability.forRoomEvent(EventDirection.Send, eventType).raw);
@@ -252,7 +256,7 @@ export class ElementWidgetDriver extends WidgetDriver {
                 EventType.CallSDPStreamMetadataChangedPrefix,
                 EventType.CallReplaces,
                 EventType.CallEncryptionKeysPrefix,
-                "m.rtc.encryption_key",
+                EventType.RTCEncryptionKey,
             ];
             for (const eventType of sendRecvToDevice) {
                 this.allowedCapabilities.add(
@@ -263,13 +267,7 @@ export class ElementWidgetDriver extends WidgetDriver {
                 );
             }
 
-            // To always allow OIDC requests for element call, the widgetPermissionStore is used:
-            SDKContextClass.instance.widgetPermissionStore.setOIDCState(
-                forWidget,
-                forWidgetKind,
-                inRoomId,
-                OIDCState.Allowed,
-            );
+            this.autoApproveOpenId = true;
         }
 
         // haven patch: the Fediverse, Bluesky and Nostr widgets built into Haven open Matrix links
@@ -286,7 +284,15 @@ export class ElementWidgetDriver extends WidgetDriver {
         const diff = iterableDiff(requested, this.allowedCapabilities);
         const missing = new Set(diff.removed); // "removed" is "in A (requested) but not in B (allowed)"
         const allowedSoFar = new Set(this.allowedCapabilities);
-        getRememberedCapabilitiesForWidget(this.forWidget, !!this.havenApp).forEach((cap) => {
+        const permissionStore = SDKContextClass.instance.widgetPermissionStore;
+        // The capabilities the user approved themselves, now or earlier. Only these are remembered: what the widget
+        // is given without asking, by Element or by a module, is worked out again each time.
+        const approvedByUser = new Set(
+            this.havenApp
+                ? getRememberedCapabilitiesForWidget(this.forWidget, true)
+                : permissionStore.getRememberedCapabilities(this.forWidget, this.forWidgetKind, this.inRoomId),
+        );
+        approvedByUser.forEach((cap) => {
             allowedSoFar.add(cap);
             missing.delete(cap);
         });
@@ -320,8 +326,12 @@ export class ElementWidgetDriver extends WidgetDriver {
                 const [result] = await Modal.createDialog(WidgetCapabilitiesPromptDialog, {
                     requestedCapabilities: missing,
                     widgetKind: this.forWidgetKind,
+                    client: MatrixClientPeg.safeGet(),
                 }).finished;
-                result?.approved?.forEach((cap) => allowedSoFar.add(cap));
+                result?.approved?.forEach((cap) => {
+                    allowedSoFar.add(cap);
+                    approvedByUser.add(cap);
+                });
                 rememberApproved = !!result?.remember;
             } catch (e) {
                 logger.error("Non-fatal error getting capabilities: ", e);
@@ -333,7 +343,17 @@ export class ElementWidgetDriver extends WidgetDriver {
         const allAllowed = new Set(iterableIntersection(allowedSoFar, requested));
 
         if (rememberApproved) {
-            setRememberedCapabilitiesForWidget(this.forWidget, !!this.havenApp, Array.from(allAllowed));
+            const remembered = Array.from(iterableIntersection(approvedByUser, requested));
+            if (this.havenApp) {
+                setRememberedCapabilitiesForWidget(this.forWidget, true, remembered);
+            } else {
+                permissionStore.setRememberedCapabilities(
+                    this.forWidget,
+                    this.forWidgetKind,
+                    this.inRoomId,
+                    remembered,
+                );
+            }
         }
 
         return allAllowed;
@@ -717,6 +737,13 @@ export class ElementWidgetDriver extends WidgetDriver {
             });
         }
 
+        if (this.autoApproveOpenId) {
+            return observer.update({
+                state: OpenIDRequestState.Allowed,
+                token: await MatrixClientPeg.safeGet().getOpenIdToken(),
+            });
+        }
+
         // Try the new module API first, then fall back to legacy path
         const approved = await ModuleApi.instance.widgetLifecycle.preapproveIdentity(
             toWidgetDescriptor(this.forWidget, this.inRoomId),
@@ -846,7 +873,7 @@ export class ElementWidgetDriver extends WidgetDriver {
         data: IRtcLivekitDelegateDelayedLeaveFromWidgetRequestData,
     ): Promise<IRtcLivekitDelegateDelayedLeaveFromWidgetResponseData> {
         // Errors are re-thrown so that the widget can detect homeservers without support (M_UNRECOGNIZED)
-        await MatrixClientPeg.safeGet()._unstable_delegateDelayedLeave(data);
+        await MatrixClientPeg.safeGet().delegateDelayedLeave(data);
         return {};
     }
 

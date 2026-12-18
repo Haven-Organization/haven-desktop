@@ -14,7 +14,6 @@ import type { IDestroyable } from "../../utils/IDestroyable";
 import { readReceiptChangeIsFor } from "../../utils/read-receipts";
 import * as RoomNotifs from "../../RoomNotifs";
 import { NotificationState } from "./NotificationState";
-import SettingsStore from "../../settings/SettingsStore";
 import { MARKED_UNREAD_TYPE_STABLE, MARKED_UNREAD_TYPE_UNSTABLE } from "../../utils/notifications";
 import { NotificationLevel } from "./NotificationLevel";
 import { DefaultTagID } from "../room-list-v3/skip-list/tag";
@@ -86,8 +85,7 @@ export class RoomNotificationState extends NotificationState implements IDestroy
         if (this.knocked) return true;
 
         // If the feature_hidebold is enabled, we don't want to show activity notifications
-        const hideBold = SettingsStore.getValue("feature_hidebold");
-        if (!hideBold && this.level === NotificationLevel.Activity) return true;
+        if (!this.hideBold && this.level === NotificationLevel.Activity) return true;
 
         return this.level >= NotificationLevel.Notification;
     }

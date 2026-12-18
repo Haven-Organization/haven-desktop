@@ -17,7 +17,7 @@ exports[`<MatrixChat /> > Multi-tab lockout > shows the lockout page when a seco
 
 exports[`<MatrixChat /> > Multi-tab lockout > shows the lockout page when a second tab opens > during crypto init 1`] = `
 <body
-  style="--emoji-font-family: Twemoji;"
+  style="--emoji-font-family: "Haven Revolver", Twemoji;"
 >
   <div>
     <main
@@ -145,19 +145,19 @@ exports[`<MatrixChat /> > Multi-tab lockout > waits for other tab to stop during
             >
               <a
                 class="mx_DefaultWelcome_logo"
-                href="https://element.io"
+                href="https://github.com/Haven-Organization"
                 rel="noopener"
                 target="_blank"
               >
                 <img
                   alt="Test"
-                  src="themes/element/img/logos/element-logo.svg"
+                  src="vector-icons/144.png"
                 />
               </a>
               <h1
                 class="_typography _font-heading-md-semibold"
               >
-                Welcome to Test
+                Welcome to Test Server
               </h1>
               <div
                 class="mx_DefaultWelcome_buttons"
@@ -238,21 +238,7 @@ exports[`<MatrixChat /> > Multi-tab lockout > waits for other tab to stop during
       role="contentinfo"
     >
       <a
-        href="https://element.io/blog"
-        rel="noreferrer noopener"
-        target="_blank"
-      >
-        Blog
-      </a>
-      <a
-        href="https://mastodon.matrix.org/@Element"
-        rel="noreferrer noopener"
-        target="_blank"
-      >
-        Mastodon
-      </a>
-      <a
-        href="https://github.com/element-hq/element-web"
+        href="https://github.com/Haven-Organization/haven-desktop"
         rel="noreferrer noopener"
         target="_blank"
       >

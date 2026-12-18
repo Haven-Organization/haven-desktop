@@ -55,6 +55,7 @@ export function objectWithOnly<O extends object, P extends Array<keyof O>>(a: O,
  * object's type. This is intended to be used to deep clone a reference, but without
  * having to deep clone the entire object. This function is safe to call recursively within
  * the propertyCloner.
+ * Haven: kept for the legacy room list (legacy-room-list/), after upstream removed it.
  * @param a The object to clone. Must be defined.
  * @param propertyCloner The function to clone the properties of the object with, optionally.
  * First argument is the property key with the second being the current value.

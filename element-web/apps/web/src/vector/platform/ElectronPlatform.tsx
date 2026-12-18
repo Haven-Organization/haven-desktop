@@ -41,6 +41,12 @@ import { avatarUrlForRoom, getInitialLetter } from "../../Avatar";
 // Haven: Social profile/group links open in Social, as they do when clicked in the timeline.
 import { navigateToPermalinkInApp } from "../../../../../../src/apps/social/utils/permalinkRouting";
 import DesktopCapturerSourcePicker from "../../components/views/elements/DesktopCapturerSourcePicker";
+import {
+    promptForWidgetMediaPermissions,
+    type WidgetMediaPermission,
+    type WidgetMediaPermissionDecisions,
+    type WidgetMediaPermissionRequest,
+} from "../../widgets/WidgetMediaPermissions";
 import { MatrixClientPeg } from "../../MatrixClientPeg";
 import { SeshatIndexManager } from "./SeshatIndexManager";
 import { IPCManager } from "./IPCManager";
@@ -189,6 +195,13 @@ export default class ElectronPlatform extends BasePlatform {
             const [source] = await finished;
             // getDisplayMedia promise does not return if no dummy is passed here as source
             await this.ipc.call("callDisplayMediaCallback", source ?? { id: "", name: "", thumbnailURL: "" });
+        });
+
+        // `widgetPermissionRequest` is sent by the main process when a widget tries to use the camera or
+        // microphone and the user has not answered for that origin yet. A reply is sent on `widgetPermissionResponse`.
+        this.electron.on("widgetPermissionRequest", async (ev, request: WidgetMediaPermissionRequest) => {
+            const result = await promptForWidgetMediaPermissions(request);
+            this.electron.send("widgetPermissionResponse", request.id, result);
         });
 
         this.electron.on("showToast", async (ev, { title, description, priority = 40 }) => {
@@ -483,6 +496,22 @@ export default class ElectronPlatform extends BasePlatform {
 
     public supportsDesktopCapturer(): boolean {
         return true;
+    }
+
+    public supportsWidgetMediaPermissions(): boolean {
+        return true;
+    }
+
+    public async getWidgetMediaPermissions(): Promise<Record<string, WidgetMediaPermissionDecisions>> {
+        return this.ipc.call("getWidgetMediaPermissions");
+    }
+
+    public async setWidgetMediaPermission(
+        origin: string,
+        permission: WidgetMediaPermission,
+        allowed: boolean | null,
+    ): Promise<void> {
+        await this.ipc.call("setWidgetMediaPermission", origin, permission, allowed);
     }
 
     public supportsJitsiScreensharing(): boolean {

@@ -22,6 +22,7 @@ import { app, safeStorage, dialog, type SafeStorage, type Session } from "electr
 
 import { _t } from "./language-helper.js";
 import { getConfig } from "./config.js";
+import type { WidgetMediaDecisions } from "./media-permissions.js";
 import { mainProcessLog } from "./main-process-log.js";
 
 /**
@@ -189,6 +190,8 @@ interface StoreData {
     openAtLoginMinimised: boolean;
     /** Haven: whether to hide device info (the User-Agent) from the server, see hide-device-info.ts */
     hideDeviceInfo?: boolean;
+    /** the user's saved camera/microphone answers for widgets, by origin, see media-permissions.ts */
+    widgetMediaPermissions?: Record<string, WidgetMediaDecisions>;
 }
 
 /**

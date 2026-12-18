@@ -5,10 +5,9 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
+import preview from "../../../../../../.storybook/preview";
 import React, { type JSX } from "react";
 import { fn } from "storybook/test";
-
-import type { Meta, StoryObj } from "@storybook/react-vite";
 import customImageSrc from "../../../../../../static/image-body/install-spinner.png";
 import { useMockedViewModel } from "../../../../../core/viewmodel";
 import { withViewDocs } from "../../../../../../.storybook/withViewDocs";
@@ -60,7 +59,7 @@ const ReactionsRowButtonViewWrapperImpl = ({
 
 const ReactionsRowButtonViewWrapper = withViewDocs(ReactionsRowButtonViewWrapperImpl, ReactionsRowButtonView);
 
-const meta = {
+const meta = preview.meta({
     title: "Timeline/Timeline Reaction/ReactionsRowButton",
     component: ReactionsRowButtonViewWrapper,
     tags: ["autodocs"],
@@ -77,37 +76,34 @@ const meta = {
         tooltipCaption: undefined,
         tooltipOpen: true,
     },
-} satisfies Meta<typeof ReactionsRowButtonViewWrapper>;
+});
 
-export default meta;
-type Story = StoryObj<typeof meta>;
+export const Default = meta.story();
 
-export const Default: Story = {};
-
-export const Selected: Story = {
+export const Selected = meta.story({
     args: {
         isSelected: true,
     },
-};
+});
 
-export const WithTooltip: Story = {
+export const WithTooltip = meta.story({
     args: {
         count: 3,
         tooltipFormattedSenders: "Alice, Bob and Charlie",
         tooltipCaption: ":thumbsup:",
         tooltipOpen: true,
     },
-};
+});
 
-export const FreeformText: Story = {
+export const FreeformText = meta.story({
     args: {
         content: "LOST",
         ariaLabel: "Alice and Bob reacted with LOST",
         isEmoji: false,
     },
-};
+});
 
-export const CustomImage: Story = {
+export const CustomImage = meta.story({
     args: {
         content: "mxc://example.com/abc123",
         ariaLabel: "Alice and Bob reacted with :party_parrot:",
@@ -115,4 +111,4 @@ export const CustomImage: Story = {
         imageAlt: ":party_parrot:",
         isEmoji: false,
     },
-};
+});

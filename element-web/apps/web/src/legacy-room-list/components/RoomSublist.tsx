@@ -20,7 +20,7 @@ import {
     OverflowHorizontalIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
-import { polyfillTouchEvent } from "../../@types/polyfill";
+import { polyfillTouchEvent } from "../polyfill";
 import { KeyBindingAction } from "../../accessibility/KeyboardShortcuts";
 import { RovingAccessibleButton, RovingTabIndexWrapper } from "../../accessibility/RovingTabIndex";
 import { Action } from "../../dispatcher/actions";

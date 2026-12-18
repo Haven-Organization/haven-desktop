@@ -37,6 +37,8 @@ const CHANNELS = [
     "showToast",
     // Haven: a matrix.to link a widget opened, for the main window to open in the app
     "navigatePermalink",
+    "widgetPermissionRequest",
+    "widgetPermissionResponse",
 ];
 
 contextBridge.exposeInMainWorld("electron", {

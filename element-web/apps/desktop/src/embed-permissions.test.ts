@@ -4,7 +4,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { EmbedPermissions, isOwnUrl } from "./embed-permissions";
+import { EmbedPermissions, isCameraOrMicrophone, isOwnUrl } from "./embed-permissions";
 
 const own = { requestingUrl: "vector://vector/webapp/" };
 const site = { requestingUrl: "https://site.example/page?x" };
@@ -99,5 +99,21 @@ describe("EmbedPermissions", () => {
         });
         await permissions.request("media", { ...site, mediaTypes: ["audio"] });
         expect(ask).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("isCameraOrMicrophone", () => {
+    it("is true for camera and microphone requests and checks", () => {
+        expect(isCameraOrMicrophone("media", { mediaTypes: ["audio"] })).toBe(true);
+        expect(isCameraOrMicrophone("media", { mediaTypes: ["video", "audio"] })).toBe(true);
+        expect(isCameraOrMicrophone("media", { mediaType: "video" })).toBe(true);
+        expect(isCameraOrMicrophone("media", { mediaType: "unknown" })).toBe(true);
+    });
+
+    it("is false for screen capture without a picker and for anything else", () => {
+        expect(isCameraOrMicrophone("media", { mediaTypes: [] })).toBe(false);
+        expect(isCameraOrMicrophone("media", {})).toBe(false);
+        expect(isCameraOrMicrophone("openExternal", { externalURL: "mailto:a@b.c" })).toBe(false);
+        expect(isCameraOrMicrophone("fullscreen", {})).toBe(false);
     });
 });

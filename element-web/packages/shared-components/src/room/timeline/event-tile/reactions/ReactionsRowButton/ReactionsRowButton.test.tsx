@@ -5,25 +5,22 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
-import { composeStories } from "@storybook/react-vite";
 import { fireEvent, render } from "@test-utils";
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
 
 import { useMockedViewModel } from "../../../../../core/viewmodel";
 import { ReactionsRowButtonView } from "./ReactionsRowButtonView";
-import * as stories from "./ReactionsRowButton.stories";
-
-const { Default, Selected } = composeStories(stories);
+import { Default, Selected } from "./ReactionsRowButton.stories";
 
 describe("ReactionsRowButton", () => {
     it("renders the default reaction button", () => {
-        const { container } = render(<Default />);
+        const { container } = render(<Default.Component />);
         expect(container).toMatchSnapshot();
     });
 
     it("renders the selected reaction button", () => {
-        const { container } = render(<Selected />);
+        const { container } = render(<Selected.Component />);
         expect(container).toMatchSnapshot();
     });
 
@@ -48,7 +45,7 @@ describe("ReactionsRowButton", () => {
 
     it("reports hover and focus changes", () => {
         const setHoveredOrFocused = vi.fn();
-        const { getByRole } = render(<Default setHoveredOrFocused={setHoveredOrFocused} />);
+        const { getByRole } = render(<Default.Component setHoveredOrFocused={setHoveredOrFocused} />);
         const button = getByRole("button");
 
         fireEvent.mouseEnter(button);

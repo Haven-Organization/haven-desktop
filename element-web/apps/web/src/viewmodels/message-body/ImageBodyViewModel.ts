@@ -26,7 +26,7 @@ import SettingsStore from "../../settings/SettingsStore";
 import { type ImageSize, suggestedSize as suggestedImageSize } from "../../settings/enums/ImageSize";
 import { presentableTextForFile } from "../../utils/FileUtils";
 import { type MediaEventHelper } from "../../utils/MediaEventHelper";
-import { blobIsAnimated, mayBeAnimated } from "../../utils/Image";
+import { blobIsAnimated, getIsAnimated, mayBeAnimated } from "../../utils/Image";
 import { getHeicDisplayUrl, isHeicMimeType } from "../../utils/HeicImage";
 import { type RoomPermalinkCreator } from "../../utils/permalinks/Permalinks";
 import { createReconnectedListener } from "../../utils/connection";
@@ -113,10 +113,6 @@ const IMAGE_LOAD_RETRY_DELAYS_MS = [1500, 3000, 6000, 12_000, 24_000, 48_000];
 // screen (see probeFailedImage), so one that becomes loadable later shows up by itself.
 const FAILED_IMAGE_PROBE_INTERVAL_MS = 2 * 60 * 1000;
 const MAX_FAILED_IMAGE_PROBES = 15;
-
-type ImageInfoWithAnimationFlag = NonNullable<ImageContent["info"]> & {
-    "org.matrix.msc4230.is_animated"?: boolean;
-};
 
 /**
  * View model for the image message body, encapsulating media loading, sizing,
@@ -594,7 +590,7 @@ export class ImageBodyViewModel
 
         const content = this.props.mxEvent.getContent<ImageContent>();
         let generatedThumbnailUrl: string | null = null;
-        let isAnimated = (content.info as ImageInfoWithAnimationFlag | undefined)?.["org.matrix.msc4230.is_animated"];
+        let isAnimated = getIsAnimated(content.info);
         if (isAnimated === undefined) {
             isAnimated = mayBeAnimated(content.info?.mimetype);
         }
@@ -625,8 +621,7 @@ export class ImageBodyViewModel
 
                 try {
                     if (
-                        (content.info as ImageInfoWithAnimationFlag | undefined)?.["org.matrix.msc4230.is_animated"] ===
-                            false ||
+                        getIsAnimated(content.info) === false ||
                         (this.props.mediaEventHelper &&
                             (await blobIsAnimated(await this.props.mediaEventHelper.sourceBlob.value)) === false)
                     ) {

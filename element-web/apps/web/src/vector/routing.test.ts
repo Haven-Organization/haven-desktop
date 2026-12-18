@@ -123,7 +123,6 @@ describe("getInitialScreenAfterLogin", () => {
 
 describe("init", () => {
     afterAll(() => {
-        // @ts-ignore
         delete window.matrixChat;
     });
 
@@ -202,7 +201,6 @@ describe("hash changes", () => {
     afterEach(() => {
         errors.splice(0);
         window.removeEventListener("error", onError);
-        // @ts-ignore
         delete window.matrixChat;
     });
 

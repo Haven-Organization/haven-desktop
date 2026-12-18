@@ -23,14 +23,14 @@ catalog:
     "@types/react": ^19.2.10
     "@types/react-dom": ^19.2.3
     # playwright
-    "@playwright/test": 1.65.1
-    "playwright-core": 1.65.1
+    "@playwright/test": 1.66.0
+    "playwright-core": 1.66.0
     serve: 14.2.8
     # Compound
     "@vector-im/compound-design-tokens": 11.3.0
     # Haven: Haven's Tooltip (closed label tooltips no longer run floating-ui autoUpdate forever) and
     # Menu `modal` patch is re-applied on top of upstream's version - see patchedDependencies below.
-    "@vector-im/compound-web": "10.5.0"
+    "@vector-im/compound-web": "10.10.0"
     # i18n
     matrix-web-i18n: 3.6.0
     # emojibase
@@ -38,8 +38,7 @@ catalog:
     # fonts
     "@fontsource/inter": 5.3.0
     # vite
-    vite: 8.4.0
-    vite-plugin-node-polyfills: 0.28.0
+    vite: 8.4.1
     vite-plugin-svgr: 5.2.0
     vitest: 5.1.2
     "@vitest/coverage-v8": 5.1.2
@@ -47,13 +46,13 @@ catalog:
     "@vitest/browser": 5.1.2
     "@vitest/spy": 5.1.2
     "@vitest/ui": 5.1.2
-    "@vitejs/plugin-react": 6.3.0
+    "@vitejs/plugin-react": 6.3.1
     unplugin-dts: 1.1.2
     # nx
-    nx: 24.1.0
+    nx: 24.1.1
     # oxc
-    oxfmt: 0.80.0
-    oxlint: 1.95.0
+    oxfmt: 0.82.0
+    oxlint: 1.97.0
     oxlint-tsgolint: 7.0.2009
 
 catalogs:
@@ -73,6 +72,14 @@ packageExtensions:
         dependencies:
             # Fix missing type dependency
             "@types/picomatch": 4.0.2
+    counterpart:
+        dependencies:
+            # Declare the `events` package it requires, rather than relying on node's built-in or a polyfill of it
+            events: ^3.3.0
+    vitest-plugin-vis@6:
+        dependencies:
+            # Fix missing type dependency, keep in step with the vitest version in the catalog
+            "@vitest/expect": 5.1.2
 
 allowBuilds:
     matrix-js-sdk: true
@@ -99,7 +106,7 @@ allowBuilds:
     # Haven: needed alongside the bare "matrix-js-sdk: true" above under pnpm >=11.9 (which requires
     # an exact-URL key for git-hosted packages) while pnpm 11.5.2 (this repo's own pin) is satisfied
     # by the bare name alone - kept in addition to, not instead of, that line.
-    "matrix-js-sdk@https://codeload.github.com/matrix-org/matrix-js-sdk/tar.gz/6642a605d9320a80057df5493375ee64a23d7777": true
+    "matrix-js-sdk@https://codeload.github.com/matrix-org/matrix-js-sdk/tar.gz/8f20839b804fcdc1af2ea71f40443f6d601e1ef3": true
     # Builds native bindings, which we do not need as they are handled by `electron-builder install-app-deps`
     pkcs11js: false
 
@@ -120,19 +127,18 @@ patchedDependencies:
     plist: patches/plist.patch
     # Workaround for type fails
     "@arcmantle/vite-plugin-import-css-sheet": patches/@arcmantle__vite-plugin-import-css-sheet.patch
-    '@vector-im/compound-web@10.5.0': patches/@vector-im__compound-web@10.5.0.patch
+    '@vector-im/compound-web@10.10.0': patches/@vector-im__compound-web@10.10.0.patch
     # Chat timeline fixes pending upstream: isValidAnchorItem for placeholder rows (TanStack/virtual#1211), staying
     # at the end when the scroller shrinks (#1298) and reading the scroller's size with each scroll event (#1378)
     "@tanstack/virtual-core@3": patches/@tanstack__virtual-core@3.patch
     # Tweaks to record screenshot diffs as vitest artifacts
-    vitest-plugin-vis@5: patches/vitest-plugin-vis@5.7.0.patch
-    storybook-addon-vis@4: patches/storybook-addon-vis@4.8.0.patch
-    # Bundled types squash `@ts-expect-error` comments onto the line they cover, so they fail type checks
-    # https://github.com/storybookjs/storybook/issues/37336
-    "@storybook/react@10.6.9": patches/@storybook__react@10.6.9.patch
+    vitest-plugin-vis@6: patches/vitest-plugin-vis@6.1.0.patch
+    storybook-addon-vis@5: patches/storybook-addon-vis@5.0.0.patch
+    # Use the built-ins for isArray & isDate rather than needing a polyfill for node's `util` in browser builds
+    counterpart@0: patches/counterpart@0.18.6.patch
     # Haven: a thread read receipt on an event that isn't loaded (often a reaction to a reply)
     # left a read thread looking unread; fall back on timestamps when it can't be placed.
-    matrix-js-sdk@45.2.0: patches/matrix-js-sdk@45.2.0.patch
+    matrix-js-sdk@45.4.0: patches/matrix-js-sdk@45.4.0.patch
 
 peerDependencyRules:
     allowedVersions:
@@ -142,10 +148,6 @@ peerDependencyRules:
         react-dom: "19"
         # vitepress 1's @vitejs/plugin-vue 5 only declares vite 5 & 6, we override vitepress's vite to 8
         vite: "8"
-        # storybook-addon-vis, vitest-plugin-vis and @vitest/browser 4 (via @storybook/addon-vitest) declare vitest 4
-        vitest: "5"
-        # vitest-plugin-vis declares @vitest/browser-playwright 4
-        "@vitest/browser-playwright": "5"
         # vitepress-plugin-mermaid declares mermaid 10 & 11
         mermaid: "12"
         # Only loaded by typescript-estree's opt-in experimental tsgo backend, which needs TS 7.1 and we don't enable
@@ -160,7 +162,7 @@ overrides:
     matrix-js-sdk: "github:matrix-org/matrix-js-sdk#develop"
     "@types/react": "catalog:"
     "@types/react-dom": "catalog:"
-    caniuse-lite: 1.0.30001829
+    caniuse-lite: 1.0.30001833
 
     # Make sure we only have one instance of the widget API in the build;
     # failure to do so results in (unspecified) breakage in downstream builds
@@ -175,14 +177,12 @@ overrides:
     # packages since 12.24 (ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED). The bindings are bundled in its tarball, so drop it.
     "@vector-im/matrix-wysiwyg>@vector-im/matrix-wysiwyg-wasm": "-"
 
-    "@types/node": 25.9.3
+    "@types/node": 25.9.13
     node-abi: 4.43.0
 
     # https://github.com/advisories/GHSA-6v5v-wf23-fmfq
     markdown-it: ^14.3.0
-    vitepress>vite: 8.4.0
-    # https://github.com/advisories/GHSA-qxg6-89mg-rqv8
-    "@vitest/mocker@4 <4.1.12": ^4.1.12
+    vitepress>vite: "catalog:"
     # https://github.com/advisories/GHSA-g2r8-wvmj-jf5w
     nx: "catalog:"
 
@@ -225,8 +225,6 @@ auditConfig:
         - GHSA-8cw4-87c7-c6xx
         # counterpart: no fixed version exists. Only processes our own translation keys & strings.
         - GHSA-2488-w585-72ch
-        # elliptic: no fixed version exists. Only reachable through the crypto polyfill, which the modules do not include.
-        - GHSA-848j-6mx2-7j84
 
 minimumReleaseAgeExclude:
     - "matrix-js-sdk"

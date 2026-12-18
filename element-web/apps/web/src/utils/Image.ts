@@ -6,6 +6,8 @@
  * Please see LICENSE files in the repository root for full details.
  */
 
+import { type ImageInfo } from "matrix-js-sdk/src/types";
+
 import { bytesEqual, startsWith } from "./media/bytes";
 import { type PngChunk, readPngChunks } from "./media/png";
 
@@ -28,6 +30,17 @@ export function mayBeAnimated(mimeType?: string): boolean {
  */
 export function resolveIsAnimated(mimeType: string | undefined, knownAnimated: boolean | undefined): boolean {
     return knownAnimated ?? mayBeAnimated(mimeType);
+}
+
+/**
+ * Reads the `is_animated` flag of an image's info, as per MSC4230.
+ * Prefers the stable field, falling back to the unstable one sent by older clients.
+ *
+ * @param info - The `info` of an `m.image` message or `m.sticker` event.
+ * @returns whether the sender said the image is animated, or undefined if they did not say.
+ */
+export function getIsAnimated(info?: ImageInfo): boolean | undefined {
+    return info?.is_animated ?? info?.["org.matrix.msc4230.is_animated"];
 }
 
 /**

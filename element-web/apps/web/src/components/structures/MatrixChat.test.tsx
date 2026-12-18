@@ -82,6 +82,7 @@ import { SDKContextClass } from "../../contexts/SDKContextClass";
 import { type QrLoginCredentials } from "../../components/views/auth/LoginWithQR.tsx";
 import { storeAuthContext } from "../../utils/oauth/persistOAuthSettings.ts";
 import { shouldShowComponent } from "../../customisations/helpers/UIComponents";
+import CreateRoomDialog from "../views/dialogs/CreateRoomDialog.tsx";
 
 vi.mock("../../customisations/helpers/UIComponents", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../customisations/helpers/UIComponents")>();
@@ -93,11 +94,6 @@ vi.mock("../../customisations/helpers/UIComponents", async (importOriginal) => {
 vi.mock("../../settings/watchers/ThemeWatcher");
 vi.mock("../../theme");
 
-vi.mock("../../async-components/views/dialogs/security/NewRecoveryMethodDialog", () => ({
-    __test: true,
-    __esModule: true,
-    default: () => <span>mocked dialog</span>,
-}));
 vi.mock("../../async-components/views/dialogs/security/RecoveryMethodRemovedDialog", () => ({
     __test: true,
     __esModule: true,
@@ -156,7 +152,6 @@ describe("<MatrixChat />", () => {
             // indexedDB, so in some ways this is just a more realistic simulation of the real world 😇
             await sleep(1);
 
-            // @ts-ignore
             this.getSyncState.mockReturnValue(SyncState.Prepared);
             // @ts-ignore
             this.emit(ClientEvent.Sync, SyncState.Prepared, null);
@@ -212,6 +207,8 @@ describe("<MatrixChat />", () => {
             getVersion: vi.fn().mockReturnValue("1"),
             setDeviceIsolationMode: vi.fn(),
             userHasCrossSigningKeys: vi.fn(),
+            // Haven: postLoginSetup also checks secret storage for keys before choosing E2E setup
+            getCrossSigningStatus: vi.fn().mockResolvedValue({ privateKeysInSecretStorage: false }),
             getActiveSessionBackupVersion: vi.fn().mockResolvedValue(null),
             globalBlacklistUnverifiedDevices: false,
             // This needs to not finish immediately because we need to test the screen appears
@@ -219,6 +216,7 @@ describe("<MatrixChat />", () => {
             getKeyBackupInfo: vi.fn().mockResolvedValue(null),
         }),
         secretStorage: {
+            getKey: vi.fn().mockResolvedValue(null),
             isStored: vi.fn().mockReturnValue(null),
         },
         matrixRTC: createStubMatrixRTC(),
@@ -967,6 +965,53 @@ describe("<MatrixChat />", () => {
                     });
                 });
 
+                describe("create_room", () => {
+                    beforeEach(async () => {
+                        await clearAllModals();
+                        await getComponentAndWaitForReady();
+                    });
+
+                    const mockCreateRoomDialog = () =>
+                        vi
+                            .spyOn(Modal, "createDialog")
+                            .mockReturnValue({ finished: Promise.resolve([false, undefined]) } as any);
+
+                    it("should pass the parent space to the create room dialog", async () => {
+                        const createDialog = mockCreateRoomDialog();
+
+                        defaultDispatcher.dispatch({
+                            action: Action.CreateRoom,
+                            public: true,
+                            defaultName: "Test room",
+                            parent_space: spaceRoom,
+                        });
+
+                        await waitFor(() =>
+                            expect(createDialog).toHaveBeenCalledWith(CreateRoomDialog, {
+                                type: undefined,
+                                defaultPublic: true,
+                                defaultName: "Test room",
+                                parentSpace: spaceRoom,
+                            }),
+                        );
+                    });
+
+                    it("should open the create room dialog without a parent space", async () => {
+                        const createDialog = mockCreateRoomDialog();
+
+                        defaultDispatcher.dispatch({ action: Action.CreateRoom });
+
+                        await waitFor(() =>
+                            expect(createDialog).toHaveBeenCalledWith(CreateRoomDialog, {
+                                type: undefined,
+                                defaultPublic: false,
+                                defaultName: undefined,
+                                parentSpace: undefined,
+                            }),
+                        );
+                    });
+                });
+
                 describe("leave_room", () => {
                     beforeEach(async () => {
                         await clearAllModals();
@@ -1596,6 +1641,9 @@ describe("<MatrixChat />", () => {
                         .mockResolvedValue(new UserVerificationStatus(false, false, false)),
                     setDeviceIsolationMode: vi.fn(),
                     userHasCrossSigningKeys: vi.fn().mockResolvedValue(false),
+                    // Haven: postLoginSetup also checks secret storage for keys before choosing E2E setup
+                    getCrossSigningStatus: vi.fn().mockResolvedValue({ privateKeysInSecretStorage: false }),
+                    isCrossSigningReady: vi.fn().mockResolvedValue(false),
                     // This needs to not finish immediately because we need to test the screen appears
                     bootstrapCrossSigning: vi.fn().mockImplementation(() => bootstrapDeferred.promise),
                     resetKeyBackup: vi.fn(),
@@ -1952,8 +2000,8 @@ describe("<MatrixChat />", () => {
             await flushPromises();
             expect(Lifecycle.attemptDelegatedAuthLogin).toHaveBeenCalled();
 
-            // should just show the welcome screen
-            await rendered.findByText("Welcome to Test");
+            // should just show the welcome screen (Haven: titled with the server's name)
+            await rendered.findByText("Welcome to Test Server");
             await rendered.findByLabelText("Language Dropdown");
             expect(rendered.container).toMatchSnapshot();
         });
@@ -2089,7 +2137,7 @@ describe("<MatrixChat />", () => {
     });
 
     describe("when key backup failed", () => {
-        it("should show the new recovery method dialog", async () => {
+        it("should not show a dialog when a new backup is in place", async () => {
             const spy = vi.spyOn(Modal, "createDialog");
             vi.spyOn(mockClient.getCrypto()!, "getActiveSessionBackupVersion").mockResolvedValue("version");
 
@@ -2099,13 +2147,9 @@ describe("<MatrixChat />", () => {
             });
             await flushPromises();
             mockClient.emit(CryptoEvent.KeyBackupFailed, "error code");
-            await waitFor(() =>
-                expect(spy).toHaveBeenCalledWith(
-                    expect.objectContaining({
-                        _payload: expect.objectContaining({ _result: expect.objectContaining({ __test: true }) }),
-                    }),
-                ),
-            );
+            await flushPromises();
+
+            expect(spy).not.toHaveBeenCalled();
         });
 
         it("should show the recovery method removed dialog", async () => {

@@ -52,6 +52,7 @@ export const RoomKickButton = ({
 
     return (
         <MenuItem
+            // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- overrides MenuItem's default menuitem role
             role="button"
             onSelect={async (ev) => {
                 ev.preventDefault();
@@ -70,6 +71,7 @@ const RedactMessagesButton: React.FC<IBaseProps> = ({ member }) => {
 
     return (
         <MenuItem
+            // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- overrides MenuItem's default menuitem role
             role="button"
             onSelect={async (ev) => {
                 ev.preventDefault();
@@ -93,6 +95,7 @@ export const BanToggleButton = ({
 
     return (
         <MenuItem
+            // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- overrides MenuItem's default menuitem role
             role="button"
             onSelect={async (ev) => {
                 ev.preventDefault();
@@ -127,6 +130,7 @@ const MuteToggleButton: React.FC<IBaseRoomProps> = ({
 
     return (
         <MenuItem
+            // oxlint-disable-next-line jsx-a11y/no-redundant-roles -- overrides MenuItem's default menuitem role
             role="button"
             onSelect={async (ev) => {
                 ev.preventDefault();

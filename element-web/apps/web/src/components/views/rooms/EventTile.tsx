@@ -83,6 +83,8 @@ import {
     type EventTileViewModelProps,
     type EventTileViewModelDependencies,
 } from "../../../viewmodels/room/timeline/event-tile/EventTileViewModel";
+import { type MultiSelectContextValue, useMultiSelectContext } from "../../../contexts/MultiSelectContext";
+import { type MultiSelect } from "../../../models/MultiSelect";
 import {
     getEventTileReceiptState,
     type EventTileReceiptState,
@@ -278,6 +280,11 @@ export interface EventTileProps {
      */
     compactReplyPreview?: boolean;
 
+    /**
+     * The surrounding timeline's selection, from `MultiSelectContext`.
+     */
+    multiSelect?: MultiSelectContextValue | null;
+
     /** Ref for imperative access to the unwrapped tile instance. */
     ref?: Ref<UnwrappedEventTile>;
 }
@@ -311,6 +318,10 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
     private readonly unreadNotificationBadgeViewModel?: UnreadNotificationBadgeViewModel;
     private e2eViewModelSubscription?: () => void;
     private unreadNotificationBadgeViewModelSubscription?: () => void;
+    /** Stops listening to selection changes for this tile. */
+    private unwatchSelection?: () => void;
+    /** The current selection, if any. */
+    private selection?: MultiSelect;
 
     public readonly ref = createRef<HTMLElement>();
 
@@ -416,6 +427,8 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
 
         const room = client.getRoom(this.props.mxEvent.getRoomId());
         room?.on(ThreadEvent.New, this.onNewThread);
+
+        this.watchSelectionChanges();
     }
 
     private readonly updateThread = (thread: Thread): void => {
@@ -451,6 +464,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
         this.unreadNotificationBadgeViewModelSubscription?.();
         this.unreadNotificationBadgeViewModelSubscription = undefined;
         this.unreadNotificationBadgeViewModel?.dispose();
+        this.stopWatchingSelection();
         this.viewModel.dispose();
         if (this.props.resizeObserver && this.ref.current) this.props.resizeObserver.unobserve(this.ref.current);
     }
@@ -477,6 +491,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
         });
         this.unreadNotificationBadgeViewModel?.setRoom(this.getPreviewRoom());
         this.unreadNotificationBadgeViewModel?.setThreadId(this.props.mxEvent.getId() ?? undefined);
+        this.watchSelectionChanges();
         if (this.props.resizeObserver && this.ref.current) this.props.resizeObserver.observe(this.ref.current);
 
         // Moving between edited messages can remount the editor without a reliable blur event.
@@ -590,6 +605,39 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
         // E2E padlock verification is handled by EventTileE2eViewModel; this refreshes the rest of the tile body.
         this.forceUpdate();
     };
+
+    /**
+     * Watch for changes to the selection state of this tile.
+     * When selection changes, re-render the tile.
+     */
+    private watchSelectionChanges(): void {
+        const instance = this.props.multiSelect?.instance;
+        const eventId = this.props.mxEvent.getId();
+        const selectable = this.viewModel.getSnapshot().root.selection?.selectable;
+        if (!instance || !eventId || !selectable) {
+            this.stopWatchingSelection();
+            return;
+        }
+
+        // Are we already watching for selection changes?
+        if (this.selection === instance) return;
+
+        // Unwatch if necessary
+        this.stopWatchingSelection();
+
+        // Listen for changes to the selection state from the new instance.
+        this.unwatchSelection = instance.watchEvent(eventId, () => this.forceUpdate());
+        this.selection = instance;
+    }
+
+    /**
+     * Stop watching for changes to the selection state.
+     */
+    private stopWatchingSelection(): void {
+        this.unwatchSelection?.();
+        this.unwatchSelection = undefined;
+        this.selection = undefined;
+    }
 
     private propsEqual(objA: EventTileProps, objB: EventTileProps): boolean {
         const keysA = Object.keys(objA) as Array<keyof EventTileProps>;
@@ -924,6 +972,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
             matrixClient: MatrixClientPeg.safeGet(),
             showHiddenEvents: this.context.showHiddenEvents,
             hideEvent: shouldHideEventTile({ callEventGrouper: this.props.callEventGrouper }),
+            multiSelect: this.props.multiSelect?.instance ?? undefined,
         };
     }
 
@@ -1268,6 +1317,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
                 onContextMenu={this.onContextMenu}
                 onPermalinkClick={this.onPermalinkClicked}
                 onPermalinkContextMenu={this.onTimestampContextMenu}
+                onToggleSelection={this.viewModel.toggleSelection}
             />
         );
     }
@@ -1326,9 +1376,10 @@ class EventTileErrorBoundary extends React.Component<EventTileErrorBoundaryProps
 
 /** EventTile wrapped in an error boundary so render and construction failures show a tile fallback. */
 const SafeEventTile = (props: EventTileProps): JSX.Element => {
+    const multiSelect = useMultiSelectContext();
     return (
         <EventTileErrorBoundary mxEvent={props.mxEvent}>
-            <UnwrappedEventTile {...props} />
+            <UnwrappedEventTile {...props} multiSelect={multiSelect} />
         </EventTileErrorBoundary>
     );
 };

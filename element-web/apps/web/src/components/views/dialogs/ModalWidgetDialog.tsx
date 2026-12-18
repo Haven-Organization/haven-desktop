@@ -76,11 +76,12 @@ export default class ModalWidgetDialog extends React.PureComponent<IProps, IStat
     }
 
     public componentDidMount(): void {
+        // The room is given so that what the user approves for the widget is only remembered for that room
         const driver = new ElementWidgetDriver(
             this.widget,
             WidgetKind.Modal,
             false,
-            undefined,
+            this.props.widgetRoomId,
             this.props.havenNoRoom, // haven patch
         );
         const messaging = new ClientWidgetApi(this.widget, this.appFrame.current!, driver);
