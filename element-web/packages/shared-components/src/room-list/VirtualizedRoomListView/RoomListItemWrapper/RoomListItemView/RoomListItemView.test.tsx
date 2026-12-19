@@ -205,8 +205,9 @@ describe("<RoomListItemView />", () => {
         await screen.findByRole("menu", { name: "Notification options" });
         await commands.parkPointer();
         await browserUser.keyboard("{ArrowDown}");
-        // Need to wait for the focus to change before pressing escape
-        await waitFor(() => expect(screen.getAllByRole("menuitemradio")[1]).toHaveFocus());
+        // Need to wait for the focus to change before pressing escape. Haven: the menu starts with the
+        // notifications on/off toggle, so the arrow moves from it to the first level.
+        await waitFor(() => expect(screen.getAllByRole("menuitemradio")[0]).toHaveFocus());
         await browserUser.keyboard("{Escape}");
 
         await waitFor(() => expect(notificationButton).toHaveFocus());

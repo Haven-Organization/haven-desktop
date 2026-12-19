@@ -4325,7 +4325,7 @@ exports[`<RoomListView /> > renders LargeSectionList story 1`] = `
           </div>
           <div
             class="GroupedVirtualizedList-module_scrollClip"
-            style="--sticky-header-height: 29px;"
+            style="--sticky-header-height: 40px;"
           >
             <div
               aria-label="Room list"
@@ -7301,7 +7301,7 @@ exports[`<RoomListView /> > renders SmallSectionList story 1`] = `
           </div>
           <div
             class="GroupedVirtualizedList-module_scrollClip"
-            style="--sticky-header-height: 29px;"
+            style="--sticky-header-height: 40px;"
           >
             <div
               aria-label="Room list"

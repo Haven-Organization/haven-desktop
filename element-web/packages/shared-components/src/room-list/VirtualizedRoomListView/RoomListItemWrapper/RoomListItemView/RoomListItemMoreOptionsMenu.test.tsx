@@ -111,7 +111,7 @@ describe("<RoomListItemMoreOptionsMenu />", () => {
         const button = screen.getByRole("button", { name: "More Options" });
         await user.click(button);
 
-        const favoriteOption = screen.getByRole("menuitemcheckbox", { name: "Favourited" });
+        const favoriteOption = screen.getByRole("menuitemcheckbox", { name: "Favorited" });
         expect(favoriteOption).toBeInTheDocument();
         expect(favoriteOption).toHaveAttribute("aria-checked", "false");
 
@@ -126,7 +126,7 @@ describe("<RoomListItemMoreOptionsMenu />", () => {
         const button = screen.getByRole("button", { name: "More Options" });
         await user.click(button);
 
-        const favoriteOption = screen.getByRole("menuitemcheckbox", { name: "Favourited" });
+        const favoriteOption = screen.getByRole("menuitemcheckbox", { name: "Favorited" });
         expect(favoriteOption).toHaveAttribute("aria-checked", "true");
     });
 
@@ -306,7 +306,7 @@ describe("<RoomListItemMoreOptionsMenu />", () => {
         render(<TestComponent />);
 
         // Assigning a section does nothing for a room whose section is fixed, such as an invitation
-        expect(screen.queryByRole("menuitemcheckbox", { name: "Favourited" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("menuitemcheckbox", { name: "Favorited" })).not.toBeInTheDocument();
         expect(screen.queryByRole("menuitemcheckbox", { name: "Low priority" })).not.toBeInTheDocument();
         expect(screen.queryByRole("menuitem", { name: "Move to" })).not.toBeInTheDocument();
         // The remaining entries are unaffected
