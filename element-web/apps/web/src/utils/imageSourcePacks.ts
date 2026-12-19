@@ -25,10 +25,11 @@ export interface ImageSourcePackRef {
 }
 
 /** MSC4459: "To avoid leaking information about private packs, clients SHOULD only reference packs
- *  that are in a public or knockable room." */
+ *  that are in a public or knockable room." Haven: "Ask to join or space members" (knock_restricted)
+ *  lets anyone ask to join, so it counts as knockable too, as it does in Haven Android. */
 function isReferenceableRoom(room: Room): boolean {
     const joinRule = room.getJoinRule();
-    return joinRule === JoinRule.Public || joinRule === JoinRule.Knock;
+    return joinRule === JoinRule.Public || joinRule === JoinRule.Knock || joinRule === JoinRule.KnockRestricted;
 }
 
 /** Builds the `{ [mxcUrl]: ImageSourcePackRef }` map MSC4459 defines - an empty object when the

@@ -80,6 +80,21 @@ describe("imageSourcePacks", () => {
             expect(Object.keys(result)).toEqual(["mxc://example.org/abc"]);
         });
 
+        it("includes an Ask to join or space members (knock_restricted) room", () => {
+            SettingsStoreMock.getValue.mockReturnValue(true);
+            const room = mkStubRoom("!room:example.org", "Test Room", undefined);
+            room.getJoinRule = vi.fn().mockReturnValue(JoinRule.KnockRestricted);
+            const result = buildImageSourcePacks("mxc://example.org/abc", room, "pack1", "wave", OTHER_ROOM);
+            expect(Object.keys(result)).toEqual(["mxc://example.org/abc"]);
+        });
+
+        it("leaves out a space members only (restricted) room", () => {
+            SettingsStoreMock.getValue.mockReturnValue(true);
+            const room = mkStubRoom("!room:example.org", "Test Room", undefined);
+            room.getJoinRule = vi.fn().mockReturnValue(JoinRule.Restricted);
+            expect(buildImageSourcePacks("mxc://example.org/abc", room, "pack1", "wave", OTHER_ROOM)).toEqual({});
+        });
+
         it("builds the full ref keyed by mxcUrl when the setting is on and the room qualifies", () => {
             SettingsStoreMock.getValue.mockReturnValue(true);
             const result = buildImageSourcePacks("mxc://example.org/abc", publicRoom(), "pack1", "wave", OTHER_ROOM);
