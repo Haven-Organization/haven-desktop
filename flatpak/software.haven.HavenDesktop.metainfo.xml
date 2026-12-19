@@ -33,6 +33,24 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.14.0" date="2026-12-18">
+      <description>
+        <p>Sync with upstream Element and its security fixes, picture in picture, and multiple accounts:</p>
+        <ul>
+          <li>Sync with the latest upstream Element (158 commits), including the security fixes from Element 1.12.38 for widgets and integration managers</li>
+          <li>Choose which sites may use your camera and microphone, and change those choices in Settings, Security</li>
+          <li>See and forget what you've let each app do, on its page in Settings, Apps</li>
+          <li>Videos and music keep playing in picture in picture when you scroll away or go elsewhere, and can pop out into their own window</li>
+          <li>Short videos with no sound play like GIFs</li>
+          <li>Multiple accounts, behind a lab: switch accounts, show rooms from your other accounts, and pick which account to send as</li>
+          <li>Quick reactions in the right-click menu, and choose your own</li>
+          <li>Rooms get the emoji and sticker packs of the spaces above them, and the picker shows each pack's room</li>
+          <li>Profile banners, posts kept apart from chat, and likes and reposts from a bridged post's own network in Social</li>
+          <li>A search box in the Apps menu, and app settings from an app's right-click menu</li>
+          <li>Formatted display names are on by default</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.13.0" date="2026-12-06">
       <description>
         <p>Sync with upstream Element, built-in bridge apps, formatted names, and more sign-in options:</p>
