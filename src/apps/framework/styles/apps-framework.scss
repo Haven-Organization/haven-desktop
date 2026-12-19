@@ -1527,3 +1527,38 @@
         color: initial;
     }
 }
+
+// An app's remembered permissions in Settings > Apps
+.haven_AppPermissions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-4x);
+}
+
+.haven_AppPermissions_placeName {
+    font: var(--cpd-font-body-md-semibold);
+    margin-bottom: var(--cpd-space-1x);
+}
+
+.haven_AppPermissions_choices {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--cpd-space-2x);
+}
+
+.haven_AppPermissions_choice {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--cpd-space-4x);
+    font: var(--cpd-font-body-md-regular);
+    color: var(--cpd-color-text-secondary);
+
+    ul {
+        margin: var(--cpd-space-1x) 0 0;
+        padding-left: var(--cpd-space-5x);
+    }
+}

@@ -79,7 +79,7 @@ function rememberedCapabilitiesKey(widget: Widget, havenApp: boolean): string | 
 
 // haven patch: what one of the user's own apps was allowed is remembered under the app's own key
 // (rememberedCapabilitiesKey); room widgets use WidgetPermissionStore.
-function getRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean): Capability[] {
+export function getRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean): Capability[] {
     const key = rememberedCapabilitiesKey(widget, havenApp);
     if (!key) return [];
     let value = localStorage.getItem(key);
@@ -95,6 +95,12 @@ function getRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean): 
 function setRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean, caps: Capability[]): void {
     const key = rememberedCapabilitiesKey(widget, havenApp);
     if (key) localStorage.setItem(key, JSON.stringify(caps));
+}
+
+// haven patch: an app's page in Settings > Apps can forget what it was allowed, so it asks again.
+export function forgetRememberedCapabilitiesForWidget(widget: Widget, havenApp: boolean): void {
+    const key = rememberedCapabilitiesKey(widget, havenApp);
+    if (key) localStorage.removeItem(key);
 }
 
 const normalizeTurnServer = ({ urls, username, credential }: IClientTurnServer): ITurnServer => ({

@@ -1,5 +1,6 @@
 /*
- * Haven apps framework - a widget app's page in Settings > Apps: its room, and removing it.
+ * Haven apps framework - a widget app's page in Settings > Apps: its room, what it was allowed, and
+ * removing it.
  */
 
 import React, { type JSX } from "react";
@@ -12,6 +13,7 @@ import { widgetAppName } from "./widgetAppName";
 import { WidgetRoomMenu } from "./WidgetRoomMenu";
 import { originOf } from "./widgetTemplate";
 import { WorldRelaySettings } from "../worldRelay/WorldRelaySettings";
+import { AppPermissionsSubsection } from "./AppPermissionsSubsection";
 
 export function WidgetAppSettings({ appId }: { appId: string }): JSX.Element | null {
     const client = useMatrixClientContext();
@@ -31,6 +33,7 @@ export function WidgetAppSettings({ appId }: { appId: string }): JSX.Element | n
             >
                 <WidgetRoomMenu client={client} entry={entry} />
             </SettingsSubsection>
+            <AppPermissionsSubsection client={client} entry={entry} name={widgetAppName(entry)} />
             {entry.worldRelay && <WorldRelaySettings appId={appId} name={widgetAppName(entry)} />}
             {!entry.bundled && <RemoveAppSubsection client={client} appId={appId} name={widgetAppName(entry)} />}
         </>
