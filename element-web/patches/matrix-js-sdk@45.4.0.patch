@@ -111,3 +111,61 @@ diff --git a/src/sync.ts b/src/sync.ts
                              this.syncOpts.logger.debug(`Already have event ${eventId} in limited sync - not resetting`);
                              limited = false;
  
+diff --git a/src/models/thread.ts b/src/models/thread.ts
+--- a/src/models/thread.ts
++++ b/src/models/thread.ts
+@@ -27,6 +27,7 @@
+ import { ReadReceipt } from "./read-receipt.ts";
+ import { type CachedReceiptStructure, type Receipt, ReceiptType } from "../@types/read_receipts.ts";
+ import { Feature, ServerSupport } from "../feature.ts";
++import { type SyncState } from "../sync.ts";
+ 
+ export enum ThreadEvent {
+     New = "Thread.new",
+@@ -162,6 +163,12 @@
+      * with server suppport.
+      */
+     public replayEvents: MatrixEvent[] | null = [];
++    /**
++     * Haven: the replayed edits and reactions that reached us before sync was running (from the
++     * cache or the first sync), which must not be reported as new when they are replayed after the
++     * thread's first page arrives. Otherwise an old edit that mentions the user notified on every load.
++     */
++    private readonly replayedNotLive = new WeakSet<MatrixEvent>();
+ 
+     public constructor(
+         public readonly id: string,
+@@ -341,7 +348,8 @@
+         if (!this.findEventById(event.getId()!)) {
+             this.timelineSet.addEventToTimeline(event, this.liveTimeline, {
+                 toStartOfTimeline,
+-                fromCache: false,
++                // Haven: `fromCache` only stops it being reported as a new (live) event.
++                fromCache: this.replayedNotLive.has(event),
+                 roomState: this.roomState,
+                 addToState: false,
+             });
+@@ -374,7 +382,13 @@
+         if (this.findEventById(eventId)) {
+             return;
+         }
+-        this.timelineSet.insertEventIntoTimeline(event, this.liveTimeline, this.roomState, false, liveEvent);
++        this.timelineSet.insertEventIntoTimeline(
++            event,
++            this.liveTimeline,
++            this.roomState,
++            false,
++            liveEvent && !this.replayedNotLive.has(event),
++        );
+     }
+ 
+     public addEvents(events: MatrixEvent[], toStartOfTimeline: boolean): void {
+@@ -486,6 +500,8 @@
+              * has been initialised properly.
+              */
+             this.replayEvents?.push(event);
++            // Haven: see replayedNotLive.
++            if (this.client.getSyncState() !== ("SYNCING" as SyncState)) this.replayedNotLive.add(event);
+ 
+             // Aggregate annotations immediately to keep reaction counts visible.
+             if (event.isRelation(RelationType.Annotation)) {
