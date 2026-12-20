@@ -220,5 +220,9 @@ a release, since a web-only version bump is a tag with no release. To make one, 
 the `haven-vX.Y.Z` tag with "Make a draft release" ticked: once every build has passed, it makes a
 draft release with all the files attached, ready for its notes to be written and published.
 
+The run also builds and tests the web version's [Docker image](docker.md), from the same web build.
+A pushed `haven-vX.Y.Z` tag that matches `HAVEN_VERSION` publishes it, as `X.Y.Z` and `latest`; a run
+started by hand doesn't.
+
 The Linux packages are built on Ubuntu 22.04, whose glibc 2.35 is the oldest the `.deb` allows, and
 the run fails if a native module needs a newer one.

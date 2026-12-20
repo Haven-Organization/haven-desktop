@@ -1,0 +1,26 @@
+# Whatever git ignores that a checkout may have: installed packages, builds and local configs.
+# The root .git is needed, for the version.
+**/node_modules
+**/.pnpm-store
+**/.nx
+**/.cache
+**/coverage
+**/*.log
+**/*.tsbuildinfo
+
+/config.json*
+/config.local*.json
+/flatpak
+/screenshots
+
+/element-web/apps/*/dist
+/element-web/packages/*/dist
+/element-web/apps/web/config.json*
+/element-web/apps/web/webapp
+/element-web/apps/web/playwright
+/element-web/apps/web/res/bridge-widgets
+/element-web/apps/web/res/games
+/element-web/apps/web/res/ruffle
+/element-web/apps/desktop/webapp
+/element-web/apps/desktop/webapp.asar
+/element-web/packages/shared-components/storybook-static

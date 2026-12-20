@@ -1,0 +1,4 @@
+#!/bin/sh
+
+# The port for nginx's template. ELEMENT_WEB_PORT, from Element Web's image, works too.
+export HAVEN_WEB_PORT="${HAVEN_WEB_PORT:-${ELEMENT_WEB_PORT:-80}}"

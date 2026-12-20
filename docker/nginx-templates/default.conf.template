@@ -1,0 +1,44 @@
+# Based on element-web/apps/web/docker/nginx-templates/default.conf.template
+server {
+    listen       ${HAVEN_WEB_PORT};
+    listen  [::]:${HAVEN_WEB_PORT};
+    server_name  localhost;
+
+    root   /usr/share/nginx/html;
+    index  index.html;
+
+    # Files whose names stay the same between versions: browsers check for a new copy each time.
+    # / and /? are covered by /index.html.
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+    location = /version {
+        add_header Cache-Control "no-cache";
+    }
+    location = /sw.js {
+        add_header Cache-Control "no-cache";
+    }
+    location /i18n/ {
+        add_header Cache-Control "no-cache";
+    }
+    location /usercontent/ {
+        add_header Cache-Control "no-cache";
+    }
+    location /bridge-widgets/ {
+        add_header Cache-Control "no-cache";
+    }
+    location /webxdc-sandbox/ {
+        add_header Cache-Control "no-cache";
+    }
+
+    # config.json and config.<hostname>.json, which the module script copied here
+    location /config {
+        root /tmp/element-web-config;
+        add_header Cache-Control "no-cache";
+    }
+    location /modules {
+        alias /modules;
+    }
+
+    error_page   500 502 503 504  /50x.html;
+}

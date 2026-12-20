@@ -6,11 +6,14 @@ name: Release build
 #   - Linux x64 and arm64: AppImage (with its .zsync for delta updates), .deb and .pacman
 #   - Flatpak bundles for x86_64 and aarch64
 #   - Windows x64 and arm64 installers, code signed by SignPath once it's set up
+#   - the Docker image of the web app, for x64 and arm64 (see docs/docker.md)
 #
 # The files' names have no version in them (Haven-linux-x64.AppImage, Haven-windows-x64-setup.exe
 # and so on), so the website can link to releases/latest/download/<name> and never change.
 #
 # Pushing a haven-v* tag only builds the files: a web-only version bump is a tag with no release.
+# The Docker image is the exception: it's published to GitHub's registry for every haven-vX.Y.Z tag
+# pushed. A run started by hand builds and tests it, but doesn't publish it.
 # A draft GitHub release is made only when this is run by hand from the Actions tab with "Make a
 # draft release" ticked, for a haven-vX.Y.Z tag matching HAVEN_VERSION. Someone still writes the
 # release notes and publishes it.
@@ -151,6 +154,65 @@ jobs:
                   path: release/
                   if-no-files-found: error
                   retention-days: 30
+
+    docker:
+        name: Build the Docker image
+        needs: webapp
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+        env:
+            VERSION: ${{ needs.webapp.outputs.version }}
+            FULL_VERSION: ${{ needs.webapp.outputs.full-version }}
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ inputs.ref || github.ref }}
+
+            # The arm64 image's few RUN steps run emulated. The web app itself is already built.
+            - uses: docker/setup-qemu-action@v4
+            - uses: docker/setup-buildx-action@v4
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: haven-web-${{ needs.webapp.outputs.version }}
+                  path: web
+
+            - name: Unpack the web app
+              run: |
+                  mkdir webapp
+                  tar -xzf web/haven-web.tar.gz -C webapp --strip-components=1
+
+            - name: Build the image
+              run: docker buildx build --load --build-context webapp=webapp -t haven-web:test .
+
+            - name: Test the image
+              timeout-minutes: 5
+              run: ./docker/test-image.sh haven-web:test
+
+            - name: Log in to GitHub's registry
+              if: github.event_name == 'push'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+            # Only for a tag matching HAVEN_VERSION, so no other tag can replace a version's image.
+            - name: Build for every platform, and publish
+              run: |
+                  image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/haven-web"
+                  publish=()
+                  if [ "$GITHUB_EVENT_NAME" = push ]; then
+                      if [ "$GITHUB_REF_NAME" = "haven-v$VERSION" ]; then
+                          publish=(--push)
+                      else
+                          echo "::warning::Not publishing: the tag $GITHUB_REF_NAME isn't haven-v$VERSION"
+                      fi
+                  fi
+                  docker buildx build --platform linux/amd64,linux/arm64 --build-context webapp=webapp \
+                      --label "org.opencontainers.image.version=$FULL_VERSION" \
+                      --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+                      -t "$image:$VERSION" -t "$image:latest" "${publish[@]}" .
 
     linux:
         name: Build the Linux packages (${{ matrix.arch }})
