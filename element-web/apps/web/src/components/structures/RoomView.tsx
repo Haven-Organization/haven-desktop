@@ -1200,6 +1200,23 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                 atEndOfLiveTimeline: this.messagePanel.isAtEndOfLiveTimeline(),
             });
         }
+        this.closeRedundantRightPanelTimeline();
+    }
+
+    /**
+     * Haven: never show the right panel's chat (the Timeline card) next to the room's own timeline.
+     * A profile or group's Social page opens that card for its chat in the same per-room right panel
+     * store, so coming back to the room found it still open, and replying there went to the main
+     * composer. Upstream only checks this on a room switch, before the room has loaded.
+     */
+    private closeRedundantRightPanelTimeline(): void {
+        const { room } = this.state;
+        if (!room || this.getMainSplitContentType(room) !== MainSplitContentType.Timeline) return;
+        const store = this.context.rightPanelStore;
+        if (!store.isOpenForRoom(room.roomId)) return;
+        if (store.currentCardForRoom(room.roomId).phase !== RightPanelPhases.Timeline) return;
+        store.setCard({ phase: RightPanelPhases.RoomSummary }, true, room.roomId);
+        store.togglePanel(room.roomId);
     }
 
     public componentWillUnmount(): void {

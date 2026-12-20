@@ -818,6 +818,22 @@ describe("RoomView", () => {
         });
     });
 
+    // Haven: a profile or group's Social page opens its chat as this room's Timeline card in the shared
+    // right panel store; coming back to the room must not show it next to the room's own timeline.
+    it("closes a chat card left open for the room by another view", async () => {
+        vi.spyOn(room, "getMyMembership").mockReturnValue(KnownMembership.Join);
+        stores.rightPanelStore.setCard({ phase: RightPanelPhases.Timeline }, true, room.roomId);
+        expect(stores.rightPanelStore.isOpenForRoom(room.roomId)).toEqual(true);
+
+        await mountRoomView();
+
+        await waitFor(() => expect(stores.rightPanelStore.isOpenForRoom(room.roomId)).toEqual(false));
+        expect(screen.queryByRole("complementary")).toBe(null);
+        // Opening the right panel again shows the room summary, not the chat
+        act(() => stores.rightPanelStore.show(room.roomId));
+        expect(stores.rightPanelStore.currentCardForRoom(room.roomId).phase).toEqual(RightPanelPhases.RoomSummary);
+    });
+
     describe("group calls", () => {
         beforeEach(async () => {
             await setupAsyncStoreWithClient(CallStore.instance, MatrixClientPeg.safeGet());
