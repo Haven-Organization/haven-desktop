@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import React from "react";
-import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll, onTestFinished } from "vitest";
 import { fireEvent, render, waitFor } from "test-utils-rtl";
 import { type MatrixClient, MsgType } from "matrix-js-sdk/src/matrix";
 import userEvent from "@testing-library/user-event";
@@ -466,6 +466,36 @@ describe("<SendMessageComposer/>", () => {
             );
 
             expect(defaultDispatcher.dispatch).not.toHaveBeenCalledWith({ action: `effects.confetti` });
+        });
+
+        it("sends a quick reaction to the edited message, not to its edit (Haven)", async () => {
+            mockPlatformPeg({ overrideBrowserShortcuts: vi.fn().mockReturnValue(false) });
+            const safeGet = vi.spyOn(MatrixClientPeg, "safeGet").mockReturnValue(mockClient);
+            onTestFinished(() => safeGet.mockRestore());
+            mockRoom.relations = { getChildEventsForEvent: vi.fn() };
+            const edit = mkEvent({
+                type: "m.room.message",
+                room: "myfakeroom",
+                user: "myfakeuser",
+                content: {
+                    "msgtype": "m.text",
+                    "body": "* Edited",
+                    "m.new_content": { msgtype: "m.text", body: "Edited" },
+                    "m.relates_to": { rel_type: "m.replace", event_id: mockEvent.getId() },
+                },
+                event: true,
+            });
+            const liveTimeline = { getEvents: () => [mockEvent, edit] } as any;
+            const { container } = getComponent({}, { ...defaultRoomContext, liveTimeline });
+
+            addTextToComposer(container, "+😊");
+            fireEvent.keyDown(container.querySelector(".mx_SendMessageComposer")!, { key: "Enter" });
+
+            await waitFor(() =>
+                expect(mockClient.sendEvent).toHaveBeenCalledWith("myfakeroom", "m.reaction", {
+                    "m.relates_to": { rel_type: "m.annotation", event_id: mockEvent.getId(), key: "😊" },
+                }),
+            );
         });
 
         it("opens the sticker picker via keyboard on the ShowStickerPicker shortcut (Haven)", () => {

@@ -337,7 +337,8 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
         const events = timeline.getEvents();
         const reaction = this.model.parts[1].text;
         for (let i = events.length - 1; i >= 0; i--) {
-            if (events[i].getType() === EventType.RoomMessage) {
+            // Haven: an edit can't be reacted to, only the message it edits
+            if (events[i].getType() === EventType.RoomMessage && !events[i].isRelation(RelationType.Replace)) {
                 let shouldReact = true;
                 const lastMessage = events[i];
                 const userId = MatrixClientPeg.safeGet().getSafeUserId();
