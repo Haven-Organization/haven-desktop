@@ -17,6 +17,7 @@ import {
     canPostAtRoot,
     canTogglePosting,
     isSocialChatMessage,
+    keepSocialChatMarkerOnEdit,
     postingModeLevels,
     powerLevelsWithPosting,
     requiredRootPostLevel,
@@ -213,6 +214,29 @@ describe("socialChat", () => {
             expect(withSocialChatMarker(mkRoom("group", {}), content, false)).toBe(content);
             expect(withSocialChatMarker(mkRoom("group", {}), content, undefined)).toBe(content);
             expect(withSocialChatMarker(new Room("!plain:example.org", client, OWNER), content, true)).toBe(content);
+        });
+    });
+
+    describe("keepSocialChatMarkerOnEdit", () => {
+        const edit = (): Record<string, unknown> => ({
+            "body": "* fixed",
+            "m.new_content": { msgtype: "m.text", body: "fixed" },
+            "m.relates_to": { rel_type: "m.replace", event_id: "$orig" },
+        });
+        const message = (content: Record<string, unknown>): MatrixEvent =>
+            mkEvent({ event: true, type: "m.room.message", user: OWNER, room: ROOM, content });
+
+        it("keeps a chat message's marker on its edit, in both the edit and its new content", () => {
+            const content = edit();
+            keepSocialChatMarkerOnEdit(message({ msgtype: "m.text", body: "fxed", [SOCIAL_CHAT_KEY]: true }), content);
+            expect(content[SOCIAL_CHAT_KEY]).toBe(true);
+            expect((content["m.new_content"] as Record<string, unknown>)[SOCIAL_CHAT_KEY]).toBe(true);
+        });
+
+        it("adds nothing to an edit of a message that isn't marked", () => {
+            const content = edit();
+            keepSocialChatMarkerOnEdit(message({ msgtype: "m.text", body: "fxed" }), content);
+            expect(content).toEqual(edit());
         });
     });
 

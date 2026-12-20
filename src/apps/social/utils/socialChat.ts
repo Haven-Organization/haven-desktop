@@ -179,6 +179,19 @@ export function withSocialChatMarker<T extends object>(
 }
 
 /**
+ * Marks an edit as chat when the message it edits is marked, so editing a chat message keeps it in
+ * the chat (an edit's m.new_content replaces the whole content, marker included). Set on both
+ * m.new_content and the edit's own content, as bridges and other clients may read either.
+ */
+export function keepSocialChatMarkerOnEdit(editedEvent: MatrixEvent, edit: object): void {
+    if (editedEvent.getContent()?.[SOCIAL_CHAT_KEY] !== true) return;
+    const content = edit as Record<string, unknown>;
+    content[SOCIAL_CHAT_KEY] = true;
+    const newContent = content["m.new_content"];
+    if (newContent && typeof newContent === "object") (newContent as Record<string, unknown>)[SOCIAL_CHAT_KEY] = true;
+}
+
+/**
  * The room's posting choice, read from its power levels. Undefined when the room hasn't made one
  * (no SOCIAL_ROOT_POST_LEVEL_KEY), unless members can't send at all, which servers enforce anyway.
  */

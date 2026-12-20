@@ -18,6 +18,7 @@ import SettingsStore from "../../../../../settings/SettingsStore";
 import { parsePermalink } from "../../../../../utils/permalinks/Permalinks";
 import { addReplyToMessageContent } from "../../../../../utils/Reply";
 import { isNotNull } from "../../../../../Typeguards";
+import { keepSocialChatMarkerOnEdit } from "../../../../../../../../../src/apps/social/utils/socialChat";
 
 export const EMOTE_PREFIX = "/me ";
 
@@ -95,6 +96,8 @@ export async function createMessageContent(
     // TODO Do we need to attach mentions here?
     // TODO Handle editing?
     attachRelation(content, newRelation);
+    // Haven: an edit of a Social chat message stays in the chat.
+    if (isEditing) keepSocialChatMarkerOnEdit(editedEvent, content);
 
     if (!isEditing && replyToEvent) {
         addReplyToMessageContent(content, replyToEvent);

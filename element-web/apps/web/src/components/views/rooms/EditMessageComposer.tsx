@@ -47,6 +47,7 @@ import { attachMentions, attachRelation } from "../../../utils/messages";
 import { filterBoolean } from "../../../utils/arrays";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacksFromModel } from "../../../utils/imageSourcePacks";
+import { keepSocialChatMarkerOnEdit } from "../../../../../../../src/apps/social/utils/socialChat";
 
 // exported for tests
 export function createEditContent(
@@ -99,6 +100,8 @@ export function createEditContent(
     // Build the mentions properties for both the content and new_content.
     attachMentions(editedEvent.sender!.userId, contentBody, model, replyToEvent, editedEvent.getContent());
     attachRelation(contentBody, { rel_type: "m.replace", event_id: editedEvent.getId() });
+    // Haven: an edit of a Social chat message stays in the chat.
+    keepSocialChatMarkerOnEdit(editedEvent, contentBody);
 
     return contentBody as RoomMessageEventContent;
 }
