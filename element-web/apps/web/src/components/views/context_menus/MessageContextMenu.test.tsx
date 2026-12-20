@@ -10,7 +10,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi, type MockInstance } from "vitest";
-import { fireEvent, render, type RenderResult, screen, waitFor } from "test-utils-rtl";
+import { act, fireEvent, render, type RenderResult, screen, waitFor } from "test-utils-rtl";
 import {
     EventStatus,
     MatrixEvent,
@@ -31,6 +31,7 @@ import { makeBeaconEvent, makeBeaconInfoEvent, makeLocationEvent, stubClient } f
 import { createMessageEventContent } from "test-utils/events";
 import { copyPlainTextToClipboard } from "@element-hq/element-web-shared-utils";
 
+import DMRoomMap from "../../../utils/DMRoomMap";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import { type RoomContextType, TimelineRenderingType } from "../../../contexts/RoomContext";
 import { canEditContent } from "../../../utils/EventUtils";
@@ -773,8 +774,30 @@ describe("MessageContextMenu", () => {
             };
 
             createRightClickMenuWithContent(eventContent, context);
-            const reactButton = document.querySelector('li[aria-label="React"]');
+            const reactButton = document.querySelector('.mx_QuickReactionsRow button[aria-label="React"]');
             expect(reactButton).toBeTruthy();
+        });
+
+        it("opens the reaction picker from the react button, the only React in the menu (Haven)", async () => {
+            vi.spyOn(DMRoomMap, "shared").mockReturnValue({ getUserIdForRoomId: vi.fn() } as unknown as DMRoomMap);
+            createRightClickMenuWithContent(createMessageEventContent("hello"), { canReact: true });
+            expect(document.querySelectorAll('[aria-label="React"]')).toHaveLength(1);
+            expect(document.querySelectorAll(".mx_ContextualMenu")).toHaveLength(1);
+            fireEvent.click(document.querySelector('.mx_QuickReactionsRow button[aria-label="React"]')!);
+            await waitFor(() => expect(document.querySelectorAll(".mx_ContextualMenu")).toHaveLength(2));
+        });
+
+        it("reaches the react button with the arrow keys (Haven)", () => {
+            createRightClickMenuWithContent(createMessageEventContent("hello"), {
+                canReact: true,
+                canSendMessages: true,
+            });
+            const reply = document.querySelector<HTMLElement>('li[aria-label="Reply"]')!;
+            act(() => reply.focus());
+            fireEvent.keyDown(reply, { key: "ArrowUp" });
+            expect(document.activeElement).toBe(
+                document.querySelector('.mx_QuickReactionsRow button[aria-label="React"]'),
+            );
         });
 
         it("does not show react button when we cannot react", () => {
@@ -784,7 +807,7 @@ describe("MessageContextMenu", () => {
             };
 
             createRightClickMenuWithContent(eventContent, context);
-            const reactButton = document.querySelector('li[aria-label="React"]');
+            const reactButton = document.querySelector('.mx_QuickReactionsRow button[aria-label="React"]');
             expect(reactButton).toBeFalsy();
         });
 

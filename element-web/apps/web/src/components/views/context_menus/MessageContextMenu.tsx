@@ -29,7 +29,6 @@ import {
     LinkIcon,
     PinIcon,
     QuoteIcon,
-    ReactionAddIcon,
     ReplyIcon,
     RestartIcon,
     ThreadsIcon,
@@ -838,7 +837,7 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
             replyInThreadButton = <ReplyInThreadButton mxEvent={mxEvent} closeMenu={this.closeMenu} />;
         }
 
-        // Haven: the first four quick reactions, above everything else (Settings > Emoji & Stickers).
+        // Haven: four quick reactions (Settings > Emoji & Stickers) and React, above everything else.
         let quickReactionsRow: JSX.Element | undefined;
         if (rightClick && contentActionable && canReact) {
             quickReactionsRow = (
@@ -846,19 +845,9 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
                     mxEvent={mxEvent}
                     reactions={this.props.reactions}
                     canSelfRedact={!!this.context.canSelfRedact}
+                    onReactClick={this.onReactClick}
+                    reactButtonRef={this.reactButtonRef}
                     onFinished={this.closeMenu}
-                />
-            );
-        }
-
-        let reactButton: JSX.Element | undefined;
-        if (rightClick && contentActionable && canReact) {
-            reactButton = (
-                <IconizedContextMenuOption
-                    icon={<ReactionAddIcon />}
-                    label={_t("action|react")}
-                    onClick={this.onReactClick}
-                    inputRef={this.reactButtonRef}
                 />
             );
         }
@@ -898,10 +887,9 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         }
 
         let quickItemsList: JSX.Element | undefined;
-        if (editButton || replyButton || reactButton || pinButton) {
+        if (editButton || replyButton || pinButton) {
             quickItemsList = (
                 <IconizedContextMenuOptionList>
-                    {reactButton}
                     {replyButton}
                     {replyInThreadButton}
                     {editButton}

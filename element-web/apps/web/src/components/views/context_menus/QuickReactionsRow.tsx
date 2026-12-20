@@ -5,13 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { type JSX, useMemo } from "react";
+import React, { type JSX, type RefObject, useMemo } from "react";
 import classNames from "classnames";
 import { getEmojiFromUnicode } from "@matrix-org/emojibase-bindings";
 import { stripSkinTone } from "@element-hq/web-shared-components";
 import { Tooltip } from "@vector-im/compound-web";
 import { type MatrixEvent, type Relations } from "matrix-js-sdk/src/matrix";
+import { ReactionAddIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
+import { _t } from "../../../languageHandler";
+import { RovingAccessibleButton } from "../../../accessibility/RovingTabIndex";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import { useSettingValue } from "../../../hooks/useSettings";
 import {
@@ -29,6 +32,9 @@ interface Props {
     mxEvent: MatrixEvent;
     reactions?: Relations | null;
     canSelfRedact: boolean;
+    /** Opens the emoji picker, for any other reaction. */
+    onReactClick(): void;
+    reactButtonRef?: RefObject<HTMLButtonElement | null>;
     onFinished(): void;
 }
 
@@ -44,9 +50,17 @@ function slotLabel(slot: QuickReactionSlot): string {
 
 /**
  * Haven: the first four of the user's quick reactions, as a row of round buttons at the top of a
- * message's right-click menu. Clicking one reacts with it, or takes the reaction back.
+ * message's right-click menu. Clicking one reacts with it, or takes the reaction back. The last
+ * button is the menu's React option, which opens the emoji picker.
  */
-export function QuickReactionsRow({ mxEvent, reactions, canSelfRedact, onFinished }: Props): JSX.Element {
+export function QuickReactionsRow({
+    mxEvent,
+    reactions,
+    canSelfRedact,
+    onReactClick,
+    reactButtonRef,
+    onFinished,
+}: Props): JSX.Element {
     const client = MatrixClientPeg.safeGet();
     const setting = useSettingValue("Haven.quickReactions");
     const skinTone = useSettingValue("Haven.emojiSkinTone");
@@ -91,6 +105,17 @@ export function QuickReactionsRow({ mxEvent, reactions, canSelfRedact, onFinishe
                     </Tooltip>
                 );
             })}
+            {/* Reached with the arrow keys, like the menu's options */}
+            <RovingAccessibleButton
+                element="button"
+                type="button"
+                className="mx_QuickReactionsRow_button mx_QuickReactionsRow_button_react"
+                title={_t("action|react")}
+                onClick={onReactClick}
+                inputRef={reactButtonRef}
+            >
+                <ReactionAddIcon />
+            </RovingAccessibleButton>
         </div>
     );
 }
