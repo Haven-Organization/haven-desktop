@@ -36,6 +36,7 @@ import { TimelineRenderingType } from "../contexts/RoomContext";
 import { type ViewRoomPayload } from "../dispatcher/payloads/ViewRoomPayload";
 import DMRoomMap from "../utils/DMRoomMap";
 import { isMetaSpace, MetaSpace } from "./spaces";
+import { getBorrowedRoomOwner } from "../../../../../src/apps/framework/multiAccount/borrowedRooms";
 import { type JoinRoomPayload } from "../dispatcher/payloads/JoinRoomPayload";
 import { type JoinRoomReadyPayload } from "../dispatcher/payloads/JoinRoomReadyPayload";
 import { type JoinRoomErrorPayload } from "../dispatcher/payloads/JoinRoomErrorPayload";
@@ -481,7 +482,9 @@ export class RoomViewStore extends EventEmitter {
                     action: Action.JoinRoom,
                     roomId: payload.room_id,
                     metricsTrigger: payload.metricsTrigger as JoinRoomPayload["metricsTrigger"],
-                    canAskToJoin: true,
+                    // Haven: not in a room shown from another account (multiAccount/). It's open as normal,
+                    // without the bar that asks to join, so a refused join has to show its error.
+                    canAskToJoin: !getBorrowedRoomOwner(payload.room_id),
                 };
                 // Explicitly pass viaServers in case state doesn't contain the same due to
                 // some race issues.

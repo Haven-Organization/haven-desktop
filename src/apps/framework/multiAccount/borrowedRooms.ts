@@ -37,6 +37,8 @@ interface Borrowed {
     owner: MatrixClient;
     reEmitter: TypedReEmitter<any, any>;
     onNewMember: (event: MatrixEvent, state: unknown, member: RoomMember) => void;
+    /** Whether the room's events are being re-emitted on the primary client. */
+    emitting: boolean;
 }
 
 const ROOM_EVENTS = [
@@ -146,6 +148,16 @@ export function getBorrowedRoomOwner(roomId: string): MatrixClient | undefined {
     return getBorrowedRoom(roomId) ? borrowed.get(roomId)!.owner : undefined;
 }
 
+/** The borrowed room with this ID or (canonical or alternative) address, if the primary isn't in it itself. */
+export function findBorrowedRoom(roomIdOrAlias: string): Room | undefined {
+    if (!roomIdOrAlias.startsWith("#")) return getBorrowedRoom(roomIdOrAlias);
+    for (const [roomId, { room }] of borrowed) {
+        const aliases = [room.getCanonicalAlias(), ...room.getAltAliases()];
+        if (aliases.includes(roomIdOrAlias)) return getBorrowedRoom(roomId);
+    }
+    return undefined;
+}
+
 /** Whether any rooms are borrowed. */
 export function hasBorrowedRooms(): boolean {
     return borrowed.size > 0;
@@ -170,6 +182,24 @@ function announceMembership(room: Room, membership: string, oldMembership: strin
     // Not synchronous: queued like the client's own membership actions (MatrixActionCreators),
     // so it's handled in order with them.
     defaultDispatcher.dispatch({ action: "MatrixActions.Room.myMembership", room, membership, oldMembership });
+}
+
+/** Re-emits a borrowed room's events on the primary client. */
+function startEmitting(b: Borrowed): void {
+    if (b.emitting) return;
+    b.emitting = true;
+    b.reEmitter.reEmit(b.room, [...ROOM_EVENTS]);
+    for (const member of b.room.currentState.getMembers()) b.reEmitter.reEmit(member, [...MEMBER_EVENTS]);
+    b.room.on(RoomStateEvent.NewMember, b.onNewMember);
+}
+
+/** Stops that, once the primary has its own copy: otherwise every event would arrive twice. */
+function stopEmitting(b: Borrowed): void {
+    if (!b.emitting) return;
+    b.emitting = false;
+    b.reEmitter.stopReEmitting(b.room, [...ROOM_EVENTS]);
+    for (const member of b.room.currentState.getMembers()) b.reEmitter.stopReEmitting(member, [...MEMBER_EVENTS]);
+    b.room.off(RoomStateEvent.NewMember, b.onNewMember);
 }
 
 /** Sets up the primary client (once per client) so it shows and routes borrowed rooms. */
@@ -262,21 +292,36 @@ export function installBorrowedRooms(client: MatrixClient): void {
     // The primary joining (or being invited to) a borrowed room: its own copy takes over. This
     // runs before the stores hear of the primary's copy, so the borrowed one is gone by then.
     // Leaving it again brings the borrowed one back, after the primary's copy has gone.
+    //
+    // A copy that's new to the primary isn't in its store yet here (the SDK stores it and then
+    // emits ClientEvent.Room), so getRoom still returns the borrowed one: our listeners are told on
+    // ClientEvent.Room instead. A copy it already had (a room it left before) gets no such event
+    // from the SDK, so it's emitted here, for the open room view to switch to that copy.
     client.prependListener(RoomEvent.MyMembership, (room, membership, prevMembership) => {
         const b = borrowed.get(room.roomId);
         if (!b || b.room === room) return;
         const isIn = (m?: string): boolean => m === KnownMembership.Join || m === KnownMembership.Invite;
         if (isIn(membership) && !isIn(prevMembership)) {
+            stopEmitting(b);
             announceMembership(b.room, KnownMembership.Leave, KnownMembership.Join);
-            listeners.forEach((l) => l());
+            if (client.store.getRoom(room.roomId) === room) {
+                setTimeout(() => {
+                    if (primary === client) client.emit(ClientEvent.Room, room);
+                }, 0);
+            }
         } else if (!isIn(membership) && isIn(prevMembership)) {
             setTimeout(() => {
-                if (borrowed.get(room.roomId) === b) {
+                if (borrowed.get(room.roomId) === b && !primaryHasRoom(client, room.roomId)) {
+                    startEmitting(b);
                     announceMembership(b.room, KnownMembership.Join, KnownMembership.Leave);
                     listeners.forEach((l) => l());
                 }
             }, 0);
         }
+    });
+    client.on(ClientEvent.Room, (room) => {
+        const b = borrowed.get(room.roomId);
+        if (b && b.room !== room) listeners.forEach((l) => l());
     });
 }
 
@@ -286,14 +331,13 @@ export function borrowRoom(room: Room, owner: MatrixClient): void {
     if (borrowed.has(room.roomId)) returnRoom(room.roomId);
 
     const reEmitter = new TypedReEmitter<any, any>(primary);
-    reEmitter.reEmit(room, [...ROOM_EVENTS]);
-    for (const member of room.currentState.getMembers()) reEmitter.reEmit(member, [...MEMBER_EVENTS]);
     const onNewMember = (_event: MatrixEvent, _state: unknown, member: RoomMember): void =>
         reEmitter.reEmit(member, [...MEMBER_EVENTS]);
-    room.on(RoomStateEvent.NewMember, onNewMember);
-    borrowed.set(room.roomId, { room, owner, reEmitter, onNewMember });
+    const b: Borrowed = { room, owner, reEmitter, onNewMember, emitting: false };
+    borrowed.set(room.roomId, b);
 
     if (!primaryHasRoom(primary, room.roomId)) {
+        startEmitting(b);
         primary.emit(ClientEvent.Room, room);
         announceMembership(room, KnownMembership.Join, KnownMembership.Leave);
     }
@@ -305,9 +349,7 @@ export function returnRoom(roomId: string, owner?: MatrixClient): void {
     const b = borrowed.get(roomId);
     if (!b || (owner && b.owner !== owner)) return;
     const shown = primary && !primaryHasRoom(primary, roomId);
-    b.reEmitter.stopReEmitting(b.room, [...ROOM_EVENTS]);
-    for (const member of b.room.currentState.getMembers()) b.reEmitter.stopReEmitting(member, [...MEMBER_EVENTS]);
-    b.room.off(RoomStateEvent.NewMember, b.onNewMember);
+    stopEmitting(b);
     borrowed.delete(roomId);
     if (shown) {
         announceMembership(b.room, KnownMembership.Leave, KnownMembership.Join);

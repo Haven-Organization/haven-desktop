@@ -6,7 +6,7 @@
 
 import { EventEmitter } from "events";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { RoomEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import { ClientEvent, RoomEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
 
 const dispatched: Array<{ action: string; membership?: string; oldMembership?: string; room?: unknown }> = [];
 vi.mock("../../../../element-web/apps/web/src/dispatcher/dispatcher", () => ({
@@ -27,9 +27,11 @@ vi.mock("./secondarySync", async (original) => ({
 
 import {
     borrowRoom,
+    findBorrowedRoom,
     getBorrowedRoomOwner,
     hasBorrowedRooms,
     installBorrowedRooms,
+    onBorrowedRoomsChanged,
     ownUserIdIn,
     returnRoom,
 } from "./borrowedRooms";
@@ -54,7 +56,7 @@ function fakeClient(rooms: Room[] = [], userId = "@primary:example.org"): Matrix
     const accountData = new Map<string, unknown>();
     const client = new EventEmitter() as unknown as MatrixClient & EventEmitter;
     Object.assign(client, {
-        store: { getRoom: (id: string) => store.get(id) ?? null },
+        store: { getRoom: (id: string) => store.get(id) ?? null, storeRoom: (r: Room) => store.set(r.roomId, r) },
         getRoom: (id: string) => store.get(id) ?? null,
         getRooms: () => [...store.values()],
         getVisibleRooms: () => [...store.values()],
@@ -129,6 +131,72 @@ describe("borrowed rooms", () => {
         expect(getBorrowedRoomOwner("!own:example.org")).toBeUndefined();
         expect(primary.getVisibleRooms()).toHaveLength(1);
         expect(dispatched).toEqual([]);
+    });
+
+    it("hands over to the primary's copy when it joins, telling listeners once that copy is the one shown", () => {
+        const room = fakeRoom("!other:example.org") as Room & EventEmitter;
+        borrowRoom(room, owner);
+        const ownersSeen: unknown[] = [];
+        const unsubscribe = onBorrowedRoomsChanged(() =>
+            ownersSeen.push(getBorrowedRoomOwner("!other:example.org")?.getUserId()),
+        );
+
+        // As the SDK's sync does for a room that's new to it: membership, then the store, then Room.
+        const own = fakeRoom("!other:example.org");
+        primary.emit(RoomEvent.MyMembership, own, "join", undefined);
+        primary.store.storeRoom(own);
+        primary.emit(ClientEvent.Room, own);
+        unsubscribe();
+
+        expect(ownersSeen.at(-1)).toBeUndefined();
+        expect(ownersSeen.length).toBeGreaterThan(0);
+        expect(primary.getRoom("!other:example.org")).toBe(own);
+        expect(dispatched.at(-1)).toEqual(expect.objectContaining({ room, membership: "leave" }));
+
+        // The other account's copy must not repeat every event the primary's copy already has.
+        const onTimeline = vi.fn();
+        primary.on(RoomEvent.Timeline, onTimeline);
+        room.emit(RoomEvent.Timeline, "event");
+        expect(onTimeline).not.toHaveBeenCalled();
+    });
+
+    it("announces the primary's copy when it rejoins a room it had left, and gives it back on leaving", async () => {
+        let membership = "leave";
+        const own = fakeRoom("!again:example.org");
+        own.getMyMembership = () => membership;
+        primary.store.storeRoom(own);
+        const room = fakeRoom("!again:example.org") as Room & EventEmitter;
+        borrowRoom(room, owner);
+        expect(primary.getRoom("!again:example.org")).toBe(room);
+
+        const onRoom = vi.fn();
+        primary.on(ClientEvent.Room, onRoom);
+        membership = "join";
+        primary.emit(RoomEvent.MyMembership, own, "join", "leave");
+        await vi.waitFor(() => expect(onRoom).toHaveBeenCalledWith(own));
+        expect(primary.getRoom("!again:example.org")).toBe(own);
+
+        membership = "leave";
+        primary.emit(RoomEvent.MyMembership, own, "leave", "join");
+        const onTimeline = vi.fn();
+        primary.on(RoomEvent.Timeline, onTimeline);
+        await vi.waitFor(() =>
+            expect(dispatched.at(-1)).toEqual(expect.objectContaining({ room, membership: "join" })),
+        );
+        expect(primary.getRoom("!again:example.org")).toBe(room);
+        room.emit(RoomEvent.Timeline, "event");
+        expect(onTimeline).toHaveBeenCalledTimes(1);
+    });
+
+    it("finds a borrowed room by ID or address, until the primary is in it", () => {
+        const room = fakeRoom("!other:example.org");
+        Object.assign(room, { getCanonicalAlias: () => "#a:example.org", getAltAliases: () => ["#b:example.org"] });
+        borrowRoom(room, owner);
+        for (const id of ["!other:example.org", "#a:example.org", "#b:example.org"])
+            expect(findBorrowedRoom(id)).toBe(room);
+        expect(findBorrowedRoom("#c:example.org")).toBeUndefined();
+        primary.store.storeRoom(fakeRoom("!other:example.org"));
+        expect(findBorrowedRoom("#a:example.org")).toBeUndefined();
     });
 
     it("says who the user is in a room: the account it's from, or the primary", () => {

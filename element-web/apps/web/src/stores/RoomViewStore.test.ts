@@ -8,7 +8,8 @@ Please see LICENSE files in the repository root for full details.
 
 // @vitest-environment happy-dom
 
-import { KnownMembership, MatrixError, Room } from "matrix-js-sdk/src/matrix";
+import { KnownMembership, type MatrixClient, MatrixError, Room } from "matrix-js-sdk/src/matrix";
+import * as borrowedRooms from "../../../../../src/apps/framework/multiAccount/borrowedRooms";
 import { sleep } from "matrix-js-sdk/src/utils";
 import EventEmitter from "node:events";
 import type * as NodeEvents from "node:events";
@@ -249,6 +250,18 @@ describe("RoomViewStore", function () {
         await untilDispatch(Action.JoinRoomReady, dis);
         expect(mockClient.joinRoom).toHaveBeenCalledWith(roomId, { acceptSharedHistory: true, viaServers: [] });
         expect(roomViewStore.isJoining()).toBe(true);
+    });
+
+    // Haven: there's no "ask to join" bar over a room that's shown from another account (multiAccount/)
+    it("shows why joining a room shown from another account was refused", async () => {
+        vi.spyOn(borrowedRooms, "getBorrowedRoomOwner").mockReturnValue(mockClient as unknown as MatrixClient);
+        const showError = vi.spyOn(roomViewStore, "showJoinRoomError").mockImplementation(() => {});
+        const err = new MatrixError({ errcode: "M_FORBIDDEN", error: "No" }, 403);
+        vi.mocked(mockClient.joinRoom).mockRejectedValueOnce(err);
+        dis.dispatch({ action: Action.ViewRoom, room_id: roomId, auto_join: true });
+        await untilDispatch(Action.JoinRoomError, dis);
+        expect(showError).toHaveBeenCalledWith(err, roomId);
+        vi.mocked(borrowedRooms.getBorrowedRoomOwner).mockRestore();
     });
 
     it("emits ActiveRoomChanged when the viewed room changes", async () => {

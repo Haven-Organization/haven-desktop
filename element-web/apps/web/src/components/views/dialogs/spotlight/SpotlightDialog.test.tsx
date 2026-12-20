@@ -32,6 +32,7 @@ import { DirectoryMember, startDmOnFirstMessage } from "../../../../utils/direct
 import DMRoomMap from "../../../../utils/DMRoomMap";
 import SettingsStore from "../../../../settings/SettingsStore";
 import { SettingLevel } from "../../../../settings/SettingLevel";
+import { storeRoomAliasInCache } from "../../../../RoomAliasCache";
 import defaultDispatcher from "../../../../dispatcher/dispatcher";
 import SdkConfig from "../../../../SdkConfig";
 import { Action } from "../../../../dispatcher/actions";
@@ -60,6 +61,13 @@ vi.mock("../../../../dispatcher/dispatcher", () => ({
         register: vi.fn(),
         dispatch: vi.fn(),
     },
+}));
+
+// Haven: rooms shown from another account (multiAccount/)
+const borrowedIds = vi.hoisted(() => new Set<string>());
+vi.mock("../../../../../../../../src/apps/framework/multiAccount/borrowedRooms", async (original) => ({
+    ...(await original<object>()),
+    findBorrowedRoom: (id: string) => (borrowedIds.has(id) ? { roomId: id } : undefined),
 }));
 
 interface IUserChunkMember {
@@ -729,6 +737,54 @@ describe("Spotlight Dialog", () => {
             it("should prompt ask to join", async () => {
                 expect(defaultDispatcher.dispatch).toHaveBeenCalledWith({ action: Action.PromptAskToJoin });
             });
+        });
+    });
+
+    // Haven: rooms shown from another account (multiAccount/)
+    describe("rooms shown from another account", () => {
+        const room: IPublicRoomsChunkRoom = {
+            guest_can_join: false,
+            join_rule: "knock_restricted" as IPublicRoomsChunkRoom["join_rule"],
+            num_joined_members: 1,
+            room_id: "!borrowed:example.tld",
+            canonical_alias: "#borrowed:example.tld",
+            name: "Borrowed",
+            world_readable: false,
+        };
+
+        beforeEach(() => {
+            mockedClient = mockClient({ rooms: [room] });
+            const shown = mkRoom(mockedClient, room.room_id);
+            vi.mocked(shown.getMyMembership).mockReturnValue(KnownMembership.Join);
+            vi.spyOn(mockedClient, "getRoom").mockReturnValue(shown);
+            borrowedIds.add(room.room_id).add(room.canonical_alias!);
+            vi.mocked(defaultDispatcher.dispatch).mockClear();
+        });
+        afterEach(() => borrowedIds.clear());
+
+        it("should offer to join one by its address, and join it", async () => {
+            storeRoomAliasInCache(room.canonical_alias!, room.room_id, []);
+            render(<SpotlightDialog initialText={room.canonical_alias} onFinished={() => null} />);
+            vi.advanceTimersByTime(200);
+            await flushPromisesWithFakeTimers();
+            fireEvent.click(document.querySelector("#mx_SpotlightDialog_button_joinRoomAlias")!);
+            expect(defaultDispatcher.dispatch).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    action: Action.ViewRoom,
+                    room_alias: room.canonical_alias,
+                    auto_join: true,
+                }),
+            );
+        });
+
+        it("should join one from the directory rather than only viewing it", async () => {
+            render(<SpotlightDialog initialFilter={Filter.PublicRooms} onFinished={() => {}} />);
+            await waitFor(() => expect(screen.getByRole("button", { name: "Join" })).toBeInTheDocument());
+            fireEvent.click(screen.getByRole("button", { name: "Join" }));
+            expect(defaultDispatcher.dispatch).toHaveBeenCalledWith(
+                expect.objectContaining({ action: Action.ViewRoom, room_id: room.room_id, auto_join: true }),
+            );
+            expect(defaultDispatcher.dispatch).not.toHaveBeenCalledWith({ action: Action.PromptAskToJoin });
         });
     });
 

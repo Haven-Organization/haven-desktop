@@ -51,6 +51,7 @@ import {
 import { mediaFromMxc } from "../../../../customisations/Media";
 import { shouldShowComponent } from "../../../../customisations/helpers/UIComponents";
 import { UIComponent } from "../../../../settings/UIFeature";
+import { findBorrowedRoom } from "../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 import { Action } from "../../../../dispatcher/actions";
 import defaultDispatcher from "../../../../dispatcher/dispatcher";
 import { type ViewRoomPayload } from "../../../../dispatcher/payloads/ViewRoomPayload";
@@ -555,6 +556,10 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
             );
         }
 
+        // Haven: joining a room that's shown from another account (multiAccount/). It's already open to
+        // the user, so neither Social nor the room view would offer to join it: just join.
+        const joinBorrowed = !!room.autoJoin && !!findBorrowedRoom(room.roomId);
+
         const viewNormally = (): void => {
             defaultDispatcher.dispatch<ViewRoomPayload>({
                 action: Action.ViewRoom,
@@ -562,19 +567,19 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                 metricsViaKeyboard: viaKeyboard,
                 room_id: room.roomId,
                 room_alias: room.roomAlias,
-                auto_join: room.autoJoin && !canAskToJoin(room.joinRule),
+                auto_join: room.autoJoin && (joinBorrowed || !canAskToJoin(room.joinRule)),
                 should_peek: room.shouldPeek,
                 via_servers: room.viaServers,
             });
 
-            if (canAskToJoin(room.joinRule)) {
+            if (!joinBorrowed && canAskToJoin(room.joinRule)) {
                 defaultDispatcher.dispatch({ action: Action.PromptAskToJoin });
             }
         };
 
         // Same "open in its own app instead of the normal room view" rule matrix.to permalinks
         // follow (see tryRouteSocialRoom's own doc) - Shift bypasses it, same as there.
-        if (!tryRouteSocialRoom({ shiftKey }, room.roomId, null, viewNormally)) {
+        if (joinBorrowed || !tryRouteSocialRoom({ shiftKey }, room.roomId, null, viewNormally)) {
             viewNormally();
         }
 
@@ -719,9 +724,11 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                 // instead show them view buttons for all rooms. If the room is not
                 // world readable, a modal will appear asking you to register first. If
                 // it is readable, the preview appears as normal.
+                // Haven: a room shown from another account (multiAccount/) can be joined with this one.
+                const isBorrowed = !!findBorrowedRoom(result.publicRoom.room_id);
                 const showViewButton =
-                    clientRoom?.getMyMembership() === KnownMembership.Join ||
-                    (result.publicRoom.world_readable && !canAskToJoin(joinRule)) ||
+                    (!isBorrowed && clientRoom?.getMyMembership() === KnownMembership.Join) ||
+                    (!isBorrowed && result.publicRoom.world_readable && !canAskToJoin(joinRule)) ||
                     cli.isGuest();
 
                 const listener = (ev: ButtonEvent): void => {
@@ -732,7 +739,7 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                         {
                             roomAlias: publicRoom.canonical_alias || publicRoom.aliases?.[0],
                             roomId: publicRoom.room_id,
-                            autoJoin: !result.publicRoom.world_readable && !cli.isGuest(),
+                            autoJoin: (isBorrowed || !result.publicRoom.world_readable) && !cli.isGuest(),
                             shouldPeek: result.publicRoom.world_readable || cli.isGuest(),
                             viaServers: config ? [config.roomServer] : undefined,
                             joinRule,
@@ -747,7 +754,7 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                 if (showViewButton) {
                     buttonLabel = _t("action|view");
                 } else {
-                    buttonLabel = canAskToJoin(joinRule) ? _t("action|ask_to_join") : _t("action|join");
+                    buttonLabel = !isBorrowed && canAskToJoin(joinRule) ? _t("action|ask_to_join") : _t("action|join");
                 }
 
                 return (
@@ -941,10 +948,13 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
         }
 
         let joinRoomSection: JSX.Element | undefined;
+        // Haven: a room shown from another account (multiAccount/) can still be joined with this one.
+        const cachedRoomId = getCachedRoomIdForAlias(trimmedQuery)?.roomId;
+        const borrowedRoom = findBorrowedRoom(cachedRoomId ?? trimmedQuery);
         if (
             trimmedQuery.startsWith("#") &&
             trimmedQuery.includes(":") &&
-            (!getCachedRoomIdForAlias(trimmedQuery) || !cli.getRoom(getCachedRoomIdForAlias(trimmedQuery)!.roomId))
+            (!cachedRoomId || !cli.getRoom(cachedRoomId) || borrowedRoom)
         ) {
             joinRoomSection = (
                 <div className="mx_SpotlightDialog_section mx_SpotlightDialog_otherSearches" role="group">
@@ -962,7 +972,10 @@ const SpotlightDialog: React.FC<IProps> = ({ initialText = "", initialFilter = n
                                     });
                                 };
                                 const shiftKey = "shiftKey" in ev && ev.shiftKey;
-                                if (!tryRouteSocialRoom({ shiftKey }, trimmedQuery, null, joinNormally)) {
+                                if (
+                                    borrowedRoom ||
+                                    !tryRouteSocialRoom({ shiftKey }, trimmedQuery, null, joinNormally)
+                                ) {
                                     joinNormally();
                                 }
                                 onFinished();

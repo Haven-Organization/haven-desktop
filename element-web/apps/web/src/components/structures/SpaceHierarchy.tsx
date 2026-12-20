@@ -77,6 +77,7 @@ import MatrixClientContext from "../../contexts/MatrixClientContext";
 import { useTypedEventEmitterState } from "../../hooks/useEventEmitter";
 import { awaitRoomDownSync } from "../../utils/RoomUpgrade";
 import { type ViewRoomPayload } from "../../dispatcher/payloads/ViewRoomPayload";
+import { getBorrowedRoomOwner } from "../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 import { type JoinRoomReadyPayload } from "../../dispatcher/payloads/JoinRoomReadyPayload";
 import { KeyBindingAction } from "../../accessibility/KeyboardShortcuts";
 import { getKeyBindingsManager } from "../../KeyBindingsManager";
@@ -143,6 +144,8 @@ const Tile = React.forwardRef<HTMLLIElement, ITileProps>(function Tile(
 ) {
     const cli = useContext(MatrixClientContext);
     const joinedRoom = useTypedEventEmitterState(cli, ClientEvent.Room, () => {
+        // Haven: a room shown from another account (multiAccount/) isn't one this account has joined
+        if (getBorrowedRoomOwner(room.room_id)) return undefined;
         const cliRoom = cli?.getRoom(room.room_id);
         return cliRoom?.getMyMembership() === KnownMembership.Join ? cliRoom : undefined;
     });
@@ -228,7 +231,7 @@ const Tile = React.forwardRef<HTMLLIElement, ITileProps>(function Tile(
                 <Spinner size={24} />
             </AccessibleButton>
         );
-    } else if (joinedRoom || isKnockJoinRule(room.join_rule)) {
+    } else if (joinedRoom || (isKnockJoinRule(room.join_rule) && !getBorrowedRoomOwner(room.room_id))) {
         // If the room is knockable, show the "View" button even if we are not a member; that
         // allows us to reuse the "request to join" UX in RoomView.
         button = (
