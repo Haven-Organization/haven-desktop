@@ -33,6 +33,7 @@ import { useMatrixClientContext } from "../../../../contexts/MatrixClientContext
 import { formatMutualRoomCount, pickMutualRoomsIconRoom, useMutualRooms } from "../../../../utils/MutualRooms";
 import MutualRoomsDialog from "../../dialogs/MutualRoomsDialog";
 import RoomAvatar from "../../avatars/RoomAvatar";
+import { ProfileNoteSection } from "../../../../../../../../src/apps/framework/profileNotes/ProfileNoteSection";
 
 /**
  * Haven: "X Mutual Rooms" - opens MutualRoomsDialog. Its icon is a mutual room's avatar (see
@@ -198,6 +199,8 @@ export const UserInfoBasicOptionsView: React.FC<{
 
     return (
         <Container>
+            {/* Haven: the user's own note on them (MSC4441) */}
+            <ProfileNoteSection key={member.userId} userId={member.userId} />
             {children}
             {directMessageButton}
             {inviteUserButton}

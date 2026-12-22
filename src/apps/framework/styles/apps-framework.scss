@@ -1821,3 +1821,80 @@
 .mx_RoomSettingsDialog:has(> .haven_ManageAsSelector) .mx_TabbedView {
     top: 140px;
 }
+
+// MSC4441 profile notes: the user's note on someone, in their profile (profileNotes/ProfileNoteSection.tsx)
+.haven_ProfileNoteSection_heading {
+    margin: 0 0 var(--cpd-space-1x);
+    color: var(--cpd-color-text-secondary);
+    font: var(--cpd-font-body-sm-semibold);
+}
+
+.haven_ProfileNote {
+    display: block;
+    width: 100%;
+    margin-bottom: var(--cpd-space-2x);
+    font: var(--cpd-font-body-md-regular);
+    text-align: start;
+}
+
+button.haven_ProfileNote {
+    padding: var(--cpd-space-2x) var(--cpd-space-3x);
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    cursor: text;
+
+    &:hover,
+    &:focus-visible {
+        border-color: var(--cpd-color-border-interactive-secondary);
+    }
+}
+
+.haven_ProfileNote_text {
+    color: var(--cpd-color-text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.haven_ProfileNote_add {
+    color: var(--cpd-color-text-secondary);
+}
+
+.haven_ProfileNote_row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--cpd-space-1x);
+}
+
+.haven_ProfileNote_input {
+    flex: 1;
+    min-width: 0;
+    // Grows with the note, from one line
+    field-sizing: content;
+    min-height: calc(1lh + 2 * var(--cpd-space-2x) + 2px);
+    max-height: 240px;
+    padding: var(--cpd-space-2x) var(--cpd-space-3x);
+    border: 1px solid var(--cpd-color-border-interactive-primary);
+    border-radius: 8px;
+    background: var(--cpd-color-bg-canvas-default);
+    color: var(--cpd-color-text-primary);
+    font: var(--cpd-font-body-md-regular);
+    resize: none;
+
+    &:focus {
+        outline: none;
+        border-color: var(--cpd-color-border-focused);
+    }
+}
+
+.haven_ProfileNote_actions {
+    display: flex;
+    flex-shrink: 0;
+    padding-top: 4px;
+}
+
+.haven_ProfileNote_error {
+    margin-top: var(--cpd-space-1x);
+    color: var(--cpd-color-text-critical-primary);
+    font: var(--cpd-font-body-sm-regular);
+}

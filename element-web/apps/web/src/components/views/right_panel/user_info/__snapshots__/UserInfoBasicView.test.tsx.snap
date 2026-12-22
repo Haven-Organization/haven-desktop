@@ -6,6 +6,21 @@ exports[`<UserInfoBasic /> > should display the defaut values 1`] = `
     class="mx_UserInfo_container"
   >
     <div
+      class="haven_ProfileNoteSection"
+    >
+      <h3
+        class="haven_ProfileNoteSection_heading"
+      >
+        Note
+      </h3>
+      <button
+        class="haven_ProfileNote haven_ProfileNote_add"
+        type="button"
+      >
+        Add Note...
+      </button>
+    </div>
+    <div
       class="mx_UserInfo_profileField"
     >
       <div
