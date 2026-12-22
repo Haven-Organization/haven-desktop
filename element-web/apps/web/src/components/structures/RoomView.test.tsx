@@ -390,7 +390,7 @@ describe("RoomView", () => {
         vi.spyOn(room, "getMyMembership").mockReturnValue(KnownMembership.Join);
         const { asFragment } = await mountRoomView(undefined, { hideComposer: true });
 
-        expect(screen.queryByRole("textbox", { name: "Send an unencrypted message…" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("textbox", { name: "Send a message…" })).not.toBeInTheDocument();
         expect(asFragment()).toMatchSnapshot();
     });
 
@@ -995,12 +995,14 @@ describe("RoomView", () => {
         // pre-send DM screen (see LocalRoomView in RoomView.tsx) - matches CreateRoomDialog's own toggle
         // for default/forced handling, and has to push every change through to LocalRoom.setEncrypted
         // (what createRoomFromLocalRoom actually reads) and back up into RoomView's own isRoomEncrypted /
-        // e2eStatus state (what the composer's encrypted/unencrypted wording keys off).
+        // e2eStatus state (what the composer's crossed-out lock keys off).
         describe("encryption toggle", () => {
             const toggleName = "Enable end-to-end encryption";
             const getToggle = (): HTMLInputElement => screen.getByRole("switch", { name: toggleName });
             const unencryptedComposer = (container: HTMLElement): Element | null =>
-                container.querySelector('[aria-label="Send an unencrypted message…"]');
+                container.querySelector(
+                    '.mx_MessageComposer [aria-label="Messages in this room are not end-to-end encrypted"]',
+                );
 
             beforeEach(() => {
                 // Same crypto stubbing as "that is encrypted" above - RoomView only computes isRoomEncrypted /
@@ -1160,7 +1162,7 @@ describe("RoomView", () => {
 
             // no message composer
             expect(screen.queryByText("Send a message…")).not.toBeInTheDocument();
-            expect(screen.queryByText("Send an unencrypted message…")).not.toBeInTheDocument();
+            expect(screen.queryByText("Send a message…")).not.toBeInTheDocument();
         });
     });
 

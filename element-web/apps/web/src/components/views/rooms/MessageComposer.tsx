@@ -65,7 +65,14 @@ import { MessageComposerUrlPreviewViewModel } from "../../../viewmodels/composer
 import { useScopedRoomContext } from "../../../contexts/ScopedRoomContext";
 import PlatformPeg from "../../../PlatformPeg";
 import { ModuleApi } from "../../../modules/Api";
-import { SendAsButton } from "../../../../../../../src/apps/framework/multiAccount/SendAsButton";
+import {
+    SendAsButton,
+    type SendAsMenuHandle,
+    useSendersVersion,
+} from "../../../../../../../src/apps/framework/multiAccount/SendAsButton";
+import { OtherAccountLink } from "../../../../../../../src/apps/framework/multiAccount/OtherAccountLink";
+import { fitUserId, textFits } from "../../../../../../../src/apps/framework/multiAccount/FittedUserId";
+import { getSender } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 
 // The prefix used when persisting editor drafts to localstorage.
 export const WYSIWYG_EDITOR_STATE_STORAGE_PREFIX = "mx_wysiwyg_state_";
@@ -101,6 +108,8 @@ interface IProps extends MatrixClientProps {
     e2eStatus?: E2EStatus;
     compact?: boolean;
     urlPreviewVm: MessageComposerUrlPreviewViewModel;
+    /** Haven: the account that sends here, when it isn't the primary (multiAccount/). */
+    sendAs?: string;
 }
 
 interface IState {
@@ -119,6 +128,8 @@ interface IState {
     isWysiwygLabEnabled: boolean;
     isRichTextEnabled: boolean;
     initialComposerContent: string;
+    /** Haven: `sendAs`, shortened to fit the placeholder. */
+    fittedSendAs?: string;
 }
 
 type WysiwygComposerState = {
@@ -132,6 +143,7 @@ export class MessageComposer extends React.Component<IProps, IState> {
     private messageComposerInput = createRef<SendMessageComposerClass>();
     private voiceRecordingButton = createRef<VoiceRecordComposerTile>();
     private ref = createRef<HTMLDivElement>();
+    private sendAsMenu = createRef<SendAsMenuHandle>();
     private instanceId: number;
 
     private _voiceRecording?: VoiceMessageRecording;
@@ -268,6 +280,23 @@ export class MessageComposer extends React.Component<IProps, IState> {
         UIStore.instance.trackElementDimensions(`MessageComposer${this.instanceId}`, this.ref.current!);
         UIStore.instance.on(`MessageComposer${this.instanceId}`, this.onResize);
         this.updateRecordingState(); // grab any cached recordings
+        this.fitSendAs();
+    }
+
+    public componentDidUpdate(): void {
+        // The placeholder only shows while the composer is empty.
+        if (this.state.isComposerEmpty) this.fitSendAs();
+    }
+
+    /** Haven: shortens the account in the placeholder to the width of the input. */
+    private fitSendAs(): void {
+        const { sendAs } = this.props;
+        const input = this.ref.current?.querySelector<HTMLElement>("[contenteditable]");
+        const fittedSendAs =
+            sendAs && input
+                ? fitUserId(sendAs, (userId) => textFits(input, _t("composer|placeholder_as", { userId })))
+                : sendAs;
+        if (fittedSendAs !== this.state.fittedSendAs) this.setState({ fittedSendAs });
     }
 
     private onResize = (type: UI_EVENTS, entry: ResizeObserverEntry): void => {
@@ -391,11 +420,11 @@ export class MessageComposer extends React.Component<IProps, IState> {
                 return _t("composer|placeholder_reply");
             }
         } else {
-            if (this.props.e2eStatus) {
-                return _t("composer|placeholder_encrypted");
-            } else {
-                return _t("composer|placeholder");
-            }
+            // Haven: the same in unencrypted rooms, whose icon already says so; and as whom, when it
+            // isn't the primary account.
+            const { sendAs } = this.props;
+            if (sendAs) return _t("composer|placeholder_as", { userId: this.state.fittedSendAs ?? sendAs });
+            return _t("composer|placeholder_encrypted");
         }
     };
 
@@ -691,7 +720,9 @@ export class MessageComposer extends React.Component<IProps, IState> {
         } else {
             controls.push(
                 <div key="controls_error" className="mx_MessageComposer_noperm_error">
-                    {_t("composer|no_perms_notice")}
+                    <OtherAccountLink room={this.props.room} menuRef={this.sendAsMenu}>
+                        {_t("composer|no_perms_notice")}
+                    </OtherAccountLink>
                 </div>,
             );
         }
@@ -729,8 +760,9 @@ export class MessageComposer extends React.Component<IProps, IState> {
                         permalinkCreator={this.props.permalinkCreator}
                     />
                     <div className="mx_MessageComposer_row">
-                        {/* Haven: which account sends here (multiAccount/) */}
-                        {canSendMessages && <SendAsButton room={this.props.room} />}
+                        {/* Haven: which account sends here (multiAccount/). Also while it may not, to
+                            choose another. */}
+                        {!this.context.tombstone && <SendAsButton room={this.props.room} menuRef={this.sendAsMenu} />}
                         {leftIcon}
                         {composer}
                         <div className="mx_MessageComposer_actions">
@@ -776,7 +808,9 @@ export class MessageComposer extends React.Component<IProps, IState> {
 
 const MessageComposerWithMatrixClient = withMatrixClientHOC(MessageComposer);
 
-export default function MessageComposerWrapper(props: Omit<IProps, "mxClient" | "urlPreviewVm">): JSX.Element {
+export default function MessageComposerWrapper(
+    props: Omit<IProps, "mxClient" | "urlPreviewVm" | "sendAs">,
+): JSX.Element {
     const { showUrlPreview } = useScopedRoomContext("showUrlPreview");
     const client = useMatrixClientContext();
     const urlPreviewVm = useCreateAutoDisposedViewModel(
@@ -793,5 +827,14 @@ export default function MessageComposerWrapper(props: Omit<IProps, "mxClient" | 
         urlPreviewVm.updateUrlPreviewVisible(showUrlPreview);
     }, [urlPreviewVm, showUrlPreview]);
 
-    return <MessageComposerWithMatrixClient {...props} urlPreviewVm={urlPreviewVm} />;
+    useSendersVersion();
+    const sender = getSender(client, props.room.roomId);
+
+    return (
+        <MessageComposerWithMatrixClient
+            {...props}
+            urlPreviewVm={urlPreviewVm}
+            sendAs={sender === client.getUserId() ? undefined : sender}
+        />
+    );
 }

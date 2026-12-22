@@ -16,6 +16,7 @@ import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import Modal from "../../../Modal";
 import ErrorDialog from "../dialogs/ErrorDialog";
 import { onSubmitPreventDefault } from "../../../utils/form.ts";
+import { actingDomainIn } from "../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 interface IProps {
     roomId: string;
@@ -95,7 +96,7 @@ export default class RoomPublishSetting extends React.PureComponent<IProps, ISta
                     disabled={!enabled || this.state.busy}
                     disabledMessage={disabledMessage}
                     label={_t("room_settings|general|publish_toggle", {
-                        domain: client.getDomain(),
+                        domain: actingDomainIn(this.props.roomId, client), // Haven: multiAccount/
                     })}
                 />
             </Form.Root>

@@ -24,11 +24,20 @@ interface Props {
      *  openScrolledAwayPostModal in SocialHomeView.tsx/SocialRoomView.tsx). */
     initialRoomId?: string;
     initialFile?: File;
+    /** The account to post as, with initialRoomId; by default the one that sends there. */
+    initialAccount?: string;
 }
 
-export function PostDialog({ client, onFinished, initialBody, initialRoomId, initialFile }: Props): JSX.Element {
+export function PostDialog({
+    client,
+    onFinished,
+    initialBody,
+    initialRoomId,
+    initialFile,
+    initialAccount,
+}: Props): JSX.Element {
     const handleSubmit = useCallback(
-        async (body: string, targetRoomId: string, file?: File): Promise<void> => {
+        async (client: MatrixClient, body: string, targetRoomId: string, file?: File): Promise<void> => {
             // Same media-skips-slash-commands reasoning as the inline composers (SocialHomeView.tsx/
             // SocialRoomView.tsx) - a caption isn't a command, but buildMediaMessageContent still runs
             // it through markdown/greentext formatting on its own.
@@ -42,7 +51,7 @@ export function PostDialog({ client, onFinished, initialBody, initialRoomId, ini
             }
             // handled (ran as a command, or declined/errored) - nothing left to post.
         },
-        [client],
+        [],
     );
 
     return (
@@ -54,6 +63,7 @@ export function PostDialog({ client, onFinished, initialBody, initialRoomId, ini
             initialBody={initialBody}
             initialRoomId={initialRoomId}
             initialFile={initialFile}
+            initialAccount={initialAccount}
             onSubmit={handleSubmit}
             onFinished={onFinished}
         />

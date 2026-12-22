@@ -95,6 +95,9 @@ interface IProps {
      * beside the image as the view model allows, and the left and right arrow keys navigate.
      */
     navigation?: LightboxNavigationViewModel;
+
+    /** Haven: for a video that isn't shown as a GIF: it has its controls and sound, and plays once. */
+    videoControls?: boolean;
 }
 
 interface IState {
@@ -167,7 +170,7 @@ export default class ImageView extends React.Component<IProps, IState> {
         this.image.current?.addEventListener("load", this.imageLoaded);
     }
 
-    /** Haven: whether the event shown is a video (shown as a GIF) rather than an image. */
+    /** Haven: whether the event shown is a video (shown as a GIF, or from a gallery) rather than an image. */
     private get isVideo(): boolean {
         return this.props.mxEvent?.getContent().msgtype === MsgType.Video;
     }
@@ -305,6 +308,13 @@ export default class ImageView extends React.Component<IProps, IState> {
             });
         } else if (this.media) {
             const media = this.media;
+            // Haven: a video with controls is already sized to its zoom (see sizedVideoStyle), so its
+            // client size and the anchor are scaled back to the unzoomed size the maths below expects.
+            const sized = this.isVideo && !!this.props.videoControls && oldZoom > 0;
+            const unzoom = sized ? oldZoom : 1;
+            const box = { clientWidth: media.clientWidth / unzoom, clientHeight: media.clientHeight / unzoom };
+            anchorX /= unzoom;
+            anchorY /= unzoom;
             // Zoom relative to the given point on the image.
             // First we need to figure out the offset of the anchor point
             // relative to the center of the image, accounting for rotation.
@@ -315,20 +325,20 @@ export default class ImageView extends React.Component<IProps, IState> {
             const rotation = (((this.state.rotation % 360) + 360) % 360) as 0 | 90 | 180 | 270;
             switch (rotation) {
                 case 0:
-                    offsetX = media.clientWidth / 2 - anchorX;
-                    offsetY = media.clientHeight / 2 - anchorY;
+                    offsetX = box.clientWidth / 2 - anchorX;
+                    offsetY = box.clientHeight / 2 - anchorY;
                     break;
                 case 90:
-                    offsetX = anchorY - media.clientHeight / 2;
-                    offsetY = media.clientWidth / 2 - anchorX;
+                    offsetX = anchorY - box.clientHeight / 2;
+                    offsetY = box.clientWidth / 2 - anchorX;
                     break;
                 case 180:
-                    offsetX = anchorX - media.clientWidth / 2;
-                    offsetY = anchorY - media.clientHeight / 2;
+                    offsetX = anchorX - box.clientWidth / 2;
+                    offsetY = anchorY - box.clientHeight / 2;
                     break;
                 case 270:
-                    offsetX = media.clientHeight / 2 - anchorY;
-                    offsetY = anchorX - media.clientWidth / 2;
+                    offsetX = box.clientHeight / 2 - anchorY;
+                    offsetY = anchorX - box.clientWidth / 2;
             }
 
             // Apply the zoom and offset
@@ -500,6 +510,22 @@ export default class ImageView extends React.Component<IProps, IState> {
         return <React.Fragment>{contextMenu}</React.Fragment>;
     }
 
+    /**
+     * Haven: a video with controls is zoomed by its width and height rather than scale(), which would
+     * shrink or stretch its controls along with the picture.
+     */
+    private sizedVideoStyle(rotation: string, translateX: string, translateY: string): CSSProperties {
+        const video = this.video.current;
+        const { width, height } = video ? ImageView.naturalSize(video) : { width: 0, height: 0 };
+        const zoom = this.state.zoom;
+        return {
+            transform: `translateX(${translateX}) translateY(${translateY}) rotate(${rotation})`,
+            // Until it has loaded and been fitted, it isn't shown, as scale(0) hides an image.
+            ...(width && height && zoom ? { width: width * zoom, height: height * zoom } : { visibility: "hidden" }),
+            cursor: "auto",
+        };
+    }
+
     public render(): React.ReactNode {
         const showEventMeta = !!this.props.mxEvent;
 
@@ -600,6 +626,7 @@ export default class ImageView extends React.Component<IProps, IState> {
         }
 
         const isVideo = this.isVideo;
+        const isGif = !this.props.videoControls;
         const image = (
             <div
                 className="mx_ImageView_image_wrapper"
@@ -616,7 +643,7 @@ export default class ImageView extends React.Component<IProps, IState> {
                 )}
                 {/* Hidden rather than removed: the load listener added on mount must stay on this element */}
                 <img
-                    src={isVideo ? undefined : (this.props.src ?? undefined)}
+                    src={isVideo ? undefined : this.props.src || undefined}
                     hidden={isVideo || this.props.src === null}
                     style={style}
                     alt={this.props.name}
@@ -625,22 +652,26 @@ export default class ImageView extends React.Component<IProps, IState> {
                     draggable={true}
                     onMouseDown={this.onStartMoving}
                 />
-                {/* Haven: a video shown as a GIF loops silently, as a GIF image would. */}
+                {/* Haven: a video shown as a GIF loops silently, as a GIF image would. Any other (from a
+                    gallery) has its controls, and leaves the mouse to them. */}
                 {isVideo && (
                     <video
-                        src={this.props.src ?? undefined}
+                        src={this.props.src || undefined}
                         hidden={this.props.src === null}
-                        style={style}
+                        style={
+                            isGif ? style : this.sizedVideoStyle(rotationDegrees, translatePixelsX, translatePixelsY)
+                        }
                         aria-label={this.props.name}
                         ref={this.video}
                         className={`mx_ImageView_image ${transitionClassName}`}
                         autoPlay
-                        loop
-                        muted
+                        loop={isGif}
+                        muted={isGif}
+                        controls={!isGif}
                         playsInline
-                        disablePictureInPicture
+                        disablePictureInPicture={isGif}
                         onLoadedMetadata={this.imageLoaded}
-                        onMouseDown={this.onStartMoving}
+                        onMouseDown={isGif ? this.onStartMoving : (ev) => ev.stopPropagation()}
                     />
                 )}
             </div>

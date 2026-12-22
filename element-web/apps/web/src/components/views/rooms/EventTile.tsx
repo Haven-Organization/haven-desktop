@@ -68,6 +68,8 @@ import { tryRouteSocialHashScreen } from "../../../../../../../src/apps/social/u
 import { getLateEventInfo } from "../../structures/grouper/LateEventGrouper";
 import PinningUtils from "../../../utils/PinningUtils";
 import { ActionBarAdapter } from "./EventTile/ActionBarAdapter";
+import { MediaGroupActionBar } from "../../../../../../../src/apps/framework/gallery/MediaGroupActionBar";
+import { type MediaGroup } from "../../../../../../../src/apps/framework/gallery/mediaGroups";
 import { E2eStandardPadlockIcon } from "./EventTile/E2eStandardPadlockIcon";
 import { E2eMessageSharedIconAdapter } from "./EventTile/E2eMessageSharedIconAdapter";
 import { EventTileAvatarAdapter } from "./EventTile/EventTileAvatarAdapter";
@@ -183,6 +185,12 @@ export interface EventTileProps {
 
     /** Whether this is the last event in a timeline section. */
     lastInSection?: boolean;
+
+    /** Haven: the scroll tokens of a tile that shows several events, comma-separated. */
+    scrollTokens?: string;
+
+    /** Haven: the pictures and videos this tile shows as a gallery, when it's more than its own. */
+    mediaGroup?: MediaGroup | null;
 
     /** Whether this is the most recent successfully sent event. */
     lastSuccessful?: boolean;
@@ -659,6 +667,9 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
                 if (!readReceiptsEqual(objA[key], objB[key])) {
                     return false;
                 }
+            } else if (key === "mediaGroup") {
+                // Haven: made anew each time. scrollTokens differs when its messages do.
+                if (!objA[key] !== !objB[key]) return false;
             } else {
                 if (objA[key] !== objB[key]) {
                     return false;
@@ -870,6 +881,9 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
     };
 
     private showContextMenu(ev: React.MouseEvent, permalink?: string): void {
+        // Haven: the menu would only be for the first of a group. Each picture in it has its own.
+        if (this.props.mediaGroup) return;
+
         const clickTarget = ev.target as HTMLElement;
 
         // Try to find an anchor element
@@ -1027,6 +1041,7 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
                 isSelected: this.props.isSelectedEvent || !!this.state.interaction.contextMenu,
                 isLast: this.props.last,
                 isLastInSection: this.props.lastInSection,
+                scrollTokens: this.props.scrollTokens,
                 isContextual: this.props.contextual,
             },
             interaction: {
@@ -1135,6 +1150,8 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
                     onCopyLinkClick={this.onCopyLinkToThreadClick}
                     className="mx_ThreadActionBar"
                 />
+            ) : eventTileSnapshot.actionBar.show && this.props.mediaGroup ? (
+                <MediaGroupActionBar group={this.props.mediaGroup} />
             ) : eventTileSnapshot.actionBar.show ? (
                 <ActionBarAdapter
                     eventTileViewModel={this.viewModel}

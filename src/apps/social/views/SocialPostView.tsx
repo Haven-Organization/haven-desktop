@@ -37,6 +37,7 @@ import { SocialEventTile } from "../components/SocialEventTile";
 import { sendLike, undoLike, sendComment, sendPostReadReceipt } from "../utils/social-actions";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { getProfileOwnerUserId } from "../utils/room-classifier";
+import { groupOfPost } from "../utils/postGroups";
 import { immediateParentId, threadRootId } from "../utils/thread-relations";
 import { rememberedParentId, rememberedThreadRootId, rememberPostRelation } from "../utils/postRelationMemory";
 import { ensureThreadRepliesLoaded, getLoadedThreadReplies } from "../utils/threadReplies";
@@ -627,6 +628,18 @@ export function SocialPostView({
         [room, onFocusEvent, onNavigateToThread],
     );
 
+    // An opened post that stands for several pictures shows them all, as it did where it was opened.
+    const focusedGroup = useMemo(
+        () => groupOfPost(room, event),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [tick, room, event],
+    );
+    const ancestorGroups = useMemo(
+        () => ancestors.map((ancestor) => groupOfPost(room, ancestor)),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [tick, room, ancestors],
+    );
+
     const tileProps = {
         pillsGeneration,
         onViewUser,
@@ -654,7 +667,7 @@ export function SocialPostView({
             <div className="social_PostView_thread">
                 {ancestors.length > 0 && (
                     <div className="social_PostView_ancestors">
-                        {ancestors.map((ancestor) => {
+                        {ancestors.map((ancestor, i) => {
                             const ancestorId = ancestor.getId()!;
                             const likeState = ancestorLikeState.get(ancestorId);
                             return (
@@ -671,6 +684,7 @@ export function SocialPostView({
                                             hideRoomName={hideRoomName}
                                             onLike={() => handleLikeFor(ancestorId, likeState?.myLikeEventId)}
                                             onReply={(body, file) => handleReplyTo(ancestorId, body, file)}
+                                            group={ancestorGroups[i]}
                                             flat
                                             {...tileProps}
                                         />
@@ -713,6 +727,7 @@ export function SocialPostView({
                                 hideRoomName={hideRoomName}
                                 onLike={() => handleLikeFor(focusedEventId, myLikeEventId)}
                                 onReply={(body, file) => handleReplyTo(focusedEventId, body, file)}
+                                group={focusedGroup}
                                 // The only tile in this whole view that ever shows the full date/time - not
                                 // ancestors, not even the thread root when it isn't also the focused post.
                                 forceFullTimestamp

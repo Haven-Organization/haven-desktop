@@ -7,7 +7,6 @@ Please see LICENSE files in the repository root for full details.
 
 import React, { type JSX, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { type MatrixEvent, type Relations, RelationsEvent } from "matrix-js-sdk/src/matrix";
-import { uniqBy } from "lodash";
 import classNames from "classnames";
 import { SearchIcon, StickerIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
@@ -26,13 +25,16 @@ import { type ViewUserPayload } from "../../../dispatcher/payloads/ViewUserPaylo
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import { mediaFromMxc } from "../../../customisations/Media";
 import { isEmojiOnly, unicodeToShortcode } from "../../../HtmlUtils";
-import { getImageSourcePackRefs } from "../../../utils/imageSourcePacks";
+import { getImageSourcePackGroups, getImageSourcePackRefs } from "../../../utils/imageSourcePacks";
 import { REACTION_SHORTCODE_KEY } from "../../../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
 import { getReactionGroups, type ReactionGroup } from "../rooms/EventTile/ReactionsRowAdapter";
+import { usePostCounts } from "../../../../../../../src/apps/social/utils/postCounts";
+import { getReactionTallies, type ReactionTally } from "../../../../../../../src/apps/social/utils/reactionTallies";
 
 interface IProps {
     mxEvent: MatrixEvent;
-    reactions: Relations;
+    /** Null when there are none on Matrix, only ones its bridge counted. */
+    reactions: Relations | null;
     /** Haven: pre-selects this reaction's own group in the left rail - set when opened via
      *  right-clicking a specific reaction pill (see ReactionsRowButtonViewModel's onContextMenu),
      *  left unset when opened via the "..." menu's own generic "Reactions" option. */
@@ -46,14 +48,14 @@ interface IProps {
  *  (an mxc:// custom reaction sent by a client that never attached shortcode metadata). Mirrors
  *  ReactionsRowButtonTooltipViewModel's own identical logic - kept in sync deliberately since both
  *  are "what should this reaction be called" for the same underlying data. */
-function reactionGroupShortName(group: ReactionGroup): string | undefined {
+function reactionGroupShortName(group: ReactionTally): string | undefined {
     const unicodeShortcode = unicodeToShortcode(group.content);
     if (unicodeShortcode) return unicodeShortcode;
     for (const event of group.events) {
         const shortcode = REACTION_SHORTCODE_KEY.findIn<string>(event.getContent());
         if (shortcode) return shortcode;
     }
-    return undefined;
+    return group.shortcode;
 }
 
 /** Haven: "view reactions" modal - opened from MessageContextMenu's own "Reactions" option (shown
@@ -70,19 +72,18 @@ export default function ReactionsDialog({ mxEvent, reactions, initialContent, on
     const [reactionGroups, setReactionGroups] = useState<ReactionGroup[]>(() => getReactionGroups(reactions));
     // Dedupe by sender per Matrix spec, same as the timeline's own reaction pills (ReactionsRowAdapter) -
     // so the counts shown here always match what's already visible under the event.
-    const dedupedGroups = useMemo<ReactionGroup[]>(
-        () =>
-            reactionGroups.map((group) => ({
-                content: group.content,
-                events: uniqBy(group.events, (event) => event.getSender()),
-            })),
-        [reactionGroups],
+    // They include the reactions a bridged post's bridge counted on the network it's from.
+    const bridgeCounts = usePostCounts(client, room, mxEvent);
+    const dedupedGroups = useMemo<ReactionTally[]>(
+        () => getReactionTallies(reactionGroups, bridgeCounts, { withLikes: true }),
+        [reactionGroups, bridgeCounts],
     );
     const [selectedContent, setSelectedContent] = useState<string | undefined>(
         () => initialContent ?? dedupedGroups[0]?.content,
     );
 
     useEffect(() => {
+        if (!reactions) return;
         const update = (): void => setReactionGroups(getReactionGroups(reactions));
         reactions.on(RelationsEvent.Add, update);
         reactions.on(RelationsEvent.Remove, update);
@@ -106,15 +107,15 @@ export default function ReactionsDialog({ mxEvent, reactions, initialContent, on
     const selectedEvents = selectedGroup?.events ?? [];
 
     const handleFindPack = useCallback((event: MatrixEvent) => {
-        const packRef = getImageSourcePackRefs(event)[0];
-        if (!packRef) return;
-        Modal.createDialog(FindPackDialog, { packRef }, "mx_FindPackDialog_wrapper");
+        const packs = getImageSourcePackGroups(event);
+        if (!packs.length) return;
+        Modal.createDialog(FindPackDialog, { packs }, "mx_FindPackDialog_wrapper");
     }, []);
 
     // Haven: the same dialog as the message menu's own "Add to Pack", for the selected custom
     // emoji. A reaction is not a message with an image of its own, so the image is passed in
     // directly, with the shortcode and pack reference whichever reaction event carried them.
-    const handleAddToPack = useCallback((group: ReactionGroup) => {
+    const handleAddToPack = useCallback((group: ReactionTally) => {
         const shortcode = reactionGroupShortName(group)?.replace(/^:|:$/g, "");
         const packRef = group.events.flatMap((event) => getImageSourcePackRefs(event))[0];
         Modal.createDialog(
@@ -143,6 +144,23 @@ export default function ReactionsDialog({ mxEvent, reactions, initialContent, on
         },
         [card.isCard, onFinished],
     );
+
+    /** Someone's avatar and what to say next to it, which opens their profile if they're in the room. */
+    const renderIdentity = (userId: string, label: (name: string) => string): JSX.Element => {
+        const member = room?.getMember(userId) ?? null;
+        const content = (
+            <>
+                <MemberAvatar member={member} fallbackUserId={userId} size="32px" />
+                <span className="mx_ReactionsDialog_userName">{label(member?.name ?? userId)}</span>
+            </>
+        );
+        if (!member) return <div className="mx_ReactionsDialog_userIdentity">{content}</div>;
+        return (
+            <AccessibleButton className="mx_ReactionsDialog_userIdentity" onClick={() => handleViewUser(member)}>
+                {content}
+            </AccessibleButton>
+        );
+    };
 
     const shortName = selectedGroup && reactionGroupShortName(selectedGroup);
     const title = shortName
@@ -223,27 +241,10 @@ export default function ReactionsDialog({ mxEvent, reactions, initialContent, on
                     <ul className="mx_ReactionsDialog_users">
                         {selectedEvents.map((event) => {
                             const sender = event.getSender()!;
-                            const member = room?.getMember(sender) ?? null;
-                            const hasPackRef = getImageSourcePackRefs(event).length > 0;
-                            const name = member?.name ?? sender;
-                            const avatarAndName = (
-                                <>
-                                    <MemberAvatar member={member} fallbackUserId={sender} size="32px" />
-                                    <span className="mx_ReactionsDialog_userName">{name}</span>
-                                </>
-                            );
+                            const hasPackRef = getImageSourcePackGroups(event).length > 0;
                             return (
                                 <li key={sender} className="mx_ReactionsDialog_user">
-                                    {member ? (
-                                        <AccessibleButton
-                                            className="mx_ReactionsDialog_userIdentity"
-                                            onClick={() => handleViewUser(member)}
-                                        >
-                                            {avatarAndName}
-                                        </AccessibleButton>
-                                    ) : (
-                                        <div className="mx_ReactionsDialog_userIdentity">{avatarAndName}</div>
-                                    )}
+                                    {renderIdentity(sender, (name) => name)}
                                     {hasPackRef && (
                                         <AccessibleButton
                                             className="mx_ReactionsDialog_findPack"
@@ -256,6 +257,13 @@ export default function ReactionsDialog({ mxEvent, reactions, initialContent, on
                                 </li>
                             );
                         })}
+                        {!!selectedGroup?.tallied && bridgeCounts?.sender && (
+                            <li className="mx_ReactionsDialog_user mx_ReactionsDialog_tally">
+                                {renderIdentity(bridgeCounts.sender, (name) =>
+                                    _t("timeline|reactions|dialog_tallied_by", { count: selectedGroup.tallied, name }),
+                                )}
+                            </li>
+                        )}
                     </ul>
                 </div>
             </div>
@@ -268,7 +276,7 @@ function ReactionsDialogRailItem({
     selected,
     onSelect,
 }: {
-    group: ReactionGroup;
+    group: ReactionTally;
     selected: boolean;
     onSelect: () => void;
 }): JSX.Element {
@@ -310,7 +318,7 @@ function ReactionsDialogRailItem({
                         {group.content}
                     </span>
                 )}
-                <span className="mx_ReactionsDialog_railItemCount">{group.events.length}</span>
+                <span className="mx_ReactionsDialog_railItemCount">{group.count}</span>
             </AccessibleButton>
         </li>
     );

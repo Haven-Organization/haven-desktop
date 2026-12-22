@@ -25,6 +25,7 @@ import { SettingsSection } from "../../shared/SettingsSection";
 import { MediaPreviewAccountSettings } from "../user/MediaPreviewAccountSettings";
 import { isProfileRoom, socialRoomKind } from "../../../../../../../../../src/apps/social/utils/room-classifier";
 import { clearProfileRoomLink } from "../../../../../../../../../src/apps/social/utils/social-actions";
+import { actingUserIdIn } from "../../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 interface IProps {
     room: Room;
@@ -91,7 +92,9 @@ export default class GeneralRoomSettingsTab extends React.Component<IProps, ISta
         const canonicalAliasEv = room.currentState.getStateEvents("m.room.canonical_alias", "") ?? undefined;
 
         const profileRoomCreator = room.currentState.getStateEvents("m.room.create", "")?.getSender();
-        const isOwnProfileRoom = isProfileRoom(room) && profileRoomCreator === client.getUserId();
+        // Haven: as the account managing the room, if it's another of the user's (multiAccount/)
+        const isOwnProfileRoom =
+            isProfileRoom(room) && profileRoomCreator === actingUserIdIn(room.roomId, client.getSafeUserId());
 
         let unlinkProfileSection;
         if (isOwnProfileRoom) {

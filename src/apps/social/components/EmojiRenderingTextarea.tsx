@@ -19,10 +19,11 @@
  * still show through normally since only the *text glyphs* are transparent, not the element itself.
  */
 
-import React, { type JSX, forwardRef, useLayoutEffect, useMemo, useRef } from "react";
+import React, { type JSX, forwardRef, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Room } from "matrix-js-sdk/src/matrix";
 
 import { buildEmoticonShortcodeMap } from "../../../../element-web/apps/web/src/utils/ImagePacks";
+import { useFittedUserId } from "../../framework/multiAccount/FittedUserId";
 import { findMentions } from "../utils/mentionPills";
 
 const SHORTCODE_RE = /(:[a-zA-Z0-9_-]+:)/g;
@@ -33,7 +34,11 @@ interface Props extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 
      *  in that case, same as before this component existed, rather than requiring every caller to
      *  conditionally render a plain `<textarea>` fallback of their own. */
     room?: Room;
+    /** The account a post goes out as, when it isn't the primary: the placeholder then says so. */
+    postingAs?: string;
 }
+
+const POSTING_AS = "Write a post as ";
 
 /**
  * `text` with each "@user:server" and "#alias:server" marked as a mention, which is sent as a pill
@@ -59,11 +64,14 @@ function withMentionHighlights(text: string): React.ReactNode {
 }
 
 export const EmojiRenderingTextarea = forwardRef<HTMLTextAreaElement, Props>(function EmojiRenderingTextarea(
-    { room, className, value, ...rest },
+    { room, postingAs, placeholder, className, value, ...rest },
     forwardedRef,
 ) {
     const overlayRef = useRef<HTMLDivElement>(null);
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const [textarea, setTextarea] = useState<HTMLTextAreaElement | null>(null);
+    useLayoutEffect(() => setTextarea(textareaRef.current), []);
+    const fittedPostingAs = useFittedUserId(postingAs ? textarea : null, postingAs ?? "", POSTING_AS, "…");
 
     // Rebuilt only when `room` itself changes (never mid-composition) - a pack edited by someone
     // else while this composer is open won't retroactively re-render an already-typed shortcode,
@@ -108,6 +116,7 @@ export const EmojiRenderingTextarea = forwardRef<HTMLTextAreaElement, Props>(fun
         <div className="mx_EmojiRenderingTextarea">
             <textarea
                 {...rest}
+                placeholder={postingAs ? `${POSTING_AS}${fittedPostingAs || postingAs}…` : placeholder}
                 value={value}
                 className={`mx_EmojiRenderingTextarea_input ${className ?? ""}`}
                 onScroll={(e) => {

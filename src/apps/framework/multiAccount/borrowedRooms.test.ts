@@ -6,7 +6,8 @@
 
 import { EventEmitter } from "events";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ClientEvent, RoomEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import { ClientEvent, MatrixEvent, RoomEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import { RoomState } from "matrix-js-sdk/src/models/room-state";
 
 const dispatched: Array<{ action: string; membership?: string; oldMembership?: string; room?: unknown }> = [];
 vi.mock("../../../../element-web/apps/web/src/dispatcher/dispatcher", () => ({
@@ -23,6 +24,14 @@ const secondaries = new Map<string, MatrixClient>();
 vi.mock("./secondarySync", async (original) => ({
     ...(await original<object>()),
     getSecondaryClient: (userId: string) => secondaries.get(userId),
+    // The account syncs a room asked for (as if at once), and is waited for until it has.
+    requestRoom: vi.fn((userId: string, roomId: string) => {
+        secondaries.get(userId)?.store.storeRoom(fakeRoom(roomId));
+    }),
+    waitForSecondaryRoom: async (userId: string, roomId: string) => {
+        const client = secondaries.get(userId);
+        return client?.getRoom(roomId) ? client : undefined;
+    },
 }));
 
 import {
@@ -36,8 +45,8 @@ import {
     returnRoom,
 } from "./borrowedRooms";
 import { getLastTimestamp } from "../../../../element-web/apps/web/src/stores/room-list-v3/skip-list/sorters/utils/getLastTimestamp";
-import { chooseSyncMethod } from "./secondarySync";
-import { SEND_AS_EVENT_TYPE, getSender, setSender } from "./sendAs";
+import { chooseSyncMethod, requestRoom } from "./secondarySync";
+import { SEND_AS_EVENT_TYPE, accountsInRoom, getSender, holdManager, holdSender, setSender } from "./sendAs";
 
 function fakeRoom(roomId: string, membership = "join", senders: Record<string, string> = {}): Room {
     const room = new EventEmitter() as unknown as Room & EventEmitter;
@@ -63,6 +72,9 @@ function fakeClient(rooms: Room[] = [], userId = "@primary:example.org"): Matrix
         sendEvent: vi.fn(async () => userId),
         sendTyping: vi.fn(async () => userId),
         redactEvent: vi.fn(async () => userId),
+        sendStateEvent: vi.fn(async () => userId),
+        deleteAlias: vi.fn(async () => userId),
+        reportEvent: vi.fn(async () => userId),
         getCrypto: () => undefined,
         getUserId: () => userId,
         getSafeUserId: () => userId,
@@ -269,6 +281,20 @@ describe("sending as one of the user's accounts", () => {
         expect(primary.getAccountData(SEND_AS_EVENT_TYPE as any)?.getContent()).toEqual({});
     });
 
+    it("posts as the account held for a post, but not chat, replies or reactions, until it's let go", async () => {
+        // Even with Secondary Sync off for it.
+        localStorage.setItem("haven_accounts", JSON.stringify([{ userId: "@other:example.org", dbPrefix: "haven-2" }]));
+        const send = (type: string, content: object): Promise<unknown> =>
+            primary.sendEvent(SHARED, type as any, content as any);
+        const release = holdSender(SHARED, "@other:example.org");
+        expect(await send("m.room.message", {})).toBe("@other:example.org");
+        expect(await send("m.room.message", { "software.haven.social.chat": true })).toBe("@primary:example.org");
+        expect(await send("m.room.message", { "m.relates_to": { rel_type: "m.thread" } })).toBe("@primary:example.org");
+        expect(await send("m.reaction", { "m.relates_to": { rel_type: "m.annotation" } })).toBe("@primary:example.org");
+        release();
+        expect(await send("m.room.message", {})).toBe("@primary:example.org");
+    });
+
     it("falls back to the default when the chosen account is turned off", async () => {
         await setSender(primary, SHARED, "@other:example.org");
         localStorage.setItem(
@@ -283,6 +309,126 @@ describe("sending as one of the user's accounts", () => {
         const edit = { "m.relates_to": { rel_type: "m.replace", event_id: "$mine" } };
         expect(await primary.sendEvent(SHARED, "m.room.message" as any, edit as any)).toBe("@primary:example.org");
         expect(await primary.redactEvent(SHARED, "$mine")).toBe("@primary:example.org");
+        expect(await primary.redactEvent(SHARED, "$theirs")).toBe("@other:example.org");
+    });
+
+    it("manages a room as the account chosen in Room Settings, while it's chosen", async () => {
+        const state = new RoomState(SHARED);
+        // The room and its members first: the power levels then give them their levels.
+        state.setStateEvents([
+            new MatrixEvent({
+                type: "m.room.create",
+                state_key: "",
+                room_id: SHARED,
+                event_id: "$create",
+                sender: "@other:example.org",
+                content: { room_version: "10" },
+            }),
+            ...["@primary:example.org", "@other:example.org"].map(
+                (userId) =>
+                    new MatrixEvent({
+                        type: "m.room.member",
+                        state_key: userId,
+                        room_id: SHARED,
+                        event_id: `$${userId}`,
+                        sender: userId,
+                        content: { membership: "join" },
+                    }),
+            ),
+        ]);
+        state.setStateEvents([
+            new MatrixEvent({
+                type: "m.room.power_levels",
+                state_key: "",
+                room_id: SHARED,
+                event_id: "$pl",
+                sender: "@other:example.org",
+                content: { users: { "@other:example.org": 100 }, state_default: 50 },
+            }),
+        ]);
+        const setName = (): Promise<unknown> => primary.sendStateEvent(SHARED, "m.room.name" as any, {} as any, "");
+        expect(state.maySendStateEvent("m.room.name", "@primary:example.org")).toBe(false);
+        expect(await setName()).toBe("@primary:example.org");
+
+        const release = holdManager(SHARED, "@other:example.org");
+        expect(state.maySendStateEvent("m.room.name", "@primary:example.org")).toBe(true);
+        expect(await setName()).toBe("@other:example.org");
+        expect(await primary.deleteAlias("#shared:example.org")).toBe("@other:example.org");
+        // Removing someone else's event (moderation)
+        expect(await primary.redactEvent(SHARED, "$someone")).toBe("@other:example.org");
+
+        release();
+        expect(state.maySendStateEvent("m.room.name", "@primary:example.org")).toBe(false);
+        expect(await setName()).toBe("@primary:example.org");
+        expect(await primary.deleteAlias("#shared:example.org")).toBe("@primary:example.org");
+    });
+
+    it("removes and reports as the account chosen to send in the room, when it may", async () => {
+        const state = new RoomState(SHARED);
+        state.setStateEvents([
+            new MatrixEvent({
+                type: "m.room.create",
+                state_key: "",
+                room_id: SHARED,
+                event_id: "$create",
+                sender: "@other:example.org",
+                content: { room_version: "10" },
+            }),
+            ...["@primary:example.org", "@other:example.org", "@someone:example.org"].map(
+                (userId) =>
+                    new MatrixEvent({
+                        type: "m.room.member",
+                        state_key: userId,
+                        room_id: SHARED,
+                        event_id: `$${userId}`,
+                        sender: userId,
+                        content: { membership: "join" },
+                    }),
+            ),
+        ]);
+        state.setStateEvents([
+            new MatrixEvent({
+                type: "m.room.power_levels",
+                state_key: "",
+                room_id: SHARED,
+                event_id: "$pl",
+                sender: "@other:example.org",
+                content: { users: { "@other:example.org": 100 }, redact: 50 },
+            }),
+        ]);
+        const someones = new MatrixEvent({
+            type: "m.room.message",
+            room_id: SHARED,
+            event_id: "$someones",
+            sender: "@someone:example.org",
+            content: { body: "hi" },
+        });
+        primary.getRoom(SHARED)!.findEventById = ((id: string) => (id === "$someones" ? someones : undefined)) as any;
+        primary.getRoom(SHARED)!.currentState = state;
+
+        expect(state.maySendRedactionForEvent(someones, "@primary:example.org")).toBe(false);
+        expect(await primary.reportEvent(SHARED, "$someones", -100, "")).toBe("@primary:example.org");
+
+        await setSender(primary, SHARED, "@other:example.org");
+        expect(state.maySendRedactionForEvent(someones, "@primary:example.org")).toBe(true);
+        expect(await primary.redactEvent(SHARED, "$someones")).toBe("@other:example.org");
+        expect(await primary.reportEvent(SHARED, "$someones", -100, "")).toBe("@other:example.org");
+    });
+
+    it("lists the user's accounts in a room, the room's own first", () => {
+        expect(accountsInRoom(primary, SHARED)).toEqual(["@primary:example.org"]);
+        primary.getRoom(SHARED)!.getMember = ((userId: string) =>
+            userId === "@other:example.org" ? { membership: "join" } : null) as any;
+        expect(accountsInRoom(primary, SHARED)).toEqual(["@primary:example.org", "@other:example.org"]);
+    });
+
+    it("edits and removes another account's event in a room it doesn't sync yet", async () => {
+        const unsynced = fakeClient([], "@other:example.org");
+        secondaries.set("@other:example.org", unsynced);
+        const edit = { "m.relates_to": { rel_type: "m.replace", event_id: "$theirs" } };
+        expect(await primary.sendEvent(SHARED, "m.room.message" as any, edit as any)).toBe("@other:example.org");
+        expect(requestRoom).toHaveBeenCalledWith("@other:example.org", SHARED);
+        expect(unsynced.sendEvent).toHaveBeenCalledWith(SHARED, "m.room.message", edit);
         expect(await primary.redactEvent(SHARED, "$theirs")).toBe("@other:example.org");
     });
 });

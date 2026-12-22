@@ -25,6 +25,7 @@ import { type ViewUserPayload } from "../../../../../dispatcher/payloads/ViewUse
 import { MatrixClientPeg } from "../../../../../MatrixClientPeg";
 import MessageEditHistoryDialog from "../../../../../components/views/dialogs/MessageEditHistoryDialog";
 import { type TimelineRenderingType } from "../../../../../contexts/RoomContext";
+import { isGalleryMsgtype } from "../../../../../../../../../src/apps/framework/gallery/galleryContent";
 import { tryRouteSocialPermalink } from "../../../../../../../../../src/apps/social/utils/permalinkRouting";
 
 const CAPTION_MESSAGE_TYPES = new Set<MsgType>([MsgType.Image, MsgType.File, MsgType.Audio, MsgType.Video]);
@@ -73,7 +74,7 @@ export class TextualBodyViewModel
             return TextualBodyViewKind.EMOTE;
         }
 
-        if (msgtype && CAPTION_MESSAGE_TYPES.has(msgtype)) {
+        if (msgtype && (CAPTION_MESSAGE_TYPES.has(msgtype) || isGalleryMsgtype(msgtype))) {
             return TextualBodyViewKind.CAPTION;
         }
 

@@ -55,6 +55,8 @@ import {
     SettingsNavigationGuardContext,
 } from "../../../contexts/SettingsNavigationGuardContext";
 import { isKnockJoinRule } from "../../../utils/room/isKnockJoinRule";
+import { ManageAsSelector } from "../../../../../../../src/apps/framework/multiAccount/ManageAsSelector";
+import { defaultSender, holdManager } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 
 interface IProps {
     roomId: string;
@@ -71,6 +73,8 @@ interface IProps {
 interface IState {
     room: Room;
     activeTabId: RoomSettingsTab;
+    /** Haven: the account managing the room's settings (multiAccount/ManageAsSelector.tsx). */
+    manager: string;
 }
 
 class RoomSettingsDialog extends React.Component<IProps, IState> {
@@ -83,8 +87,24 @@ class RoomSettingsDialog extends React.Component<IProps, IState> {
         super(props);
 
         const room = this.getRoom();
-        this.state = { room, activeTabId: props.initialTabId || RoomSettingsTab.General };
+        this.state = {
+            room,
+            activeTabId: props.initialTabId || RoomSettingsTab.General,
+            manager: defaultSender(MatrixClientPeg.safeGet(), room.roomId),
+        };
     }
+
+    // Haven: while another account manages the room, until it's put back or the dialog closes.
+    private releaseManager?: () => void;
+
+    private onManagerChange = (manager: string): void => {
+        this.releaseManager?.();
+        this.releaseManager = undefined;
+        if (manager !== defaultSender(MatrixClientPeg.safeGet(), this.state.room.roomId)) {
+            this.releaseManager = holdManager(this.state.room.roomId, manager);
+        }
+        this.setState({ manager });
+    };
 
     public componentDidMount(): void {
         this.dispatcherRef = dis.register(this.onAction);
@@ -102,6 +122,7 @@ class RoomSettingsDialog extends React.Component<IProps, IState> {
 
     public componentWillUnmount(): void {
         dis.unregister(this.dispatcherRef);
+        this.releaseManager?.();
 
         MatrixClientPeg.get()?.removeListener(RoomEvent.Name, this.onRoomName);
         MatrixClientPeg.get()?.removeListener(RoomStateEvent.Events, this.onStateEvent);
@@ -300,7 +321,13 @@ class RoomSettingsDialog extends React.Component<IProps, IState> {
                         onFinished={this.props.onFinished}
                         title={title}
                     >
-                        <div className="mx_SettingsDialog_content">
+                        <ManageAsSelector
+                            room={this.state.room}
+                            value={this.state.manager}
+                            onChange={this.onManagerChange}
+                        />
+                        {/* Haven: keyed by the managing account, so each tab works out again what it may change */}
+                        <div className="mx_SettingsDialog_content" key={this.state.manager}>
                             <TabbedView
                                 tabs={this.getTabs()}
                                 activeTabId={this.state.activeTabId}

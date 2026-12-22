@@ -364,8 +364,12 @@ export class VideoBodyViewModel
                     : undefined,
             };
         }
-        // Haven: one that may be a GIF loads its metadata to find out.
-        if (VideoBodyViewModel.mayBeGif(props) && state.gif === null) preload = "metadata";
+        const src = VideoBodyViewModel.getContentUrl(props, state);
+        // Haven: one that may be a GIF loads its metadata to find out. Not from the placeholder of an
+        // encrypted video that isn't decrypted yet: loading that fails, which disables the play button.
+        if (VideoBodyViewModel.mayBeGif(props) && state.gif === null && !src?.startsWith("data:")) {
+            preload = "metadata";
+        }
 
         return {
             state: VideoBodyViewState.READY,
@@ -374,7 +378,7 @@ export class VideoBodyViewModel
             maxWidth,
             maxHeight,
             aspectRatio,
-            src: VideoBodyViewModel.getContentUrl(props, state),
+            src,
             poster,
             preload,
             controls: !props.inhibitInteraction,

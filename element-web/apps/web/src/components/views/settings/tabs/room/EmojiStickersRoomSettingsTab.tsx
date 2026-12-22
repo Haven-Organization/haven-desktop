@@ -36,6 +36,7 @@ import { type ViewRoomPayload } from "../../../../../dispatcher/payloads/ViewRoo
 import { PackEditor, PackAvatar } from "../../emojistickers/PackEditor";
 import { consumePendingManagePackStateKey } from "../../../../../utils/pendingManagePack";
 import { PackRowMenu } from "../../emojistickers/PackRowMenu";
+import { actingUserIdIn } from "../../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 interface Props {
     room: Room;
@@ -49,7 +50,8 @@ function packKey(pack: RoomImagePack): string {
 
 export default function EmojiStickersRoomSettingsTab({ room, closeSettingsFn }: Props): JSX.Element {
     const client = room.client;
-    const myUserId = client.getSafeUserId();
+    // Haven: the account managing the room, if it's another of the user's (multiAccount/)
+    const myUserId = actingUserIdIn(room.roomId, client.getSafeUserId());
 
     const packs = useRoomState(
         room,

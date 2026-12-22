@@ -48,6 +48,7 @@ import type { ActionPayload } from "../../dispatcher/payloads";
 import { type AttachmentOpen } from "@matrix-org/analytics-events/types/typescript/AttachmentOpen";
 import { PosthogAnalytics } from "../../PosthogAnalytics";
 import type { AttachmentCancel } from "@matrix-org/analytics-events/types/typescript/AttachmentCancel";
+import { maySenderSend, onSendAsChanged } from "../../../../../../src/apps/framework/multiAccount/sendAs";
 
 const logger = rootLogger.getChild("RoomUploadViewModel");
 
@@ -92,6 +93,7 @@ export class RoomUploadViewModel
         }
         this.uploadSelectFns.set("local", this.openUploadDialog);
         this.disposables.trackListener(room, RoomEvent.CurrentStateUpdated, this.onRoomCurrentStateUpdated);
+        this.disposables.track(onSendAsChanged(this.onRoomCurrentStateUpdated));
         this.disposables.trackListener(
             moduleComposerApi,
             ModuleComposerApiEvents.UploaderOptionsChanged,
@@ -105,7 +107,8 @@ export class RoomUploadViewModel
     };
 
     private updateOptions(): void {
-        const maySendMessage = this.room.maySendMessage();
+        // Haven: as the account that sends here (multiAccount/)
+        const maySendMessage = maySenderSend(this.client, this.room);
         this.snapshot.set({
             mayDragAndDropFile: maySendMessage,
             options: maySendMessage

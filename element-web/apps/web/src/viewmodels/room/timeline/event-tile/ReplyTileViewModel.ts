@@ -43,6 +43,11 @@ import {
     type MemberInfo,
 } from "./DisambiguatedProfileViewModel";
 import { roomMemberToMemberInfo } from "../../../../hooks/room/useRoomMemberProfile";
+import {
+    GALLERY_MSGTYPE,
+    GALLERY_MSGTYPE_UNSTABLE,
+} from "../../../../../../../../src/apps/framework/gallery/galleryContent";
+import { GalleryReplyBody } from "../../../../../../../../src/apps/framework/gallery/GalleryBody";
 
 export interface ReplyTileViewModelProps {
     /**
@@ -166,6 +171,8 @@ export class ReplyTileViewModel
             // Audio attachments render as a file body, voice messages keep their player.
             [MsgType.Audio]: isVoiceMessage(mxEvent) ? MVoiceMessageBody : ReplyTileFileBody,
             [MsgType.Video]: VideoBodyFactory,
+            [GALLERY_MSGTYPE]: GalleryReplyBody,
+            [GALLERY_MSGTYPE_UNSTABLE]: GalleryReplyBody,
         };
         const evOverrides: Record<string, ComponentType<IBodyProps>> = {
             // Use the image reply body so the sticker does not take up a lot of space.

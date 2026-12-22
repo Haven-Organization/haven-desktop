@@ -30,6 +30,7 @@ import RoomAliasField from "../elements/RoomAliasField";
 import MatrixClientContext from "../../../contexts/MatrixClientContext";
 import SettingsFieldset from "../settings/SettingsFieldset";
 import { socialRoomKind } from "../../../../../../../src/apps/social/utils/room-classifier";
+import { actingDomainIn } from "../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 interface IEditableAliasesListProps {
     roomId?: string;
@@ -246,7 +247,7 @@ export default class AliasSettings extends React.Component<IProps, IState> {
     private onLocalAliasAdded = (alias?: string): void => {
         if (!alias || alias.length === 0) return; // ignore attempts to create blank aliases
 
-        const localDomain = this.context.getDomain();
+        const localDomain = actingDomainIn(this.props.roomId, this.context); // Haven: multiAccount/
         if (!alias.includes(":")) alias += ":" + localDomain;
 
         this.context
@@ -350,7 +351,7 @@ export default class AliasSettings extends React.Component<IProps, IState> {
 
     public render(): React.ReactNode {
         const mxClient = this.context;
-        const localDomain = mxClient.getDomain()!;
+        const localDomain = actingDomainIn(this.props.roomId, mxClient)!; // Haven: multiAccount/
         const isSpaceRoom = mxClient.getRoom(this.props.roomId)?.isSpaceRoom();
         const kind = this.getSocialKind();
 

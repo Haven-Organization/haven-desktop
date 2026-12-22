@@ -29,8 +29,8 @@ import { TypedReEmitter } from "matrix-js-sdk/src/ReEmitter";
 import { RoomState } from "matrix-js-sdk/src/models/room-state";
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
-import { defaultSender, getSender, isOwnAccount } from "./sendAs";
-import { getSecondaryClient, waitForSecondaryRoom } from "./secondarySync";
+import { defaultSender, getManager, getOnlyManager, getSender, getSenderFor, isOwnAccount } from "./sendAs";
+import { getSecondaryClient, requestRoom, waitForSecondaryRoom } from "./secondarySync";
 
 interface Borrowed {
     room: Room;
@@ -117,6 +117,24 @@ const SEND_METHODS = [
     "sendStickerMessage",
     "sendTyping",
 ] as const;
+
+/**
+ * Managing a room, as the account chosen in Room Settings while it's open (sendAs.holdManager),
+ * otherwise as above. Each with where its room ID is: an argument index, or none (deleteAlias,
+ * which goes as the only account managing a room, if there's one).
+ */
+const MANAGE_METHODS: Record<string, number | null> = {
+    sendStateEvent: 0,
+    invite: 0,
+    kick: 0,
+    ban: 0,
+    unban: 0,
+    getLocalAliases: 0,
+    createAlias: 1,
+    deleteAlias: null,
+    setRoomDirectoryVisibility: 0,
+    getRoomDirectoryVisibility: 0,
+};
 
 let primary: MatrixClient | null = null;
 const borrowed = new Map<string, Borrowed>();
@@ -240,6 +258,20 @@ export function installBorrowedRooms(client: MatrixClient): void {
         };
     }
 
+    for (const [method, roomIdArg] of Object.entries(MANAGE_METHODS)) {
+        const routed = anyClient[method];
+        if (typeof routed !== "function") continue;
+        originals[method] ??= routed;
+        anyClient[method] = function (this: unknown, ...args: unknown[]) {
+            const roomId = roomIdArg === null ? undefined : roomIdOf(args[roomIdArg]);
+            const manager = roomIdArg === null ? getOnlyManager() : roomId && getManager(roomId);
+            if (!manager) return routed.apply(client, args);
+            const ready = clientIfReady(client, manager, roomId ?? "");
+            if (ready || !roomId) return call(ready ?? getSecondaryClient(manager) ?? client, method, args);
+            return clientFor(client, manager, roomId).then((target) => call(target, method, args));
+        };
+    }
+
     for (const method of SEND_METHODS) {
         const original = anyClient[method];
         if (typeof original !== "function") continue;
@@ -247,7 +279,8 @@ export function installBorrowedRooms(client: MatrixClient): void {
         anyClient[method] = function (this: unknown, ...args: unknown[]) {
             const roomId = roomIdOf(args[0]);
             if (!roomId) return original.apply(client, args);
-            const userId = editedEventSender(client, roomId, args) ?? getSender(client, roomId);
+            const userId =
+                editedEventSender(client, roomId, args) ?? getSenderFor(client, roomId, method, args.slice(1));
             const ready = clientIfReady(client, userId, roomId);
             if (ready) return call(ready, method, args);
             // Typing isn't worth waiting for.
@@ -257,22 +290,44 @@ export function installBorrowedRooms(client: MatrixClient): void {
     }
 
     // Removing an event (a message, a reaction): through whichever of the user's accounts sent
-    // it, otherwise (moderation) the account the room is from.
+    // it, otherwise (moderation) the first of moderatorsIn that may remove it.
     const redactEvent = anyClient.redactEvent;
     originals.redactEvent = redactEvent;
     anyClient.redactEvent = function (this: unknown, ...args: unknown[]) {
         const roomId = roomIdOf(args[0]);
         if (!roomId) return redactEvent.apply(client, args);
         const eventId = typeof args[1] === "string" && args[1].startsWith("$") ? args[1] : args[2];
-        const sender =
-            typeof eventId === "string" ? client.getRoom(roomId)?.findEventById(eventId)?.getSender() : undefined;
-        const userId = sender && isOwnAccount(client, sender) ? sender : defaultSender(client, roomId);
+        const room = client.getRoom(roomId);
+        const event = typeof eventId === "string" ? room?.findEventById(eventId) : undefined;
+        const sender = event?.getSender();
+        const userId =
+            sender && isOwnAccount(client, sender)
+                ? sender
+                : (moderatorsIn(client, roomId).find(
+                      (id) => !event || !room || mayRedactAs(room.currentState, event, id),
+                  ) ?? defaultSender(client, roomId));
         const ready = clientIfReady(client, userId, roomId);
         if (ready) return call(ready, "redactEvent", args);
         return clientFor(client, userId, roomId).then((target) => call(target, "redactEvent", args));
     };
 
+    // Reporting an event or a room: as the account that sends in the room (the composer's).
+    for (const method of ["reportEvent", "reportRoom"]) {
+        const report = anyClient[method];
+        if (typeof report !== "function") continue;
+        originals[method] = report;
+        anyClient[method] = function (this: unknown, ...args: unknown[]) {
+            const roomId = roomIdOf(args[0]);
+            if (!roomId) return report.apply(client, args);
+            const userId = getSender(client, roomId);
+            const ready = clientIfReady(client, userId, roomId);
+            if (ready) return call(ready, method, args);
+            return clientFor(client, userId, roomId).then((target) => call(target, method, args));
+        };
+    }
+
     patchRedactionPermission();
+    patchStatePermission();
 
     // Encryption questions about a borrowed room are for the account that's in it.
     const crypto = client.getCrypto();
@@ -392,9 +447,43 @@ function clientIfReady(primaryClient: MatrixClient, userId: string, roomId: stri
 async function clientFor(primaryClient: MatrixClient, userId: string, roomId: string): Promise<MatrixClient> {
     const ready = clientIfReady(primaryClient, userId, roomId);
     if (ready) return ready;
+    // A room the account doesn't sync yet (such as editing or removing its message in a room
+    // another account sends in): it's synced for the rest of the session.
+    requestRoom(userId, roomId);
     const secondary = await waitForSecondaryRoom(userId, roomId);
     if (!secondary) throw new Error(`Couldn't act as ${userId} in ${roomId}: it hasn't synced the room`);
     return secondary;
+}
+
+/** Who the primary acts as in a room: the account managing it in Room Settings, the account a borrowed room is from, or itself. */
+export function actingUserIdIn(roomId: string, primaryUserId: string): string {
+    return getManager(roomId) ?? ownUserIdIn(roomId, primaryUserId);
+}
+
+/** The server of the account the primary acts as in a room (its local addresses and directory are there). */
+export function actingDomainIn(roomId: string, client: MatrixClient): string | null {
+    const userId = actingUserIdIn(roomId, client.getSafeUserId());
+    return userId === client.getUserId() ? client.getDomain() : userId.slice(userId.indexOf(":") + 1);
+}
+
+let statePatched = false;
+
+/**
+ * Whether the user may send an event or change the room, as the UI asks it (always as the
+ * primary): as the account it acts as in the room (actingUserIdIn).
+ */
+function patchStatePermission(): void {
+    if (statePatched) return;
+    statePatched = true;
+    for (const method of ["maySendStateEvent", "maySendEvent"] as const) {
+        const original = RoomState.prototype[method];
+        RoomState.prototype[method] = function (this: RoomState, eventType: string, userId: string) {
+            if (!primary || userId !== primary.getUserId() || !this.roomId) {
+                return original.call(this, eventType, userId);
+            }
+            return original.call(this, eventType, actingUserIdIn(this.roomId, userId));
+        };
+    }
 }
 
 let redactionPatched = false;
@@ -408,11 +497,28 @@ function patchRedactionPermission(): void {
     if (redactionPatched) return;
     redactionPatched = true;
     const original = RoomState.prototype.maySendRedactionForEvent;
+    originalMaySendRedaction = original;
     RoomState.prototype.maySendRedactionForEvent = function (this: RoomState, event: MatrixEvent, userId: string) {
         if (!primary || userId !== primary.getUserId()) return original.call(this, event, userId);
-        const actingAs = getBorrowedRoomOwner(this.roomId)?.getUserId() ?? userId;
-        if (original.call(this, event, actingAs)) return true;
+        if (moderatorsIn(primary, this.roomId).some((id) => original.call(this, event, id))) return true;
         const sender = event.getSender();
-        return !!sender && sender !== actingAs && isOwnAccount(primary, sender) && original.call(this, event, sender);
+        return !!sender && isOwnAccount(primary, sender) && original.call(this, event, sender);
     };
+}
+
+let originalMaySendRedaction: RoomState["maySendRedactionForEvent"] | undefined;
+
+/** Whether `userId` may remove `event`, by the room's own rules (not the patched check above). */
+function mayRedactAs(state: RoomState, event: MatrixEvent, userId: string): boolean {
+    return (originalMaySendRedaction ?? state.maySendRedactionForEvent).call(state, event, userId);
+}
+
+/**
+ * The user's accounts that may moderate a room for them, in order: the account managing it in Room
+ * Settings, the account chosen to send in it (the composer's), and the account the room is from.
+ */
+export function moderatorsIn(client: MatrixClient, roomId: string): string[] {
+    const primaryUserId = client.getSafeUserId();
+    const candidates = [getManager(roomId), getSender(client, roomId), ownUserIdIn(roomId, primaryUserId)];
+    return [...new Set(candidates.filter((id): id is string => !!id))];
 }

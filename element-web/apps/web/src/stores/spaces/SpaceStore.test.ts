@@ -1465,6 +1465,22 @@ describe("SpaceStore", () => {
             expect(spaceDestroySpy).toHaveBeenCalled();
         });
 
+        it("follows a room shown as another copy of it, as another account's is", async () => {
+            mkRoom(room1);
+            mkSpace(space1, [room1]);
+            await run();
+            const state = store.getNotificationState(space1);
+            expect(state.rooms.map((room) => room.roomId)).toEqual([room1]);
+
+            // The same room, now synced by the account that's signed in rather than borrowed
+            const ownCopy = testUtils.mkRoom(client, room1);
+            rooms = rooms.map((room) => (room.roomId === room1 ? ownCopy : room));
+            vi.mocked(client).getVisibleRooms.mockReturnValue(rooms);
+            client.emit(ClientEvent.Room, ownCopy);
+
+            expect(state.rooms).toEqual([ownCopy]);
+        });
+
         it("destroys the notification states it handed out on logout", async () => {
             await run();
             const state = store.getNotificationState(MetaSpace.Home);

@@ -43,6 +43,8 @@ import { hasThreadSummary } from "../../utils/EventUtils";
 import { type BaseGrouper } from "./grouper/BaseGrouper";
 import { MainGrouper } from "./grouper/MainGrouper";
 import { CreationGrouper } from "./grouper/CreationGrouper";
+import { MediaGrouper } from "../../../../../../src/apps/framework/gallery/MediaGrouper";
+import { type MediaGroup, MediaGroupContext } from "../../../../../../src/apps/framework/gallery/mediaGroups";
 import { _t } from "../../languageHandler";
 import { getLateEventInfo } from "./grouper/LateEventGrouper";
 import { findLastSuccessfulWeSent } from "../../viewmodels/room/timeline/event-tile/EventTileReceiptState";
@@ -262,6 +264,8 @@ export default class MessagePanel extends React.Component<IProps, IState> {
 
     private showTypingNotificationsWatcherRef?: string;
     private eventTiles: Record<string, UnwrappedEventTile> = {};
+    // Haven: for readMarkerAfter, as of the last render
+    private lastShownNonLocalEchoIndex = -1;
 
     // A map to allow groupers to maintain consistent keys even if their first event is uprooted due to back-pagination.
     public grouperKeyMap = new WeakMap<MatrixEvent, string>();
@@ -631,6 +635,7 @@ export default class MessagePanel extends React.Component<IProps, IState> {
         }
 
         let lastShownNonLocalEchoIndex = -1;
+        this.lastShownNonLocalEchoIndex = -1;
         // Find the last event shown, and the index of the last shown event that is not a local echo
         for (let i = events.length - 1; i >= 0; i--) {
             const { event, shouldShow } = events[i];
@@ -644,6 +649,7 @@ export default class MessagePanel extends React.Component<IProps, IState> {
 
             if (!event.status) {
                 lastShownNonLocalEchoIndex = i;
+                this.lastShownNonLocalEchoIndex = i;
                 break;
             }
         }
@@ -732,8 +738,11 @@ export default class MessagePanel extends React.Component<IProps, IState> {
         isGrouped = false,
         nextEvent: WrappedEvent | null = null,
         nextEventWithTile: MatrixEvent | null = null,
+        // Haven: the messages this tile shows as one, starting with its own (framework/gallery)
+        mediaGroup: MediaGroup | null = null,
     ): ReactNode[] {
         const mxEv = wrappedEvent.event;
+        const lastEv = mediaGroup?.events[mediaGroup.events.length - 1] ?? mxEv;
         const ret: ReactNode[] = [];
 
         const isEditing = this.props.editState?.getEvent().getId() === mxEv.getId();
@@ -773,13 +782,13 @@ export default class MessagePanel extends React.Component<IProps, IState> {
         let lastInSection = true;
         if (nextEventWithTile) {
             const nextEv = nextEventWithTile;
-            const willWantSeparator = this.wantsSeparator(mxEv, nextEv);
+            const willWantSeparator = this.wantsSeparator(lastEv, nextEv);
             lastInSection =
                 willWantSeparator === SeparatorKind.Date ||
                 mxEv.getSender() !== nextEv.getSender() ||
                 getEventDisplayInfo(cli, nextEv, this.showHiddenEvents, undefined, nextEvent?.customRenderInfo)
                     .isInfoMessage ||
-                !shouldFormContinuation(mxEv, nextEv, cli, this.showHiddenEvents, this.context.timelineRenderingType);
+                !shouldFormContinuation(lastEv, nextEv, cli, this.showHiddenEvents, this.context.timelineRenderingType);
         }
 
         // is this a continuation of the previous message?
@@ -788,17 +797,22 @@ export default class MessagePanel extends React.Component<IProps, IState> {
             shouldFormContinuation(prevEvent, mxEv, cli, this.showHiddenEvents, this.context.timelineRenderingType);
 
         const eventId = mxEv.getId()!;
-        const highlight = eventId === this.props.highlightedEventId;
+        const eventIds = mediaGroup?.events.map((event) => event.getId()!) ?? [eventId];
+        const highlight = !!this.props.highlightedEventId && eventIds.includes(this.props.highlightedEventId);
 
-        const readReceipts = this.readReceiptsByEvent.get(eventId);
+        const readReceipts = mediaGroup
+            ? eventIds.flatMap((id) => this.readReceiptsByEvent.get(id) ?? []).sort((a, b) => b.ts - a.ts)
+            : this.readReceiptsByEvent.get(eventId);
 
         const callEventGrouper = this.props.callEventGroupers.get(mxEv.getContent().call_id);
         // use txnId as key if available so that we don't remount during sending
-        ret.push(
+        const tile = (
             <EventTile
                 key={mxEv.getTxnId() || eventId}
                 as="li"
-                ref={this.collectEventTile.bind(this, eventId)}
+                ref={(node: UnwrappedEventTile) => eventIds.forEach((id) => this.collectEventTile(id, node))}
+                scrollTokens={mediaGroup ? eventIds.join() : undefined}
+                mediaGroup={mediaGroup}
                 alwaysShowTimestamps={this.props.alwaysShowTimestamps}
                 mxEvent={mxEv}
                 shape={this.props.shape}
@@ -824,10 +838,38 @@ export default class MessagePanel extends React.Component<IProps, IState> {
                 showReadReceipts={this.props.showReadReceipts}
                 callEventGrouper={callEventGrouper}
                 hideSender={this.state.hideSender}
-            />,
+            />
+        );
+        // Always there, so that the tile stays the same one when its message becomes part of a group.
+        ret.push(
+            <MediaGroupContext.Provider key={tile.key} value={mediaGroup}>
+                {tile}
+            </MediaGroupContext.Provider>,
         );
 
         return ret;
+    }
+
+    /** Haven: whether an event shows under the previous one, with nothing between them. */
+    public isContinuationOf(prevEvent: MatrixEvent, mxEvent: MatrixEvent): boolean {
+        return (
+            this.wantsSeparator(prevEvent, mxEvent) === SeparatorKind.None &&
+            shouldFormContinuation(
+                prevEvent,
+                mxEvent,
+                MatrixClientPeg.safeGet(),
+                this.showHiddenEvents,
+                this.context.timelineRenderingType,
+            )
+        );
+    }
+
+    /** Haven: the read marker as it'd show after an event that isn't in a group. */
+    public readMarkerAfter(event: MatrixEvent): ReactNode {
+        return this.readMarkerForEvent(
+            event.getId()!,
+            this.props.events.indexOf(event) >= this.lastShownNonLocalEchoIndex,
+        );
     }
 
     public wantsSeparator(prevEvent: MatrixEvent | null, mxEvent: MatrixEvent): SeparatorKind {
@@ -1035,7 +1077,7 @@ export interface WrappedEvent {
 }
 
 // all the grouper classes that we use, ordered by priority
-const groupers = [CreationGrouper, MainGrouper];
+const groupers = [CreationGrouper, MainGrouper, MediaGrouper];
 
 /**
  * Look through the supplied list of WrappedEvent, and return the first

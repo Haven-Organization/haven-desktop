@@ -237,7 +237,8 @@ export class ReactionsRowButtonViewModel
      *  (shouldn't happen via ReactionsRowAdapter, which always passes them). */
     public onContextMenu = (): void => {
         const { mxEvent, content, reactions } = this.props;
-        if (!reactions) return;
+        // Null when every reaction on it was counted by its bridge (social/utils/reactionTallies.ts).
+        if (reactions === undefined) return;
         Modal.createDialog(ReactionsDialog, { mxEvent, reactions, initialContent: content }, "mx_ReactionsDialog_wrapper");
     };
 

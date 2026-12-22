@@ -62,6 +62,7 @@ import { RightPanelPhases } from "../../../../element-web/apps/web/src/stores/ri
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { stampSocialOrigin } from "../utils/socialHistoryOrigin";
+import { usePostGroups } from "../utils/postGroups";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
 import { consumePendingFeedThread } from "../utils/pendingFeedThread";
 import { useDispatcher } from "../../../../element-web/apps/web/src/hooks/useDispatcher";
@@ -74,6 +75,12 @@ import { getMyReactions } from "../../../../element-web/apps/web/src/components/
 import { RoomPermalinkCreator } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import { NotificationsButton } from "../components/NotificationsButton";
 import { PostComposerButtons } from "../components/PostComposerButtons";
+import { PostAccountButton } from "../components/PostSendAsButton";
+import { PostTargetStatus } from "../components/PostTargetStatus";
+import { anyAccountCan } from "../utils/postSender";
+import { usePostTarget } from "../utils/postTarget";
+import { useSendersVersion } from "../../framework/multiAccount/SendAsButton";
+import { maySenderSend } from "../../framework/multiAccount/sendAs";
 import { AttachmentShelf } from "../components/AttachmentShelf";
 import { usePendingAttachment } from "../utils/postAttachment";
 import { handleComposerPaste } from "../utils/pasteFile";
@@ -120,7 +127,6 @@ import {
     undoLike,
     sendComment,
     sendPost,
-    canPostIn,
     getProfileRoomLink,
     resolveProfileRoom,
     withTimeout,
@@ -995,6 +1001,7 @@ function SocialHomeViewInner(): JSX.Element {
         });
     }, [client]);
 
+    useSendersVersion(); // whether the chat's account may send, below
     const rightPanelRoom = rightPanelRoomId ? client.getRoom(rightPanelRoomId) : null;
     // The right panel card open for a room, if any, for a profile or group page's bar.
     const openPanelPhaseFor = (roomId: string): RightPanelPhases | null =>
@@ -1017,7 +1024,7 @@ function SocialHomeViewInner(): JSX.Element {
             roomLoading={false}
             membersLoaded
             matrixClientIsReady
-            canSendMessages={rightPanelRoom.maySendMessage()}
+            canSendMessages={maySenderSend(client, rightPanelRoom)}
             canReact={rightPanelRoom.currentState.maySendEvent(EventType.Reaction, client.getSafeUserId())}
             canSelfRedact={rightPanelRoom.currentState.maySendEvent(EventType.RoomRedaction, client.getSafeUserId())}
             showUrlPreview
@@ -1203,7 +1210,6 @@ function SocialHomeViewInner(): JSX.Element {
                 onBarShown={setRoomBarShown}
                 rooms={rooms}
                 myUserId={myUserId}
-                profileRoomId={profileRoomId}
                 client={client}
                 scrollContainerRef={contentRef}
                 pillsGeneration={pillsGeneration}
@@ -1487,7 +1493,6 @@ function FeedPane({
     onBarShown,
     rooms,
     myUserId,
-    profileRoomId,
     client,
     scrollContainerRef,
     pillsGeneration,
@@ -1510,7 +1515,6 @@ function FeedPane({
     onBarShown: (shown: boolean) => void;
     rooms: Room[];
     myUserId: string;
-    profileRoomId: string | null | undefined;
     client: MatrixClient;
     /** .social_Content itself - persists across Feed <-> thread-view transitions (only its
      *  children get swapped/unmounted), so its own scrollTop can be saved before opening a thread
@@ -1541,7 +1545,8 @@ function FeedPane({
      *  save/restore, not a separate attempt from the parent. */
     initialScrollRestore?: number;
 }): JSX.Element {
-    const posts = useMemo(() => aggregatePosts(rooms, myUserId, filter), [rooms, myUserId, filter]);
+    const allPosts = useMemo(() => aggregatePosts(rooms, myUserId, filter), [rooms, myUserId, filter]);
+    const [posts, postGroups] = usePostGroups(allPosts);
 
     // Haven: Virtuoso remembers each post's measured height by its *position* in `data`, not by
     // post. A new post arriving at the top of the Feed (your own repost, which sends immediately
@@ -1796,10 +1801,11 @@ function FeedPane({
         if (threadView) stampSocialOrigin("feed");
     }, [threadView]);
 
+    const sendersVersion = useSendersVersion();
     const postableRooms = useMemo(
         () =>
             rooms
-                .filter((r) => (isProfileRoom(r) || isGroupRoom(r)) && canPostIn(r, myUserId))
+                .filter((r) => (isProfileRoom(r) || isGroupRoom(r)) && anyAccountCan(client, r, "post"))
                 .sort((a, b) => {
                     const aOwn = getProfileOwnerUserId(a) === myUserId;
                     const bOwn = getProfileOwnerUserId(b) === myUserId;
@@ -1807,30 +1813,13 @@ function FeedPane({
                     if (!aOwn && bOwn) return 1;
                     return a.name.localeCompare(b.name);
                 }),
-        [rooms, myUserId],
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- sendersVersion: what your accounts are in
+        [rooms, client, myUserId, sendersVersion],
     );
-
-    // The profile room is always whatever room org.matrix.msc4501.social.profile_room_id names on
-    // the user's own profile (see useProfileRoomLink) - no local guessing while it's still
-    // resolving, since a user can genuinely have more than one room that looks like "their"
-    // profile room locally (see room-classifier.ts's own history on this), and guessing wrong is
-    // worse than a brief wait.
-    const myProfileRoom = useMemo(() => {
-        if (!profileRoomId) return null; // still loading (undefined) or confirmed unlinked (null)
-        return rooms.find((r) => r.roomId === profileRoomId) ?? null;
-    }, [rooms, profileRoomId]);
-
-    const [explicitRoomId, setExplicitRoomId] = useState("");
-    // postableRooms[0] is only a reasonable fallback once profileRoomId is *confirmed* absent
-    // (null) - while it's still resolving (undefined), falling back to it too showed whatever
-    // unrelated profile/group room happened to be first in postableRooms (e.g. a since-unlinked
-    // old profile room, still joined) for the brief moment before the real link landed, flashing
-    // its avatar/name before snapping to "Your Profile" - not just "no room selected yet".
-    const selectedRoomId =
-        explicitRoomId ||
-        myProfileRoom?.roomId ||
-        (profileRoomId === null ? postableRooms[0]?.roomId : undefined) ||
-        "";
+    // Who posts, and where: the account's own profile unless a room is picked (postTarget.ts).
+    const target = usePostTarget(client);
+    const selectedRoomId = target.roomId;
+    const poster = target.blocked ? undefined : target.client;
 
     // Haven: kept for the session (see composerDrafts.ts) rather than plain state, so leaving Social
     // to grab something and coming back doesn't lose a half-written post.
@@ -1871,7 +1860,7 @@ function FeedPane({
         feedPendingCursorPos.current = start + completion.completion.length;
         setPostBody((body) => body.slice(0, start) + completion.completion + body.slice(end));
     }, []);
-    const selectedRoomForAutocomplete = selectedRoomId ? client.getRoom(selectedRoomId) : null;
+    const selectedRoomForAutocomplete = target.room;
 
     const handleLike = useCallback(
         async (roomId: string, eventId: string, myLikeEventId: string | undefined): Promise<void> => {
@@ -1945,14 +1934,7 @@ function FeedPane({
             e?.preventDefault();
             const body = postBody.trim();
             if (!body && !feedPendingAttachment) return;
-            if (!selectedRoomId) return;
-            // The real MSC4501 profile-room link is a network round trip (see
-            // useProfileRoomLink), not a local cache read - while it's still resolving and the
-            // user hasn't explicitly picked a different room themselves, selectedRoomId falls back
-            // to postableRooms[0], not necessarily the user's own profile room. Posting against
-            // that fallback would be a real, silent misdirected-post risk, not just a cosmetic one
-            // - block sending until the real link resolves rather than risk it.
-            if (!explicitRoomId && profileRoomId === undefined) return;
+            if (!selectedRoomId || !poster) return;
             setPostBusy(true);
             setPostError(null);
             try {
@@ -1960,7 +1942,7 @@ function FeedPane({
                 // media post, so an attachment always skips it, same as SocialRoomView's own
                 // handlePost.
                 if (feedPendingAttachment) {
-                    await sendPost(client, selectedRoomId, body, undefined, feedPendingAttachment.file);
+                    await sendPost(poster, selectedRoomId, body, undefined, feedPendingAttachment.file);
                     setPostBody("");
                     clearFeedAttachment();
                     onRefresh();
@@ -1970,10 +1952,10 @@ function FeedPane({
                 // room this Feed view is actually showing (it aggregates posts from many rooms) -
                 // see processSlashCommand's own comment on why /devtools specifically needs to know
                 // that.
-                const result = await processSlashCommand(client, selectedRoomId, body, false);
+                const result = await processSlashCommand(poster, selectedRoomId, body, false);
                 if (!result.handled) {
                     await sendPost(
-                        client,
+                        poster,
                         selectedRoomId,
                         result.body,
                         result.formattedBody,
@@ -1993,16 +1975,7 @@ function FeedPane({
                 setPostBusy(false);
             }
         },
-        [
-            client,
-            selectedRoomId,
-            postBody,
-            feedPendingAttachment,
-            clearFeedAttachment,
-            onRefresh,
-            explicitRoomId,
-            profileRoomId,
-        ],
+        [selectedRoomId, poster, postBody, feedPendingAttachment, clearFeedAttachment, onRefresh],
     );
 
     // "Scroll to top" button (SocialScrollToTopButton.tsx) - shown once the composer scrolls out
@@ -2048,11 +2021,16 @@ function FeedPane({
         (file: File) => {
             Modal.createDialog(
                 PostDialog,
-                { client, initialRoomId: selectedRoomId, initialFile: file },
+                {
+                    client,
+                    initialAccount: target.account,
+                    initialRoomId: target.pickedRoomId || undefined,
+                    initialFile: file,
+                },
                 "social_PostDialog_wrapper",
             );
         },
-        [client, selectedRoomId],
+        [client, target.account, target.pickedRoomId],
     );
     const handleFeedFileSelected = useCallback(
         (file: File) => {
@@ -2083,6 +2061,7 @@ function FeedPane({
                 onViewUser={onViewUser}
                 onOpenUserPanel={onOpenUserPanel}
                 onNavigateToProfile={onNavigateToProfile}
+                onRoomClick={onViewRoom}
             />
         );
     }
@@ -2133,6 +2112,7 @@ function FeedPane({
                             ref={feedTextareaRef}
                             className="social_ComposeBox_input"
                             placeholder="What's on your mind?"
+                            postingAs={target.account === client.getUserId() ? undefined : target.account}
                             value={postBody}
                             onChange={(e) => {
                                 setPostBody(e.target.value);
@@ -2191,27 +2171,28 @@ function FeedPane({
                     )}
                     {postError && <p className="social_Error">{postError}</p>}
                     <div className="social_ComposeBox_recorderSlot" ref={setRecorderSlot} />
+                    <PostTargetStatus target={target} />
                     <div className="social_ComposeBox_footer">
+                        {!postBusy && <PostAccountButton target={target} />}
                         <div className="social_ComposeBox_roomPicker">
                             <span className="social_ComposeBox_label">Post to:</span>
                             <RoomPickerButton
                                 client={client}
-                                value={selectedRoomId}
-                                myProfileRoomId={myProfileRoom?.roomId}
-                                onChange={setExplicitRoomId}
+                                account={target.account}
+                                room={target.room}
+                                isProfile={target.isProfile}
+                                onChange={target.setRoomId}
                             />
                         </div>
-                        {selectedRoomId && client.getRoom(selectedRoomId) && !postBusy && (
+                        {target.room && poster && !postBusy && (
                             <PostComposerButtons
-                                room={client.getRoom(selectedRoomId)!}
+                                key={`${target.account} ${selectedRoomId}`}
+                                room={target.room}
                                 addEmoji={(emoji) => {
                                     setPostBody((body) => body + emoji);
                                     return true;
                                 }}
-                                canSubmit={
-                                    (!!postBody.trim() || !!feedPendingAttachment) &&
-                                    (!!explicitRoomId || profileRoomId !== undefined)
-                                }
+                                canSubmit={!!postBody.trim() || !!feedPendingAttachment}
                                 onSubmit={() => void handleFeedPost()}
                                 sendButtonTitle="Post"
                                 recorderSlot={recorderSlot}
@@ -2260,6 +2241,7 @@ function FeedPane({
                                 onViewThread={handleViewThread}
                                 onLike={likeHandlers.get(event.getId()!)}
                                 onReply={replyHandlers.get(event.getId()!)}
+                                group={postGroups.get(event.getId()!)}
                             />
                         </div>
                     )}

@@ -220,6 +220,9 @@ async function checkCryptoStore(): Promise<StoreCheck> {
 export async function hasUnmigratedLegacyCryptoStore(): Promise<boolean> {
     const idb = getIDBFactory();
     if (!idb) return false;
+    // Haven: the legacy store only ever belonged to the account with the standard database names. An
+    // added account (multiAccount/) has its own crypto store, made new when it's first signed in to.
+    if (cryptoStorePrefix() !== undefined) return false;
 
     try {
         if (await databaseExists(idb, rustCryptoStoreName())) return false;

@@ -134,6 +134,11 @@ import {
 } from "../../framework/formattedDisplayName/formattedDisplayName";
 import { EditPostDialog } from "./EditPostDialog";
 import { canEditPost } from "../utils/postEdit";
+import { _t } from "../../../../element-web/apps/web/src/languageHandler";
+import { type PostGroup } from "../utils/postGroups";
+import { GalleryFiles, MediaGroupGrid, MediaGroupToggle } from "../../framework/gallery/GalleryBody";
+import { getGalleryItems, hasSameGalleryFiles, isGalleryMsgtype, isVisual } from "../../framework/gallery/galleryContent";
+import { GalleryGrid } from "../../framework/gallery/GalleryGrid";
 import { LikeButton } from "./LikeButton";
 import { ReplyComposerDialog } from "./ReplyComposerDialog";
 import { postAuthorName } from "../utils/postAuthorName";
@@ -205,6 +210,34 @@ interface Props {
     /** Search terms to highlight in the post body - set by the Search section's Posts tab from
      *  the server's own search highlights. */
     highlights?: string[];
+    /** The pictures and videos this post is the first of, when it stands for them all. */
+    group?: PostGroup;
+}
+
+/** The files of a gallery post, or of a reposted or quoted one. Nothing for any other post. */
+function PostGallery({
+    event,
+    content,
+    roomContext,
+}: {
+    event: MatrixEvent;
+    content: Record<string, any> | undefined;
+    roomContext: React.ContextType<typeof RoomContext>;
+}): JSX.Element | null {
+    const items = getGalleryItems(event, content ?? {});
+    if (!items.length) return null;
+    return (
+        <div className="social_EventTile_mediaWrap haven_GalleryBody">
+            <GalleryGrid items={items.filter(isVisual)} alwaysVisible />
+            {items.some((item) => !isVisual(item)) && (
+                <div onClick={(e) => e.stopPropagation()}>
+                    <RoomContext.Provider value={roomContext}>
+                        <GalleryFiles items={items} />
+                    </RoomContext.Provider>
+                </div>
+            )}
+        </div>
+    );
 }
 
 /** Returns the mx_Username_color{n} class for a Matrix user ID. */
@@ -1369,7 +1402,24 @@ export function repostContentMatches(
     return (
         (bodyIsWrapperFiller || textMatches(a, b) || matchesWithoutRealPreamble) &&
         effectiveMediaKind(a) === effectiveMediaKind(b) &&
+        hasSameGalleryFiles(a, b) &&
         (aUrl === bUrl || (!!aUrl && !!bUrl && sameDimensionsAndType))
+    );
+}
+
+/** Whether a repost's snapshot matches the post it reposts, as it is now or as it was first sent:
+ *  a snapshot taken before the post was edited (or by a bridge that copies the post as first sent)
+ *  is still a genuine copy of it. Confirmed live: a Nostr bridge's repost of an edited post had the
+ *  text from before the edit, and was flagged as a possible forgery. */
+export function repostMatchesEvent(
+    embeddedSource: Record<string, any> | undefined,
+    realEvent: MatrixEvent,
+    contentInline?: boolean,
+): boolean {
+    return (
+        repostContentMatches(embeddedSource, realEvent.getContent(), contentInline) ||
+        (!!realEvent.replacingEvent() &&
+            repostContentMatches(embeddedSource, realEvent.getOriginalContent(), contentInline))
     );
 }
 
@@ -1406,7 +1456,7 @@ function RepostVerificationBadge({
         const room = client.getRoom(roomId);
         const realEvent = room?.findEventById(eventId);
         if (!realEvent) return "unverified";
-        return repostContentMatches(embeddedSource, realEvent.getContent(), contentInline) ? "verified" : "forged";
+        return repostMatchesEvent(embeddedSource, realEvent, contentInline) ? "verified" : "forged";
     });
     const stateRef = useRef(state);
     stateRef.current = state;
@@ -1474,10 +1524,9 @@ function RepostVerificationBadge({
                 }
             }
             if (!realEvent) throw new Error("event not found");
-            const realContent = realEvent.getContent();
-            const result = repostContentMatches(embeddedSource, realContent, contentInline) ? "verified" : "forged";
+            const result = repostMatchesEvent(embeddedSource, realEvent, contentInline) ? "verified" : "forged";
             setState(result);
-            return { state: result, realContent };
+            return { state: result, realContent: realEvent.getContent() };
         } catch {
             setState("failed");
             return { state: "failed" };
@@ -1572,6 +1621,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     flat,
     isFocused,
     highlights,
+    group,
 }: Props): JSX.Element | null {
     const client = useMatrixClientContext();
 
@@ -2335,7 +2385,8 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // mediaFallbackPlaceholderStyle further down for what this one is for.
     const [unratioedImageLoaded, setUnratioedImageLoaded] = useState(false);
     if (!isLegacyMessage && !isNativePost && !isPollMessage && !isSticker) return null;
-    if (!isPollMessage && !body && !content.file && !content.url) return null;
+    const isGallery = isGalleryMsgtype(content.msgtype);
+    if (!isPollMessage && !isGallery && !body && !content.file && !content.url) return null;
 
     // m.audio (plain file uploads and voice messages), m.location, and polls all get the exact
     // same stock components the normal room timeline uses (via MessageEvent, which picks
@@ -2477,7 +2528,19 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     }
 
     let fileNode: React.ReactNode = null;
-    if (isPollMessage) {
+    if (group && !group.expanded) {
+        fileNode = (
+            <div className="social_EventTile_mediaWrap haven_GalleryBody">
+                <MediaGroupGrid
+                    group={{ events: group.events, onExpand: group.onToggle }}
+                    expandLabel={_t("timeline|m.gallery|expand_posts")}
+                    alwaysVisible
+                />
+            </div>
+        );
+    } else if (isGallery) {
+        fileNode = <PostGallery event={event} content={content} roomContext={stockMediaRoomContext} />;
+    } else if (isPollMessage) {
         // No stopPropagation here (unlike audio/location below) - a poll's only real interactive
         // elements are its <input type="radio"> options, which handleArticleClick's own
         // target.closest("button, a, input, ...") check already excludes from navigating. Blanket-
@@ -2584,7 +2647,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // detected boost — its body is only a matrix.to/matrix: permalink to the boosted event (see
     // isBoost above), not a real shared link, so previewing it would just be a redundant card
     // under the repost card that already renders the actual boosted content.
-    const firstUrl = !fileUrl && !isBoost ? extractFirstUrl(body) : null;
+    const firstUrl = !fileUrl && !isGallery && !isBoost ? extractFirstUrl(body) : null;
 
     // Clicking the article navigates to the thread view, unless the click
     // originated from an interactive element (button, link, input), or this
@@ -3090,6 +3153,9 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                                 <EventContentBodyView vm={repostedBodyVm} as="div" />
                             </div>
                         )}
+                        {showsMiddleRepostMedia(nestedRepost) && (
+                            <PostGallery event={repostedMockEvent} content={repostOfContent} roomContext={stockMediaRoomContext} />
+                        )}
                         {repostedHttpUrl &&
                             showsMiddleRepostMedia(nestedRepost) &&
                             (repostedMime.startsWith("image/") ? (
@@ -3240,6 +3306,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                                                 <EventContentBodyView vm={nestedBodyVm} as="div" />
                                             </div>
                                         )}
+                                        <PostGallery event={nestedMockEvent} content={nestedRepostContent} roomContext={stockMediaRoomContext} />
                                         {nestedHttpUrl &&
                                             (nestedMime.startsWith("image/") ? (
                                                 <SocialMediaFrame
@@ -3413,6 +3480,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                                 <EventContentBodyView vm={replyCrossPostBodyVm} as="div" />
                             </div>
                         )}
+                        <PostGallery event={replyCrossPostMockEvent} content={replyCrossPostOfContent} roomContext={stockMediaRoomContext} />
                         {quotedHttpUrl &&
                             (quotedMime.startsWith("image/") ? (
                                 <SocialMediaFrame
@@ -3464,6 +3532,11 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 the repost/reply card above (see outerFileDuplicatesEmbedded's own doc) - either
                 way, showing it here too would just be the same image/video rendered twice. */}
             {!isBoost && !repostOf && !replyCrossPostOf && !outerFileDuplicatesEmbedded && fileNode}
+            {group?.expanded && group.onToggle && (
+                <div className="social_EventTile_mediaWrap">
+                    <MediaGroupToggle label={_t("timeline|m.gallery|collapse")} onClick={group.onToggle} />
+                </div>
+            )}
 
             {/* Rich URL preview when no file is attached */}
             {!isBoost && !repostOf && !replyCrossPostOf && firstUrl && <UrlPreview url={firstUrl} ts={ts} />}

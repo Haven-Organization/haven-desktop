@@ -46,13 +46,19 @@ export function EditPostDialog({ client, event, room, onFinished }: Props): JSX.
     const quotedPost = useMemo(() => quotedPostOf(event), []);
 
     const handleSubmit = useCallback(
-        async (body: string, roomId: string, file?: File, media?: StagedMedia): Promise<void> => {
+        async (
+            client: MatrixClient,
+            body: string,
+            roomId: string,
+            file?: File,
+            media?: StagedMedia,
+        ): Promise<void> => {
             const content = await buildEditedContent(client, roomId, event, { body, file, media }, (f, caption) =>
                 buildMediaMessageContent(client, roomId, f, caption),
             );
             await sendPostEdit(client, event, content);
         },
-        [client, event],
+        [event],
     );
 
     return (

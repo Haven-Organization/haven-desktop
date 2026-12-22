@@ -7,6 +7,7 @@ import {
     IMAGE_SOURCE_PACKS_KEY,
     buildImageSourcePacks,
     buildImageSourcePacksFromModel,
+    getImageSourcePackGroups,
     getImageSourcePackRefs,
     imageSourcePacksForForward,
 } from "./imageSourcePacks";
@@ -223,6 +224,63 @@ describe("imageSourcePacks", () => {
                 [IMAGE_SOURCE_PACKS_KEY]: { "mxc://example.org/ok": ref },
             });
             expect(getImageSourcePackRefs(event)).toEqual([ref]);
+        });
+    });
+
+    describe("getImageSourcePackGroups", () => {
+        const TURTLE = "mxc://z.org/turtle";
+        const UPSTREAM = "mxc://z.org/upstream";
+        const BOOH = "mxc://a.org/booh";
+        const refA = (shortcode: string): object => ({ room_id: "!a:x", state_key: "", shortcode, via: ["x"] });
+        const emoji = (mxc: string): string => `<img data-mx-emoticon="" height="32" src="${mxc}" alt=":e:">`;
+
+        // As the server gives it: the map sorted by image, not in the text's order.
+        function message(refs: object): MatrixEvent {
+            return mkEvent({
+                event: true,
+                type: "m.room.message",
+                user: "@a:x",
+                room: "!r:x",
+                content: {
+                    msgtype: "m.text",
+                    body: ":turtle: :upstream: :booh:",
+                    format: "org.matrix.custom.html",
+                    formatted_body: [TURTLE, UPSTREAM, BOOH].map(emoji).join(" "),
+                    [IMAGE_SOURCE_PACKS_KEY]: refs,
+                },
+            });
+        }
+        const refs = {
+            [BOOH]: { room_id: "!b:x", state_key: "", shortcode: "booh" },
+            [TURTLE]: refA("turtle"),
+            [UPSTREAM]: refA("upstream"),
+        };
+
+        it("groups a message's emoji by pack, in the order they appear in the text", () => {
+            const groups = getImageSourcePackGroups(message(refs));
+            expect(groups.map(({ ref }) => ref.room_id)).toEqual(["!a:x", "!b:x"]);
+            expect(groups.map(({ images }) => images.map(({ shortcode }) => shortcode))).toEqual([
+                ["turtle", "upstream"],
+                ["booh"],
+            ]);
+        });
+
+        it("keeps two packs in the same room apart", () => {
+            const other = { ...refA("upstream"), state_key: "other" };
+            expect(getImageSourcePackGroups(message({ [TURTLE]: refA("turtle"), [UPSTREAM]: other }))).toHaveLength(2);
+        });
+
+        it("gives only the pack of the image asked for, or nothing when it has no reference", () => {
+            const [group, ...rest] = getImageSourcePackGroups(message(refs), UPSTREAM);
+            expect(rest).toEqual([]);
+            expect(group.images).toEqual([{ mxcUrl: UPSTREAM, shortcode: "upstream" }]);
+            expect(getImageSourcePackGroups(message({ [BOOH]: refs[BOOH] }), TURTLE)).toEqual([]);
+        });
+
+        it("leaves out anything that isn't a reference", () => {
+            const bad = { [TURTLE]: null, [UPSTREAM]: { room_id: 5, state_key: "" }, [BOOH]: refs[BOOH] };
+            expect(getImageSourcePackGroups(message(bad))).toHaveLength(1);
+            expect(getImageSourcePackGroups(message("nope" as any))).toEqual([]);
         });
     });
 

@@ -8,15 +8,30 @@
  * user to their other devices; choosing the default again forgets it. A remembered account that's
  * since been removed, turned off, or isn't in the room any more falls back to the default, and the
  * entry is kept.
+ *
+ * Haven never switches account by itself: when a room's sender may not send there, its composer
+ * says so, and offers to choose another account that may (OtherAccountLink).
+ *
+ * Social's composers with a "Post to" picker choose the account for that post alone (holdSender).
  */
 
-import { ClientEvent, createClient, type MatrixClient, type MatrixEvent } from "matrix-js-sdk/src/matrix";
+import {
+    ClientEvent,
+    EventType,
+    M_POLL_START,
+    createClient,
+    type MatrixClient,
+    type MatrixEvent,
+    type Room,
+} from "matrix-js-sdk/src/matrix";
 import { KnownMembership } from "matrix-js-sdk/src/types";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
 import { MULTI_ACCOUNT_LAB, listAccounts, loadAccountCredentials, type StoredAccount } from "./accounts";
 import { getBorrowedRoomOwner } from "./borrowedRooms";
+import { isSocialPostEventType } from "../../social/utils/room-classifier";
+import { SOCIAL_CHAT_KEY, mayUserSend } from "../../social/utils/socialChat";
 
 export const SEND_AS_EVENT_TYPE = "software.haven.send_as";
 
@@ -53,6 +68,15 @@ export function isOwnAccount(primary: MatrixClient, userId: string | undefined):
     if (!userId) return false;
     if (userId === primary.getUserId()) return true;
     return isAccountEnabled(listAccounts().find((a) => a.userId === userId));
+}
+
+/**
+ * Whether the user can choose to post as an account: any they've added. Unlike the background work
+ * above, this doesn't need its Secondary Sync on: only the room posted to is synced (requestRoom).
+ */
+export function canPostAs(primary: MatrixClient, userId: string): boolean {
+    if (userId === primary.getUserId()) return true;
+    return !!SettingsStore.getValue(MULTI_ACCOUNT_LAB) && listAccounts().some((a) => a.userId === userId);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -125,6 +149,134 @@ export async function setSender(primary: MatrixClient, roomId: string, userId: s
     if (userId === defaultSender(primary, roomId)) delete map[roomId];
     else map[roomId] = userId;
     await primary.setAccountData(SEND_AS_EVENT_TYPE, map);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Who may send
+// ---------------------------------------------------------------------------------------------
+
+/** Whether an account that's in a room may send messages there. */
+export function mayAccountSend(room: Room, userId: string): boolean {
+    const type = room.hasEncryptionStateEvent() ? EventType.RoomMessageEncrypted : EventType.RoomMessage;
+    return room.getMyMembership() === KnownMembership.Join && mayUserSend(room, type, userId);
+}
+
+/** Whether the account that sends in a room may: room.maySendMessage(), which only asks for the room's own. */
+export function maySenderSend(primary: MatrixClient, room: Room): boolean {
+    const sender = getSender(primary, room.roomId);
+    return sender === defaultSender(primary, room.roomId) ? room.maySendMessage() : mayAccountSend(room, sender);
+}
+
+/** One of the user's accounts in a room, other than the one that sends there, that `canSend`. */
+export function findOtherSender(
+    primary: MatrixClient,
+    room: Room,
+    canSend: (userId: string) => boolean,
+): string | undefined {
+    const sender = getSender(primary, room.roomId);
+    return listAccounts()
+        .map((account) => account.userId)
+        .find(
+            (userId) =>
+                userId !== sender &&
+                isOwnAccount(primary, userId) &&
+                isAccountInRoom(primary, userId, room.roomId) === true &&
+                canSend(userId),
+        );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Posts as an account chosen for that post
+// ---------------------------------------------------------------------------------------------
+
+const holds: Array<{ roomId: string; userId: string }> = [];
+
+/**
+ * Has posts in a profile or group go out as `userId`, whoever sends there otherwise, until the
+ * returned function is called. The latest one wins.
+ */
+export function holdSender(roomId: string, userId: string): () => void {
+    const hold = { roomId, userId };
+    holds.push(hold);
+    return () => {
+        const i = holds.indexOf(hold);
+        if (i !== -1) holds.splice(i, 1);
+    };
+}
+
+/** The account a post in a room goes out as. */
+export function getPostSender(primary: MatrixClient, roomId: string): string {
+    const hold = holds.filter((h) => h.roomId === roomId).at(-1);
+    return hold && canPostAs(primary, hold.userId) ? hold.userId : getSender(primary, roomId);
+}
+
+/** Whether a send (its arguments after the room ID) is a post, not chat, a reply, a reaction or an edit. */
+function isPost(method: string, args: unknown[]): boolean {
+    if (method === "sendTyping") return false;
+    // In a thread
+    if (typeof args[0] === "string" && args[0].startsWith("$")) return false;
+    if (method === "sendEvent") {
+        const type = args.find((arg) => typeof arg === "string") ?? "";
+        const isMessage =
+            type === EventType.RoomMessage ||
+            type === EventType.Sticker ||
+            isSocialPostEventType(type) ||
+            M_POLL_START.matches(type);
+        if (!isMessage) return false;
+    }
+    const content = args.find((arg) => typeof arg === "object" && arg !== null) as Record<string, unknown> | undefined;
+    return !content?.["m.relates_to"] && content?.[SOCIAL_CHAT_KEY] !== true;
+}
+
+/** The account a send goes out as. `args` are the send method's arguments after the room ID. */
+export function getSenderFor(primary: MatrixClient, roomId: string, method: string, args: unknown[]): string {
+    return isPost(method, args) ? getPostSender(primary, roomId) : getSender(primary, roomId);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The account that manages a room (Room Settings' account selector)
+// ---------------------------------------------------------------------------------------------
+
+const managers: Array<{ roomId: string; userId: string }> = [];
+
+/**
+ * Has a room's settings changes (state events, invites, kicks and bans, addresses, publishing) go
+ * out as `userId`, and its permission checks answer for it, until the returned function is called.
+ */
+export function holdManager(roomId: string, userId: string): () => void {
+    const hold = { roomId, userId };
+    managers.push(hold);
+    changed();
+    return () => {
+        const i = managers.indexOf(hold);
+        if (i !== -1) managers.splice(i, 1);
+        changed();
+    };
+}
+
+/** The account chosen to manage a room, if one is (holdManager). */
+export function getManager(roomId: string): string | undefined {
+    return managers.filter((m) => m.roomId === roomId).at(-1)?.userId;
+}
+
+/** The account managing some room, when exactly one room has one (for calls that don't name the room). */
+export function getOnlyManager(): string | undefined {
+    const users = new Set(managers.map((m) => m.userId));
+    return users.size === 1 ? [...users][0] : undefined;
+}
+
+/** The user's accounts that are in a room and can act there, the room's own account first. */
+export function accountsInRoom(primary: MatrixClient, roomId: string): string[] {
+    const first = defaultSender(primary, roomId);
+    const others = listAccounts()
+        .map((account) => account.userId)
+        .filter(
+            (userId) =>
+                userId !== first &&
+                (userId === primary.getUserId() || canPostAs(primary, userId)) &&
+                isAccountInRoom(primary, userId, roomId) === true,
+        );
+    return [first, ...others];
 }
 
 /** Watches the primary's remembered choices (from this device or another). */

@@ -423,18 +423,18 @@ describe("ForwardDialog", () => {
             expect(screen.queryByRole("checkbox", { name: "Other" })).toBeNull();
         });
 
-        it("sends the extra data by default", async () => {
+        it("leaves the extra data out by default", async () => {
             const { container } = mountForwardDialog(message({ msgtype: "m.text", body: "hi", ...RELATES }));
-            expect((screen.getByRole("checkbox", { name: "Other" }) as HTMLInputElement).checked).toBe(true);
+            expect((screen.getByRole("checkbox", { name: "Other" }) as HTMLInputElement).checked).toBe(false);
             send(container);
-            expect(lastContent()).toMatchObject(RELATES);
+            expect(lastContent()).toEqual({ "msgtype": "m.text", "body": "hi", "m.mentions": {} });
         });
 
-        it("leaves the extra data out when unticked", async () => {
+        it("sends the extra data when ticked", async () => {
             const { container } = mountForwardDialog(message({ msgtype: "m.text", body: "hi", ...RELATES }));
             fireEvent.click(screen.getByRole("checkbox", { name: "Other" }));
             send(container);
-            expect(lastContent()).toEqual({ "msgtype": "m.text", "body": "hi", "m.mentions": {} });
+            expect(lastContent()).toMatchObject(RELATES);
         });
 
         it("keeps a file's information without the extra data", async () => {
@@ -450,7 +450,6 @@ describe("ForwardDialog", () => {
                 }),
             );
             expect(screen.getByRole("checkbox", { name: "Body" })).toBeTruthy();
-            fireEvent.click(screen.getByRole("checkbox", { name: "Other" }));
             fireEvent.click(screen.getByRole("checkbox", { name: "Body" }));
             send(container);
             expect(lastContent()).toEqual(

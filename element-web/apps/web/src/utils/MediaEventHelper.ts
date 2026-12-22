@@ -16,6 +16,7 @@ import { decryptFile } from "./DecryptFile";
 import { type IDestroyable } from "./IDestroyable";
 import { getBlobSafeMimeType } from "./blobs.ts";
 import { queryUploadedMediaCache } from "./UploadedMediaCache";
+import { isGalleryMsgtype } from "../../../../../src/apps/framework/gallery/galleryContent";
 
 // Consider this list of message types as "media".
 const MEDIA_MSG_TYPES: string[] = [MsgType.Image, MsgType.File, MsgType.Audio, MsgType.Video];
@@ -173,7 +174,7 @@ export class MediaEventHelper implements IDestroyable {
         if (event.isRedacted()) return false;
         const content = event.getContent();
         const hideTypes: string[] = [MsgType.Video, MsgType.Image];
-        if (hideTypes.includes(content.msgtype!)) return true;
+        if (hideTypes.includes(content.msgtype!) || isGalleryMsgtype(content.msgtype)) return true;
         return false;
     }
 }

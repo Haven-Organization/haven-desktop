@@ -36,6 +36,10 @@ interface PowerLevelSelectorProps {
      */
     currentUserLevel: number;
     /**
+     * Haven: the user acting in the room, when it isn't the client's own (multiAccount/)
+     */
+    myUserId?: string;
+    /**
      * The callback when the apply button is clicked
      * @param value - new power level for the user
      * @param userId - the user id
@@ -56,6 +60,7 @@ export function PowerLevelSelector({
     userLevels,
     canChangeLevels,
     currentUserLevel,
+    myUserId,
     onClick,
     filter,
     title,
@@ -92,7 +97,7 @@ export function PowerLevelSelector({
                 // We only want to display users with a valid power level aka an integer
                 if (!Number.isInteger(userLevels[userId])) return;
 
-                const isMe = userId === matrixClient.getUserId();
+                const isMe = userId === (myUserId ?? matrixClient.getUserId());
                 // If I can change levels, I can change the level of anyone with a lower level than mine
                 const canChange = canChangeLevels && (userLevels[userId] < currentUserLevel || isMe);
 

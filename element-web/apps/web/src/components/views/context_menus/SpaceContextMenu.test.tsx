@@ -24,6 +24,8 @@ import {
     showSpaceSettings,
 } from "../../../utils/space";
 import { leaveSpace } from "../../../utils/leave-behaviour";
+import { markSpaceAsRead } from "../../../utils/markSpaceAsRead";
+import { SDKContextClass } from "../../../contexts/SDKContextClass";
 import { shouldShowComponent } from "../../../customisations/helpers/UIComponents";
 import { UIComponent } from "../../../settings/UIFeature";
 
@@ -42,6 +44,10 @@ vi.mock("../../../utils/space", () => ({
 
 vi.mock("../../../utils/leave-behaviour", () => ({
     leaveSpace: vi.fn(),
+}));
+
+vi.mock("../../../utils/markSpaceAsRead", () => ({
+    markSpaceAsRead: vi.fn(),
 }));
 
 describe("<SpaceContextMenu />", () => {
@@ -70,6 +76,9 @@ describe("<SpaceContextMenu />", () => {
         onFinished: vi.fn(),
     };
 
+    const notificationState = { hasUnreadRooms: false };
+    const spaceStore = { getNotificationState: () => notificationState };
+
     const renderComponent = (props = {}): RenderResult =>
         render(
             <MatrixClientContext.Provider value={mockClient}>
@@ -80,6 +89,8 @@ describe("<SpaceContextMenu />", () => {
     beforeEach(() => {
         mockClient.getUserId.mockReturnValue(userId);
         mockClient.getSafeUserId.mockReturnValue(userId);
+        notificationState.hasUnreadRooms = false;
+        vi.spyOn(SDKContextClass.instance, "spaceStore", "get").mockReturnValue(spaceStore as any);
     });
 
     afterEach(() => {
@@ -89,6 +100,19 @@ describe("<SpaceContextMenu />", () => {
     it("renders menu correctly", () => {
         const { baseElement } = renderComponent();
         expect(prettyDOM(baseElement)).toMatchSnapshot();
+    });
+
+    it("offers to mark the space as read only when it has unread rooms", async () => {
+        const { unmount } = renderComponent();
+        expect(screen.queryByTestId("mark-as-read-option")).not.toBeInTheDocument();
+        unmount();
+
+        notificationState.hasUnreadRooms = true;
+        const onFinished = vi.fn();
+        renderComponent({ onFinished });
+        await userEvent.click(screen.getByTestId("mark-as-read-option"));
+        expect(markSpaceAsRead).toHaveBeenCalledWith(defaultProps.space, mockClient, spaceStore);
+        expect(onFinished).toHaveBeenCalled();
     });
 
     it("renders invite option when space is public", () => {

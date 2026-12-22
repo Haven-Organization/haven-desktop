@@ -91,10 +91,12 @@ import {
 import PosthogTrackers from "../../../PosthogTrackers.ts";
 import { getPackableImageFromEvent } from "../../../utils/ImagePacks";
 import AddToPackDialog, { type AddToPackImage } from "../dialogs/AddToPackDialog";
-import { getImageSourcePackRefs } from "../../../utils/imageSourcePacks";
+import { getImageSourcePackGroups } from "../../../utils/imageSourcePacks";
 import FindPackDialog from "../dialogs/FindPackDialog";
 import ReactionsDialog from "../dialogs/ReactionsDialog";
 import { getReactionGroups } from "../rooms/EventTile/ReactionsRowAdapter";
+import { getPostCounts } from "../../../../../../../src/apps/social/utils/postCounts";
+import { getReactionTallies } from "../../../../../../../src/apps/social/utils/reactionTallies";
 import { QuickReactionsRow } from "./QuickReactionsRow";
 
 interface IReplyInThreadButton {
@@ -346,16 +348,15 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
     };
 
     private onFindPackClick = (): void => {
-        const packRef = getImageSourcePackRefs(this.props.mxEvent)[0];
-        if (!packRef) return;
-        Modal.createDialog(FindPackDialog, { packRef }, "mx_FindPackDialog_wrapper");
+        const packs = getImageSourcePackGroups(this.props.mxEvent, this.props.inlineImage?.mxcUrl);
+        if (!packs.length) return;
+        Modal.createDialog(FindPackDialog, { packs }, "mx_FindPackDialog_wrapper");
         this.closeMenu();
     };
 
     private onReactionsClick = (): void => {
         const { mxEvent, reactions } = this.props;
-        if (!reactions) return;
-        Modal.createDialog(ReactionsDialog, { mxEvent, reactions }, "mx_ReactionsDialog_wrapper");
+        Modal.createDialog(ReactionsDialog, { mxEvent, reactions: reactions ?? null }, "mx_ReactionsDialog_wrapper");
         this.closeMenu();
     };
 
@@ -599,7 +600,11 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         // event has at least one reaction group and the button itself isn't visible/reachable
         // (e.g. touch, or the reaction row is limited/collapsed).
         let reactionsButton: JSX.Element | undefined;
-        if (reactions && getReactionGroups(reactions).length > 0) {
+        // Or one counted by a bridged post's bridge.
+        const eventId = mxEvent.getId();
+        const reactedRoom = MatrixClientPeg.safeGet().getRoom(mxEvent.getRoomId());
+        const bridgeCounts = reactedRoom && eventId ? getPostCounts(reactedRoom, eventId) : undefined;
+        if (getReactionTallies(getReactionGroups(reactions), bridgeCounts, { withLikes: true }).length > 0) {
             reactionsButton = (
                 <IconizedContextMenuOption
                     icon={<ReactionIcon />}
@@ -612,9 +617,10 @@ export default class MessageContextMenu extends React.Component<IProps, IState> 
         // Haven: MSC4459 (Image pack references) - "find the pack" side of the implementation, for
         // any event carrying provenance metadata (a sticker, a text message with an inline custom
         // emoji - see utils/imageSourcePacks.ts's own buildImageSourcePacks/
-        // buildImageSourcePacksFromModel for where this data comes from).
+        // buildImageSourcePacksFromModel for where this data comes from). For a custom emoji that was
+        // right-clicked, it finds that emoji's pack; otherwise every pack in the message.
         let findPackButton: JSX.Element | undefined;
-        if (getImageSourcePackRefs(mxEvent).length > 0) {
+        if (getImageSourcePackGroups(mxEvent, this.props.inlineImage?.mxcUrl).length > 0) {
             findPackButton = (
                 <IconizedContextMenuOption
                     icon={<SearchIcon />}

@@ -12,7 +12,9 @@
 
 import { describe, it, expect } from "vitest";
 
-import { repostContentMatches } from "./SocialEventTile";
+import { MatrixEvent } from "matrix-js-sdk/src/matrix";
+
+import { repostContentMatches, repostMatchesEvent } from "./SocialEventTile";
 
 const MENTIONS_TEXT = "@radians @thomasroiloup @ChristiJunior @deprecated_ii @rlier23";
 const MENTIONS_HTML =
@@ -34,9 +36,9 @@ const MEDIA = {
 function repostSnapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     return {
         ...MEDIA,
-        body: "https://matrix.to/#/!JGwveliSeUFFhwsSvb:glowers.club/$GvFwQsjXkxxWdjL4hlKEKXRFsiTGBEFaU1cdLBaa6EI?via=glowers.club",
-        format: "org.matrix.custom.html",
-        formatted_body: "<p>🔁 reposted ...</p><blockquote>...</blockquote>",
+        "body": "https://matrix.to/#/!JGwveliSeUFFhwsSvb:glowers.club/$GvFwQsjXkxxWdjL4hlKEKXRFsiTGBEFaU1cdLBaa6EI?via=glowers.club",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<p>🔁 reposted ...</p><blockquote>...</blockquote>",
         "org.matrix.msc4501.social.body": MENTIONS_TEXT,
         "org.matrix.msc4501.social.formatted_body": MENTIONS_HTML,
         ...overrides,
@@ -138,10 +140,10 @@ describe("a bridge snapshot whose social.formatted_body is just its plain body",
     function snapshot(socialBody: string, socialFormattedBody: string): Record<string, unknown> {
         return {
             ...IMAGE,
-            body: "https://matrix.to/#/!xVx-FcCcKrDAO7WPax6sAVXqsvMz6opWBrhHTaO-us8/$dYVpYHJmtfqbhPy6cPNd8O883RfBPm5WW_31TtpaoB4?via=glowers.club",
-            format: "org.matrix.custom.html",
-            formatted_body: "<p>🔁 q reposted cool_boy_mew's post</p><blockquote>" + TEXT + "</blockquote>",
-            info: { h: 67, mimetype: "image/webp", w: 96 },
+            "body": "https://matrix.to/#/!xVx-FcCcKrDAO7WPax6sAVXqsvMz6opWBrhHTaO-us8/$dYVpYHJmtfqbhPy6cPNd8O883RfBPm5WW_31TtpaoB4?via=glowers.club",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<p>🔁 q reposted cool_boy_mew's post</p><blockquote>" + TEXT + "</blockquote>",
+            "info": { h: 67, mimetype: "image/webp", w: 96 },
             "org.matrix.msc4501.social.body": socialBody,
             "org.matrix.msc4501.social.formatted_body": socialFormattedBody,
         };
@@ -170,10 +172,10 @@ describe("a bridge's repost of a native post that mentions someone", () => {
     const IMAGE = { msgtype: "m.image", info: { h: 280, mimetype: "image/gif", w: 498 } };
     const snapshot = (socialBody: string, socialFormattedBody: string): Record<string, unknown> => ({
         ...IMAGE,
-        url: "mxc://example.org/EWImqpvwMVCcugtvdtNiXhrn",
-        body: "https://matrix.to/#/!1-jTHKU94hqkwKuWMkVFuPEF5YNpTsU4A2C1Mb1vBCw/$QjaL2129IJyqdvOluKKHNX3IlF8Hj5kBuVRrGJc6BNA?via=example.org",
-        format: "org.matrix.custom.html",
-        formatted_body: "<p>🔁 reposted ...</p><blockquote>...</blockquote>",
+        "url": "mxc://example.org/EWImqpvwMVCcugtvdtNiXhrn",
+        "body": "https://matrix.to/#/!1-jTHKU94hqkwKuWMkVFuPEF5YNpTsU4A2C1Mb1vBCw/$QjaL2129IJyqdvOluKKHNX3IlF8Hj5kBuVRrGJc6BNA?via=example.org",
+        "format": "org.matrix.custom.html",
+        "formatted_body": "<p>🔁 reposted ...</p><blockquote>...</blockquote>",
         "org.matrix.msc4501.social.body": socialBody,
         "org.matrix.msc4501.social.formatted_body": socialFormattedBody,
     });
@@ -233,10 +235,10 @@ describe("a bridge's repost card with a shortened copy of the post", () => {
 
     function card(preview: string): Record<string, unknown> {
         return {
-            msgtype: "m.text",
-            body: "https://matrix.to/#/!room:example.org/$post?via=example.org",
-            format: "org.matrix.custom.html",
-            formatted_body: "<p>🔁 alice reposted bob's post</p><blockquote>...</blockquote>",
+            "msgtype": "m.text",
+            "body": "https://matrix.to/#/!room:example.org/$post?via=example.org",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<p>🔁 alice reposted bob's post</p><blockquote>...</blockquote>",
             "org.matrix.msc4501.social.body": preview,
             "org.matrix.msc4501.social.formatted_body": preview,
         };
@@ -264,8 +266,8 @@ describe("a bridge's repost card with a shortened copy of the post", () => {
 describe("a repost of a quote post whose snapshot keeps the quoted post's link", () => {
     const QUOTED_URL = "https://social.example/objects/quoted-post";
     const original = {
-        msgtype: "m.text",
-        body: "my comment\n\n🔁 reposted bob's post:\n> the quoted post",
+        "msgtype": "m.text",
+        "body": "my comment\n\n🔁 reposted bob's post:\n> the quoted post",
         "org.matrix.msc4501.social.body": "my comment",
         "org.matrix.msc4501.social.formatted_body": "my comment",
         "org.matrix.msc4501.social.relates_to": {
@@ -278,13 +280,12 @@ describe("a repost of a quote post whose snapshot keeps the quoted post's link",
 
     function snapshot(link: string): Record<string, unknown> {
         return {
-            msgtype: "m.text",
-            body: "https://matrix.to/#/!alice:example.org/$post?via=example.org",
-            format: "org.matrix.custom.html",
-            formatted_body: "<p>🔁 reposted alice's post:</p><blockquote>...</blockquote>",
+            "msgtype": "m.text",
+            "body": "https://matrix.to/#/!alice:example.org/$post?via=example.org",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<p>🔁 reposted alice's post:</p><blockquote>...</blockquote>",
             "org.matrix.msc4501.social.body": `my comment\n\nRT: ${link}`,
-            "org.matrix.msc4501.social.formatted_body":
-                `my comment<span><br><br>RT: <a href="${link}">${link}</a></span>`,
+            "org.matrix.msc4501.social.formatted_body": `my comment<span><br><br>RT: <a href="${link}">${link}</a></span>`,
         };
     }
 
@@ -299,5 +300,56 @@ describe("a repost of a quote post whose snapshot keeps the quoted post's link",
     it("still flags an RT: line when the original doesn't quote anything", () => {
         const { ["org.matrix.msc4501.social.relates_to"]: _, ...unquoted } = original;
         expect(repostContentMatches(snapshot(QUOTED_URL), unquoted, true)).toBe(false);
+    });
+});
+
+describe("repostMatchesEvent", () => {
+    // Taken from the real events: a post, edited to add a line, and the Nostr bridge's repost of it
+    // made after the edit, with the text as first sent.
+    const FIRST =
+        "Testing the first multi-network post on this page:\n\nFediverse: @posts@haven.software\n" +
+        "Bluesky: https://bsky.app/profile/haven.software\n" +
+        "Nostr: https://poster.place/npub1sdxyz2maa88cxuawdjjf9pv8whmuem0lxprde7yxk4hdq2ya9yhsudtnya";
+    const EDITED = FIRST + "\nMatrix: https://matrix.to/#/#posts:haven.software";
+    const post = (): MatrixEvent => {
+        const event = new MatrixEvent({
+            type: "m.room.message",
+            event_id: "$post",
+            room_id: "!room:example.org",
+            sender: "@root:example.org",
+            content: { msgtype: "m.text", body: FIRST },
+        });
+        return event;
+    };
+    const edit = new MatrixEvent({
+        type: "m.room.message",
+        event_id: "$edit",
+        room_id: "!room:example.org",
+        sender: "@root:example.org",
+        content: {
+            "msgtype": "m.text",
+            "body": `* ${EDITED}`,
+            "m.new_content": { msgtype: "m.text", body: EDITED },
+            "m.relates_to": { rel_type: "m.replace", event_id: "$post" },
+        },
+    });
+    const snapshot = (text: string): Record<string, any> => ({
+        "msgtype": "m.text",
+        "body": "https://matrix.to/#/!room:example.org/$post",
+        "org.matrix.msc4501.social.body": text,
+        "org.matrix.msc4501.social.formatted_body": text,
+    });
+
+    it("verifies a snapshot of the post as first sent, or as edited, but not anything else", () => {
+        const edited = post();
+        edited.makeReplaced(edit);
+        expect(repostMatchesEvent(snapshot(FIRST), edited, true)).toBe(true);
+        expect(repostMatchesEvent(snapshot(EDITED), edited, true)).toBe(true);
+        expect(repostMatchesEvent(snapshot(FIRST + "\nMore"), edited, true)).toBe(false);
+    });
+
+    it("only compares with the post as first sent when it was edited", () => {
+        expect(repostMatchesEvent(snapshot(FIRST), post(), true)).toBe(true);
+        expect(repostMatchesEvent(snapshot(EDITED), post(), true)).toBe(false);
     });
 });

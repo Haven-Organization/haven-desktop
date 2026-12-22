@@ -14,6 +14,39 @@
     }
 }
 
+.mx_FindPackDialog_list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    > li + li {
+        margin-top: var(--cpd-space-4x);
+        padding-top: var(--cpd-space-4x);
+        border-top: var(--cpd-border-width-1) solid var(--cpd-color-separator-primary);
+    }
+}
+
+/* The message's emoji that came from the pack */
+.mx_FindPackDialog_images {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cpd-space-1x);
+    margin-bottom: var(--cpd-space-2x);
+    color: var(--cpd-color-text-secondary);
+    font: var(--cpd-font-body-sm-regular);
+
+    img {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+    }
+
+    span {
+        margin-inline-start: var(--cpd-space-1x);
+    }
+}
+
 .mx_FindPackDialog_row {
     display: flex;
     align-items: center;

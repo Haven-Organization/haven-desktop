@@ -13,6 +13,7 @@ import {
     PlusIcon,
     SettingsSolidIcon,
     LeaveIcon,
+    MarkAsReadIcon,
     SearchIcon,
     PreferencesIcon,
     UserAddIcon,
@@ -30,6 +31,8 @@ import {
     showSpaceSettings,
 } from "../../../utils/space";
 import { leaveSpace } from "../../../utils/leave-behaviour";
+import { markSpaceAsRead } from "../../../utils/markSpaceAsRead";
+import { SDKContextClass } from "../../../contexts/SDKContextClass";
 import MatrixClientContext from "../../../contexts/MatrixClientContext";
 import { type ButtonEvent } from "../elements/AccessibleButton";
 import defaultDispatcher from "../../../dispatcher/dispatcher";
@@ -54,6 +57,28 @@ const SpaceContextMenu: React.FC<IProps> = ({ space, hideHeader, onFinished, ...
     const elementCallVideoRoomsEnabled = useFeatureEnabled("feature_element_call_video_rooms");
 
     if (!space) return null;
+
+    // Haven: for the space's unread badge, so for everything in it, at every level of subspaces
+    let markAsReadOption: JSX.Element | null = null;
+    const spaceStore = SDKContextClass.instance.spaceStore;
+    if (spaceStore.getNotificationState(space.roomId).hasUnreadRooms) {
+        const onMarkAsReadClick = (ev: ButtonEvent): void => {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            void markSpaceAsRead(space, cli, spaceStore);
+            onFinished();
+        };
+
+        markAsReadOption = (
+            <IconizedContextMenuOption
+                data-testid="mark-as-read-option"
+                icon={<MarkAsReadIcon />}
+                label={_t("room|context_menu|mark_read")}
+                onClick={onMarkAsReadClick}
+            />
+        );
+    }
 
     let inviteOption: JSX.Element | null = null;
     if (space.getJoinRule() === "public" || space.canInvite(userId)) {
@@ -250,6 +275,7 @@ const SpaceContextMenu: React.FC<IProps> = ({ space, hideHeader, onFinished, ...
         <IconizedContextMenu {...props} onFinished={onFinished} className="mx_SpacePanel_contextMenu" compact>
             {!hideHeader && <div className="mx_SpacePanel_contextMenu_header">{space.name}</div>}
             <IconizedContextMenuOptionList first>
+                {markAsReadOption}
                 <IconizedContextMenuOption
                     icon={<HomeSolidIcon />}
                     label={_t("space|context_menu|home")}

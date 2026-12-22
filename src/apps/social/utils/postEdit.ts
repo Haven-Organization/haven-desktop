@@ -17,6 +17,7 @@ import { type MatrixClient, MatrixEvent, type Room, EventType, MsgType, Relation
 
 import { parseEvent } from "../../../../element-web/apps/web/src/editor/deserialize";
 import { PartCreator, Type, type Part } from "../../../../element-web/apps/web/src/editor/parts";
+import { isOwnAccount } from "../../framework/multiAccount/sendAs";
 import { parsePermalink } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import {
     MSC4501_BODY_KEY,
@@ -89,7 +90,8 @@ function isBoost(content: Record<string, any>): boolean {
  * it reposts), already sent, not deleted, and not itself an edit.
  */
 export function canEditPost(client: MatrixClient, event: MatrixEvent): boolean {
-    if (event.getSender() !== client.getUserId()) return false;
+    // Or one of the user's other accounts (multiAccount/), which the edit is sent as.
+    if (event.getSender() !== client.getUserId() && !isOwnAccount(client, event.getSender())) return false;
     if (event.status !== null || event.isRedacted() || event.isRelation(RelationType.Replace)) return false;
     const type = event.getType();
     if (type !== EventType.RoomMessage && type !== MSC4501_EVENT_POST) return false;
@@ -233,7 +235,7 @@ export async function buildEditedContent(
             content.formatted_body = formatted.formattedBody;
         }
     }
-    attachMentions(content, client.getUserId());
+    attachMentions(content, original.getSender() ?? null);
     for (const [key, value] of Object.entries(original.getContent())) {
         if (isPreservedKey(key)) content[key] = value;
     }
@@ -288,7 +290,7 @@ export async function sendPostEdit(
             type: original.getType(),
             event_id: editId,
             room_id: roomId,
-            sender: client.getUserId() ?? undefined,
+            sender: original.getSender(),
             origin_server_ts: Date.now(),
             content,
         });

@@ -22,6 +22,7 @@ import { BLURHASH_FIELD } from "../../utils/image-media";
 import { type MediaEventHelper } from "../../utils/MediaEventHelper";
 import Modal from "../../Modal";
 import { TimelineRenderingType } from "../../contexts/RoomContext";
+import { rememberGifVideo } from "../../utils/media/gifVideos";
 import { VideoBodyViewModel } from "./VideoBodyViewModel";
 
 vi.mock("../../customisations/Media", () => ({
@@ -647,6 +648,28 @@ describe("VideoBodyViewModel", () => {
             expect(vm.getSnapshot()).toEqual(
                 expect.objectContaining({ state: VideoBodyViewState.READY, src: "blob:video" }),
             );
+        });
+
+        it("keeps an encrypted video playable when it's shown again after it turned out to have sound", async () => {
+            rememberGifVideo("mxc://server/with-sound", false);
+            const mxEvent = createEvent({
+                content: {
+                    url: undefined,
+                    file: { url: "mxc://server/with-sound" },
+                    info: { duration: 7000, size: 500_000 },
+                },
+            });
+            const vm = createVm({
+                mxEvent,
+                mediaVisible: true,
+                mediaEventHelper: createMediaEventHelper({ encrypted: true }),
+            });
+
+            vm.loadInitialMediaIfVisible();
+            await flushPromises();
+
+            // Loading the placeholder would fail and disable the play button.
+            expect(vm.getSnapshot()).toMatchObject({ src: "data:video/mp4,", preload: "none", controls: true });
         });
     });
 

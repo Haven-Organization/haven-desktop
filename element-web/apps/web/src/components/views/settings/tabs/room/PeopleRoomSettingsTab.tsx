@@ -22,6 +22,7 @@ import SettingsFieldset from "../../SettingsFieldset";
 import { SettingsSection } from "../../shared/SettingsSection";
 import SettingsTab from "../SettingsTab";
 import { banKnockingMember } from "../../../../../utils/room/banKnockingMember";
+import { actingUserIdIn } from "../../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 const Timestamp: FC<{ roomMember: RoomMember }> = ({ roomMember }) => {
     const timestamp = roomMember.events.member?.event.origin_server_ts;
@@ -126,7 +127,8 @@ const Knock: FC<{
 
 export const PeopleRoomSettingsTab: FC<{ room: Room }> = ({ room }) => {
     const client = room.client;
-    const userId = client.getUserId() || "";
+    // Haven: the account managing the room, if it's another of the user's (multiAccount/)
+    const userId = actingUserIdIn(room.roomId, client.getUserId() || "");
     const canInvite = room.canInvite(userId);
     const member = room.getMember(userId);
     const state = room.getLiveTimeline().getState(EventTimeline.FORWARDS);

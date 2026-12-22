@@ -116,6 +116,16 @@ describe("StorageManager", () => {
             await expect(StorageManager.hasUnmigratedLegacyCryptoStore()).resolves.toBe(false);
         });
 
+        it("should be false for an added account, whose crypto store has its own name", async () => {
+            await createDB(LEGACY_CRYPTO_STORE_NAME);
+            localStorage.setItem("haven_db_prefix", "haven-1");
+            try {
+                await expect(StorageManager.hasUnmigratedLegacyCryptoStore()).resolves.toBe(false);
+            } finally {
+                localStorage.removeItem("haven_db_prefix");
+            }
+        });
+
         it("should not create the crypto stores when checking for them", async () => {
             await StorageManager.hasUnmigratedLegacyCryptoStore();
 

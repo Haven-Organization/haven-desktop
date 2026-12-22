@@ -22,6 +22,7 @@ import { type WebxdcMovesLocation } from "../../../../element-web/apps/web/src/u
 import { readAccountMoves, replaceAccountMoves } from "../../../../element-web/apps/web/src/utils/WebxdcAccountUpdates";
 import { type KeptUpdate, WebxdcUpdates } from "../../../../element-web/apps/web/src/utils/WebxdcUpdates";
 import { setAppSettings } from "../appSettings";
+import { maySenderSend } from "../multiAccount/sendAs";
 import { type GameAppEntry } from "./gameApps";
 import { gameFileContent, loadGameFile, requireGameEvent } from "./gameSource";
 
@@ -84,7 +85,8 @@ export function roomsForMoves(client: MatrixClient): Room[] {
     return client
         .getVisibleRooms()
         .filter(
-            (room) => room.getMyMembership() === KnownMembership.Join && !room.isSpaceRoom() && room.maySendMessage(),
+            (room) =>
+                room.getMyMembership() === KnownMembership.Join && !room.isSpaceRoom() && maySenderSend(client, room),
         );
 }
 

@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 
 import React from "react";
 import { type MatrixEvent, type Relations } from "matrix-js-sdk/src/matrix";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent } from "test-utils-rtl";
 import { stubClient, mkEvent, mkRoomMember, mkStubRoom } from "test-utils";
 
@@ -18,6 +18,7 @@ import Modal from "../../../Modal";
 import dis from "../../../dispatcher/dispatcher";
 import { Action } from "../../../dispatcher/actions";
 import { IMAGE_SOURCE_PACKS_KEY } from "../../../utils/imageSourcePacks";
+import * as postCounts from "../../../../../../../src/apps/social/utils/postCounts";
 
 vi.mock("../../../dispatcher/dispatcher");
 vi.mock("../../../customisations/Media", () => ({
@@ -274,5 +275,43 @@ describe("ReactionsDialog", () => {
         const reactions = mkReactions([["👍", [mkReactionEvent("@ghost:example.org", "👍")]]]);
         render(<ReactionsDialog mxEvent={mxEvent} reactions={reactions} onFinished={vi.fn()} />);
         expect(screen.getByText("@ghost:example.org")).toBeInTheDocument();
+    });
+
+    describe("with reactions a bridge counted", () => {
+        const counted = (reactions: postCounts.ExternalReaction[], likes = 0): void => {
+            vi.spyOn(postCounts, "usePostCounts").mockReturnValue({
+                likes,
+                reactions,
+                sender: bob.userId,
+                sentAt: Date.now(),
+                matrixExcluded: new Set(["likes", "reactions"]),
+            });
+        };
+        afterEach(() => vi.mocked(postCounts.usePostCounts).mockRestore());
+
+        it("adds them to the same reaction's count, with a row saying who tallied them", () => {
+            counted([{ key: "Hello", count: 3 }]);
+            const reactions = mkReactions([["Hello", [mkReactionEvent(alice.userId, "Hello")]]]);
+            render(<ReactionsDialog mxEvent={mxEvent} reactions={reactions} onFinished={vi.fn()} />);
+            expect(document.querySelector(".mx_ReactionsDialog_railItemCount")).toHaveTextContent("4");
+            expect(screen.getByText(alice.userId)).toBeInTheDocument();
+            expect(screen.getByText(`3 reactions tallied by ${bob.userId}`)).toBeInTheDocument();
+        });
+
+        it("shows ones with no reactions on Matrix at all", () => {
+            counted([{ key: ":blob:", count: 1, mxc: "mxc://example.org/blob" }], 2);
+            render(<ReactionsDialog mxEvent={mxEvent} reactions={null} onFinished={vi.fn()} />);
+            expect(screen.getByText("Reacted with :blob:")).toBeInTheDocument();
+            expect(screen.getByText(`1 reaction tallied by ${bob.userId}`)).toBeInTheDocument();
+            fireEvent.click(screen.getByText("👍"));
+            expect(screen.getByText(`2 reactions tallied by ${bob.userId}`)).toBeInTheDocument();
+        });
+
+        it("has no such row when they're all on Matrix", () => {
+            counted([]);
+            const reactions = mkReactions([["Hello", [mkReactionEvent(alice.userId, "Hello")]]]);
+            render(<ReactionsDialog mxEvent={mxEvent} reactions={reactions} onFinished={vi.fn()} />);
+            expect(screen.queryByText(/tallied by/)).not.toBeInTheDocument();
+        });
     });
 });

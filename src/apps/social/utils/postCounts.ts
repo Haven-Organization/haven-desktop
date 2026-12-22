@@ -5,9 +5,10 @@
  * source network, and folds them into the totals Social shows on that post.
  *
  * The bridge bot sends them as a hidden `software.haven.post_counts` event, an m.reference to the
- * post, and sends a fresh one whenever the numbers change. Only events from the room's own bridge
- * bot (the `bridgebot` of its m.bridge / uk.half-shot.bridge state) count: any room member could
- * send one, so anyone else's would let them forge a post's numbers.
+ * post, and sends a fresh one whenever the numbers change. Any room member could send one, so only
+ * those from the senders the room names count (its `software.haven.post_counts.senders` state, which
+ * each bridge adds its bot to), or anyone could forge a post's numbers. In a room without that
+ * state, they're its bridge bots (the `bridgebot` of its m.bridge / uk.half-shot.bridge state).
  *
  * They're ordinary timeline events, so the room's relations index already holds every one Social
  * has synced or paginated past. A counts event is always newer than its post, so once the live
@@ -28,10 +29,14 @@ import {
     RoomEvent,
 } from "matrix-js-sdk/src/matrix";
 
+import { getPerMessageProfile } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
 import { isPureRepostOf } from "./nestedRepost";
 import { MSC4501_RELATES_TO_KEY, MSC4501_REL_TYPE_REPOST } from "./room-classifier";
 
 export const POST_COUNTS_EVENT_TYPE = "software.haven.post_counts";
+
+/** Room state: { senders: [user ID, ...] }, whose counts events to go by. */
+export const POST_COUNTS_SENDERS_EVENT_TYPE = "software.haven.post_counts.senders";
 
 /** The fields a counts event can carry that have a single number. */
 export type PostCountField = "likes" | "reposts" | "replies" | "quotes";
@@ -53,6 +58,8 @@ export interface PostCounts {
     /** Where the numbers came from. "relays" (Nostr) means a sample of relays, not a full total. */
     source?: string;
     fetchedAt?: number;
+    /** Who sent them: the bridge bot. */
+    sender?: string;
     /** When the counts event was sent. Matrix activity after it can't be in its numbers yet. */
     sentAt: number;
     /** Fields whose external number already leaves out everything the Matrix side shows. */
@@ -61,10 +68,12 @@ export interface PostCounts {
 
 const BRIDGE_STATE_TYPES = ["m.bridge", "uk.half-shot.bridge"];
 
-/** The bridge bots of `room`, from its bridge state. Empty for a room no bridge manages. */
-export function bridgeBots(room: Room): Set<string> {
+/** Whose counts events to go by in `room`. Empty for a room no bridge manages. */
+export function countSenders(room: Room): Set<string> {
     const bots = new Set<string>();
     const state = room.getLiveTimeline().getState(EventTimeline.FORWARDS);
+    const named = state?.getStateEvents(POST_COUNTS_SENDERS_EVENT_TYPE, "")?.getContent()?.senders;
+    if (Array.isArray(named)) return new Set(named.filter((s): s is string => typeof s === "string" && !!s));
     for (const type of BRIDGE_STATE_TYPES) {
         for (const ev of state?.getStateEvents(type) ?? []) {
             const bot = ev.getContent()?.bridgebot;
@@ -104,14 +113,15 @@ export function parsePostCounts(event: MatrixEvent): PostCounts {
         reactions: parseReactions(content.reactions),
         source: typeof content.source === "string" ? content.source : undefined,
         fetchedAt: count(content.fetched_at),
+        sender: event.getSender(),
         sentAt: event.getTs(),
         matrixExcluded: new Set(excluded),
     };
 }
 
-/** The newest counts event the room's bridge bot sent for `eventId`, if Social has seen one. */
+/** The newest counts event a sender the room goes by (countSenders) sent for `eventId`, if Social has seen one. */
 export function getPostCountsEvent(room: Room, eventId: string): MatrixEvent | undefined {
-    const bots = bridgeBots(room);
+    const bots = countSenders(room);
     if (!bots.size) return undefined;
     const relations = room.relations.getChildEventsForEvent(eventId, RelationType.Reference, POST_COUNTS_EVENT_TYPE);
     let newest: MatrixEvent | undefined;
@@ -203,7 +213,7 @@ export function onPostCountsLoaded(listener: (roomId: string, eventId: string) =
  */
 export function ensurePostCountsLoaded(client: MatrixClient, room: Room, event: MatrixEvent): Promise<void> {
     const eventId = event.getId();
-    if (!eventId || event.isSending() || !bridgeBots(room).size) return Promise.resolve();
+    if (!eventId || event.isSending() || !countSenders(room).size) return Promise.resolve();
     if (getPostCountsEvent(room, eventId) || liveTimelineCovers(room, event)) return Promise.resolve();
     const key = `${room.roomId}|${eventId}`;
     let load = loads.get(key);
@@ -234,12 +244,12 @@ async function fetchNewest(client: MatrixClient, room: Room, target: MatrixEvent
  * The counts to show on `event`, kept up to date as newer counts events arrive. Fetches them once
  * when the post is shown outside the synced timeline.
  */
-export function usePostCounts(client: MatrixClient, room: Room, event: MatrixEvent): PostCounts | undefined {
+export function usePostCounts(client: MatrixClient, room: Room | null, event: MatrixEvent): PostCounts | undefined {
     const eventId = event.getId();
     const [, bump] = useReducer((n: number) => n + 1, 0);
-    const bridged = bridgeBots(room).size > 0;
+    const bridged = !!room && countSenders(room).size > 0;
     useEffect(() => {
-        if (!eventId || !bridged) return;
+        if (!eventId || !room || !bridged) return;
         const onTimeline = (ev: MatrixEvent, evRoom?: Room): void => {
             if (evRoom?.roomId !== room.roomId || ev.getType() !== POST_COUNTS_EVENT_TYPE) return;
             if (ev.getRelation()?.event_id === eventId) bump();
@@ -254,7 +264,7 @@ export function usePostCounts(client: MatrixClient, room: Room, event: MatrixEve
             unsubscribe();
         };
     }, [client, room, event, eventId, bridged]);
-    return eventId && bridged ? getPostCounts(room, eventId) : undefined;
+    return eventId && room && bridged ? getPostCounts(room, eventId) : undefined;
 }
 
 /*
@@ -265,7 +275,7 @@ export function usePostCounts(client: MatrixClient, room: Room, event: MatrixEve
  * from a room the reposter isn't in, or a client that sends only the record).
  */
 
-/** Reposted event id to the senders of plain repost records of it. */
+/** Reposted event id to the reposters (reposterOf) of plain repost records of it. */
 const repostRecordSenders = new Map<string, Set<string>>();
 /** Quoted event id to the senders of quote posts of it. */
 const quoteRecordSenders = new Map<string, Set<string>>();
@@ -283,9 +293,20 @@ function addSender(map: Map<string, Set<string>>, eventId: string, sender: strin
 const repostRecordListeners = new Set<() => void>();
 let indexedClient: MatrixClient | null = null;
 
+/**
+ * Who a repost record is from: the user its per-message profile names, when that's a Matrix user ID,
+ * otherwise its sender. A repost sent out to several networks comes back as one record from each
+ * bridge's bot, each naming the same reposter - confirmed live: one person's repost, from the
+ * Fediverse, Bluesky and Nostr bridges' bots, counted as three more reposts besides their 🔁.
+ */
+function reposterOf(ev: MatrixEvent): string | undefined {
+    const id = getPerMessageProfile(ev)?.id;
+    return id && /^@[^:]+:.+/.test(id) ? id : ev.getSender();
+}
+
 function indexRepostRecord(ev: MatrixEvent): boolean {
     const relation = ev.getContent()?.[MSC4501_RELATES_TO_KEY];
-    const sender = ev.getSender();
+    const sender = reposterOf(ev);
     if (relation?.rel_type !== MSC4501_REL_TYPE_REPOST || typeof relation.event_id !== "string") return false;
     if (!sender || ev.isRedacted()) return false;
     // Quote posts are counted as quotes by the networks, not reposts.

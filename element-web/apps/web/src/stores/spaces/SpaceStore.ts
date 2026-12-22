@@ -913,6 +913,16 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
         if (this.enabledMetaSpaces.includes(MetaSpace.People)) {
             notificationStatesToUpdate.push(MetaSpace.People);
         }
+        // Haven: a room now shown as a different copy of it (multiAccount/: another account's copy,
+        // until the user's own account joins it, and back again when it leaves). The space has the
+        // same rooms, but its badge has to follow the copy now shown.
+        const shownRooms = new Map(visibleRooms.map((room) => [room.roomId, room]));
+        for (const [space, state] of this.notificationStateMap) {
+            if (notificationStatesToUpdate.includes(space)) continue;
+            if (state.rooms.some((room) => shownRooms.has(room.roomId) && shownRooms.get(room.roomId) !== room)) {
+                notificationStatesToUpdate.push(space);
+            }
+        }
         this.updateNotificationStates(visibleRooms, notificationStatesToUpdate);
     };
 

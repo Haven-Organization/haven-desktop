@@ -48,6 +48,17 @@ describe("MessageEventPreview", () => {
             expect(preview.getTextFor(event)).toBeNull();
         });
 
+        it("Haven: counts the files of a gallery without a caption", () => {
+            const file = { itemtype: "m.image", body: "a.png", url: "mxc://x/a" };
+            const event = mkEvent({
+                event: true,
+                content: { msgtype: "m.gallery", body: "", itemtypes: [file, file] },
+                user: userId,
+                type: "m.room.message",
+            });
+            expect(preview.getTextFor(event)).toBe(`${userId}: 2 files`);
+        });
+
         it("when called with an event with body should return »user: body«", () => {
             const event = mkEvent({
                 event: true,

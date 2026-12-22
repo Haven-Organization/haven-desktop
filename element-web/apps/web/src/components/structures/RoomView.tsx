@@ -156,6 +156,8 @@ import { ModuleApi } from "../../modules/Api.ts";
 import { RoomUploadContextProvider } from "../../viewmodels/room/RoomUploadViewModel.tsx";
 import { EventPresentationContextProvider } from "../../utils/EventPresentationContextProvider";
 import { rejectInvite } from "../../../../../../src/apps/framework/inviteRejection";
+import { getSender, maySenderSend, onSendAsChanged } from "../../../../../../src/apps/framework/multiAccount/sendAs";
+import { mayUserSend } from "../../../../../../src/apps/social/utils/socialChat";
 
 const DEBUG = false;
 const PREVENT_MULTIPLE_JITSI_WITHIN = 30_000;
@@ -333,7 +335,7 @@ interface LocalRoomViewProps {
     // owning RoomView can recompute isRoomEncrypted/e2eStatus - LocalRoom.setEncrypted()'s own
     // RoomStateEvent.Update emit only reaches listeners on the LocalRoom instance itself (unlike a real
     // synced room, it never goes through matrix-js-sdk's client-level re-emit wiring in sync.js), so
-    // without this the composer's "unencrypted message" placeholder/banner would stay stale.
+    // without this the composer's crossed-out lock/banner would stay stale.
     onEncryptionChanged: () => void;
 }
 
@@ -1114,6 +1116,9 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         this.unmounted = false;
 
         this.dispatcherRef = defaultDispatcher.register(this.onAction);
+        this.stopWatchingSender = onSendAsChanged(() => {
+            if (this.state.room) this.updatePermissions(this.state.room);
+        });
         if (this.context.client) {
             this.context.client.on(ClientEvent.Room, this.onRoom);
             this.context.client.on(RoomEvent.Timeline, this.onRoomTimeline);
@@ -1241,6 +1246,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         this.stopAllPermalinkCreators();
 
         defaultDispatcher.unregister(this.dispatcherRef);
+        this.stopWatchingSender?.();
         if (this.context.client) {
             this.context.client.removeListener(ClientEvent.Room, this.onRoom);
             this.context.client.removeListener(RoomEvent.Timeline, this.onRoomTimeline);
@@ -1848,13 +1854,17 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         }
     };
 
+    /** Haven: stops following which account sends in rooms (multiAccount/). */
+    private stopWatchingSender?: () => void;
+
     private updatePermissions(room: Room): void {
         if (room && this.context.client) {
             const me = this.context.client.getSafeUserId();
             const canReact =
                 room.getMyMembership() === KnownMembership.Join &&
-                room.currentState.maySendEvent(EventType.Reaction, me);
-            const canSendMessages = room.maySendMessage();
+                // Haven: as the account that sends here (multiAccount/), as for messages below
+                mayUserSend(room, EventType.Reaction, getSender(this.context.client, room.roomId));
+            const canSendMessages = maySenderSend(this.context.client, room);
             const canSelfRedact = room.currentState.maySendEvent(EventType.RoomRedaction, me);
 
             // Haven: now also called on every RoomStateEvent.Update (see onRoomStateUpdate) - skip

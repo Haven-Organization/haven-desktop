@@ -23,6 +23,7 @@
  */
 
 import { EventType, M_POLL_START, type MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
+import { shouldUseHydraForRoomVersion } from "matrix-js-sdk/src/utils/roomVersion";
 
 import { getProfileOwnerUserId, isProfileRoom, isSocialPostEventType, isSocialRoom } from "./room-classifier";
 
@@ -83,11 +84,32 @@ export function requiredRootPostLevel(room: Room): number {
     return ownerLevel > usersDefault ? Math.min(ownerLevel, PROFILE_ROOT_POST_LEVEL) : PROFILE_ROOT_POST_LEVEL;
 }
 
+/** Whether `userId` is a creator of a room whose version (12 and later) puts its creators above all levels. */
+function isPrivilegedCreator(room: Room, userId: string): boolean {
+    const create = room.currentState.getStateEvents(EventType.RoomCreate, "");
+    if (!create) return false;
+    const { room_version: version, additional_creators: additional } = create.getContent();
+    if (!shouldUseHydraForRoomVersion(version ?? "1")) return false;
+    return create.getSender() === userId || (Array.isArray(additional) && additional.includes(userId));
+}
+
+/**
+ * Whether a user's level lets them send events of `type`. The SDK treats someone whose membership
+ * hasn't loaded as level 0, so their level is read from the room's power levels here.
+ */
+export function mayUserSend(room: Room, type: string, userId: string): boolean {
+    if (room.getMember(userId)) return room.currentState.maySendEvent(type, userId);
+    const levels = powerLevels(room);
+    const required = safeInteger(levels.events?.[type]) ?? safeInteger(levels.events_default) ?? 0;
+    return userPowerLevel(room, userId) >= required;
+}
+
 /** A user's power level in the room, including one who isn't a member (any more). */
 export function userPowerLevel(room: Room, userId: string): number {
     // A room version 12 creator comes out as Infinity here.
     const member = room.getMember(userId);
     if (member) return member.powerLevel;
+    if (isPrivilegedCreator(room, userId)) return Infinity;
     const levels = powerLevels(room);
     return safeInteger(levels.users?.[userId]) ?? safeInteger(levels.users_default) ?? 0;
 }

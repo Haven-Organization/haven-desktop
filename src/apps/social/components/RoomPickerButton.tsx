@@ -7,7 +7,7 @@
  */
 
 import React, { type JSX, useCallback } from "react";
-import { type MatrixClient } from "matrix-js-sdk/src/matrix";
+import { type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
 import { ChevronDownIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import Modal from "../../../../element-web/apps/web/src/Modal";
@@ -17,22 +17,26 @@ import { RoomPickerModal } from "./RoomPickerModal";
 
 interface Props {
     client: MatrixClient;
-    value: string;
-    /** The user's own profile room, if any — shown as "Your Profile" rather than its raw room name. */
-    myProfileRoomId?: string | null;
+    /** The account whose rooms to pick from. */
+    account: string;
+    /** The room picked, if any. */
+    room: Room | null;
+    /** It's the account's profile room: the primary's is shown as "Your Profile", not by its name. */
+    isProfile: boolean;
     onChange: (roomId: string) => void;
 }
 
-export function RoomPickerButton({ client, value, myProfileRoomId, onChange }: Props): JSX.Element {
-    const room = value ? client.getRoom(value) : null;
-    const label = room ? (value === myProfileRoomId ? "Your Profile" : room.name) : "Select a room";
+export function RoomPickerButton({ client, account, room, isProfile, onChange }: Props): JSX.Element {
+    const isYourProfile = isProfile && account === client.getUserId();
+    const label = room ? (isYourProfile ? "Your Profile" : room.name) : "Select a room…";
 
     const openPicker = useCallback(() => {
-        const { finished } = Modal.createDialog(RoomPickerModal, { client }, "social_RoomPickerModal_wrapper");
+        const { finished } = Modal.createDialog(RoomPickerModal, { client, account }, "social_RoomPickerModal_wrapper");
         finished.then(([roomId]: [string?]) => {
-            if (roomId) onChange(roomId);
+            // Dismissing the error shown if the picker fails to open gives the click instead.
+            if (typeof roomId === "string" && roomId) onChange(roomId);
         });
-    }, [client, onChange]);
+    }, [client, account, onChange]);
 
     return (
         <AccessibleButton className="social_RoomPickerButton" onClick={openPicker}>

@@ -16,6 +16,7 @@
 import React, { type JSX, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MatrixEvent, type Room, KnownMembership, JoinRule, RelationType, EventType } from "matrix-js-sdk/src/matrix";
 import { M_POLL_START } from "matrix-js-sdk/src/@types/polls";
+import { usePostGroups } from "../utils/postGroups";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
 import { type ICompletion } from "../../../../element-web/apps/web/src/autocomplete/Autocompleter";
 
@@ -36,13 +37,16 @@ import ImageView from "../../../../element-web/apps/web/src/components/views/ele
 import { useMatrixClientContext } from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import { topicToHtml } from "../../../../element-web/apps/web/src/HtmlUtils";
 import { useTopic } from "../../../../element-web/apps/web/src/hooks/room/useTopic";
-import { IconButton, Text, Tooltip } from "@vector-im/compound-web";
+import { Button, IconButton, Text, Tooltip } from "@vector-im/compound-web";
 import SettingsIcon from "@vector-im/compound-design-tokens/assets/web/icons/settings-solid";
 import EmailIcon from "@vector-im/compound-design-tokens/assets/web/icons/email-solid";
 import { DirectoryMember, startDmOnFirstMessage } from "../../../../element-web/apps/web/src/utils/direct-messages";
 import { LinkedText } from "@element-hq/web-shared-components";
 import CopyableText from "../../../../element-web/apps/web/src/components/views/elements/CopyableText";
 import { PostComposerButtons } from "../components/PostComposerButtons";
+import { CannotPostNotice, PostSendAsButton } from "../components/PostSendAsButton";
+import { type SendAsMenuHandle } from "../../framework/multiAccount/SendAsButton";
+import { getSender } from "../../framework/multiAccount/sendAs";
 import { AttachmentShelf } from "../components/AttachmentShelf";
 import { PostDialog } from "../components/PostDialog";
 import { usePendingAttachment } from "../utils/postAttachment";
@@ -89,8 +93,8 @@ import {
     updateRoomAvatar,
     updateRoomBanner,
     removeRoomBanner,
-    canPostIn,
 } from "../utils/social-actions";
+import { useComposerPermission } from "../utils/postSender";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { peekPendingFocusEvent } from "../utils/pendingFocusEvent";
 
@@ -559,7 +563,8 @@ export function SocialRoomView({
         };
     }, [room, scrollContainerRef]);
 
-    const posts = useMemo(() => buildPostData(allEvents, myUserId, room), [allEvents, myUserId, room]);
+    const allPosts = useMemo(() => buildPostData(allEvents, myUserId, room), [allEvents, myUserId, room]);
+    const [posts, postGroups] = usePostGroups(allPosts);
 
     // Windowed rendering — same rationale as FeedPane in SocialHomeView.tsx: mount only the first
     // `visibleCount` posts and grow it as the user scrolls near the bottom, rather than mounting
@@ -713,12 +718,14 @@ export function SocialRoomView({
         }
     }, [client, isJoined, isKnocking, isKnockable, isInvited, joinRule, room]);
 
+    const [postError, setPostError] = useState<string | null>(null);
     const handlePost = useCallback(
         async (e?: React.SyntheticEvent) => {
             e?.preventDefault();
             const body = postBody.trim();
             if (!body && !pendingAttachment) return;
             setBusy(true);
+            setPostError(null);
             try {
                 // A slash command is a text-only utility (e.g. ;follow) - doesn't make sense
                 // combined with a media post, so an attachment always skips it and sends as a
@@ -737,6 +744,9 @@ export function SocialRoomView({
                     setPostBody("");
                 }
                 // errored/declined - leave the typed text in place to fix or reconsider.
+            } catch (err: unknown) {
+                // The typed text and attachment stay, so it can be sent again.
+                setPostError(err instanceof Error ? err.message : "Failed to post");
             } finally {
                 setBusy(false);
             }
@@ -799,7 +809,14 @@ export function SocialRoomView({
 
     // Can the user compose posts? Who may post at the top level is the room's own choice (a
     // profile's owner, by default); everyone else chats in its chat sidebar (socialChat.ts).
-    const canPost = isJoined && canPostIn(room, myUserId);
+    // With several accounts, it's whether the one that sends in this room may.
+    const { allowed: canPost, anyAccount: anyAccountCanPost } = useComposerPermission(
+        client,
+        isJoined ? room : null,
+        "post",
+    );
+    const postSender = getSender(client, room.roomId);
+    const accountMenu = useRef<SendAsMenuHandle>(null);
 
     // "Scroll to top" button (SocialScrollToTopButton.tsx) - same pattern as FeedPane's own in
     // SocialHomeView.tsx: shown once the composer scrolls out of view of the actual scrolling
@@ -1170,18 +1187,22 @@ export function SocialRoomView({
             </div>
 
             {/* In a group the user can't post in, say so where the composer would be. On a profile
-                that's the norm, so it goes unsaid. */}
-            {isJoined && !canPost && !isProfileRoom(room) && (
+                that's the norm, so it goes unsaid unless another of the user's accounts can, which
+                it then offers to choose. */}
+            {isJoined && !canPost && (!isProfileRoom(room) || anyAccountCanPost) && (
                 <div className="social_RoomView_cantPost">
-                    <span>You can't post in this group.</span>
+                    <PostSendAsButton room={room} kind="post" menuRef={accountMenu} />
+                    <span>
+                        <CannotPostNotice room={room} kind="post" menuRef={accountMenu} />
+                    </span>
                     {onOpenRoomPanel && (
-                        <button
-                            type="button"
-                            className="social_RoomView_cantPostChat"
+                        <Button
+                            kind="secondary"
+                            size="md"
                             onClick={() => onOpenRoomPanel(room, RightPanelPhases.Timeline)}
                         >
                             Open chat
-                        </button>
+                        </Button>
                     )}
                 </div>
             )}
@@ -1213,6 +1234,7 @@ export function SocialRoomView({
                             ref={textareaRef}
                             className="social_ComposeBox_input"
                             placeholder="Write a post…"
+                            postingAs={postSender === client.getUserId() ? undefined : postSender}
                             value={postBody}
                             onChange={(e) => {
                                 setPostBody(e.target.value);
@@ -1265,8 +1287,10 @@ export function SocialRoomView({
                     {pendingAttachment && (
                         <AttachmentShelf attachment={pendingAttachment} uploading={busy} onRemove={clearAttachment} />
                     )}
+                    {postError && <p className="social_Error">{postError}</p>}
                     <div className="social_ComposeBox_recorderSlot" ref={setRecorderSlot} />
                     <div className="social_ComposeBox_footer">
+                        {!busy && <PostSendAsButton room={room} kind="post" />}
                         {!busy && (
                             <PostComposerButtons
                                 room={room}
@@ -1312,6 +1336,7 @@ export function SocialRoomView({
                                 }}
                                 onLike={() => handleLike(event.getId()!, myLikeEventId)}
                                 onReply={(body, file) => handleReply(event.getId()!, body, file)}
+                                group={postGroups.get(event.getId()!)}
                             />
                         ))}
                         {/* Purely reveals more of what's already loaded in this room's timeline —

@@ -72,6 +72,54 @@ describe("<ImageView />", () => {
         expect(container.ownerDocument.querySelector<HTMLImageElement>("img.mx_ImageView_image")!.hidden).toBe(true);
     });
 
+    it("Haven: plays any other video with its controls and sound", () => {
+        stubClient();
+        const mxEvent = new MatrixEvent({
+            type: "m.room.message",
+            room_id: "!room:server",
+            sender: "@alice:server",
+            event_id: "$video",
+            origin_server_ts: 1,
+            content: { msgtype: "m.video", body: "talk.mp4", url: "mxc://server/talk" },
+        });
+        const { container } = render(
+            <ImageView src="https://example.com/talk.mp4" mxEvent={mxEvent} videoControls onFinished={vi.fn()} />,
+        );
+        const video = container.ownerDocument.querySelector<HTMLVideoElement>("video.mx_ImageView_image")!;
+        expect(video.controls).toBe(true);
+        expect(video.muted).toBe(false);
+        expect(video.loop).toBe(false);
+    });
+
+    it("Haven: fits a large video with controls by its size, so its controls aren't shrunk", () => {
+        stubClient();
+        const mxEvent = new MatrixEvent({
+            type: "m.room.message",
+            room_id: "!room:server",
+            sender: "@alice:server",
+            event_id: "$video",
+            origin_server_ts: 1,
+            content: { msgtype: "m.video", body: "beach.mp4", url: "mxc://server/beach" },
+        });
+        const { container } = render(
+            <ImageView src="https://example.com/beach.mp4" mxEvent={mxEvent} videoControls onFinished={vi.fn()} />,
+        );
+        const wrapper = container.ownerDocument.querySelector<HTMLDivElement>(".mx_ImageView_image_wrapper")!;
+        const video = container.ownerDocument.querySelector<HTMLVideoElement>("video.mx_ImageView_image")!;
+        expect(video.style.visibility).toBe("hidden");
+
+        Object.defineProperty(wrapper, "clientWidth", { value: 800, configurable: true });
+        Object.defineProperty(wrapper, "clientHeight", { value: 600, configurable: true });
+        Object.defineProperty(video, "videoWidth", { value: 1920, configurable: true });
+        Object.defineProperty(video, "videoHeight", { value: 1080, configurable: true });
+        fireEvent.loadedMetadata(video);
+
+        expect(video.style.transform).not.toContain("scale(");
+        expect(video.style.visibility).toBe("");
+        expect(parseFloat(video.style.width)).toBeLessThanOrEqual(800);
+        expect(parseFloat(video.style.width) / parseFloat(video.style.height)).toBeCloseTo(1920 / 1080);
+    });
+
     it("should close on Escape when the lightbox itself has focus", async () => {
         const onFinished = vi.fn();
         const { getByRole } = render(<ImageView src="https://example.com/image.png" onFinished={onFinished} />);

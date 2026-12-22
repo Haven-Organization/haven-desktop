@@ -31,6 +31,7 @@ import {
     SOCIAL_ROOT_POST_LEVEL_KEY,
 } from "../../../../../../../../../src/apps/social/utils/socialChat";
 import { isSocialRoom } from "../../../../../../../../../src/apps/social/utils/room-classifier";
+import { actingUserIdIn } from "../../../../../../../../../src/apps/framework/multiAccount/borrowedRooms";
 
 interface IEventShowOpts {
     isState?: boolean;
@@ -349,7 +350,9 @@ export default class RolesRoomSettingsTab extends React.Component<IProps, RolesR
             powerLevelDescriptors.users_default.defaultValue,
         );
 
-        const currentUserLevel = room.getMember(client.getSafeUserId())?.powerLevel ?? defaultUserLevel;
+        // Haven: the account managing the room, if it's another of the user's (multiAccount/)
+        const myUserId = actingUserIdIn(room.roomId, client.getSafeUserId());
+        const currentUserLevel = room.getMember(myUserId)?.powerLevel ?? defaultUserLevel;
 
         let privilegedUsersSection = <div>{_t("room_settings|permissions|no_privileged_users")}</div>;
         let mutedUsersSection;
@@ -360,6 +363,7 @@ export default class RolesRoomSettingsTab extends React.Component<IProps, RolesR
                     userLevels={userLevels}
                     canChangeLevels={canChangeLevels}
                     currentUserLevel={currentUserLevel}
+                    myUserId={myUserId}
                     onClick={this.onUserPowerLevelChanged}
                     filter={(user) => userLevels[user] > defaultUserLevel}
                 >
@@ -373,6 +377,7 @@ export default class RolesRoomSettingsTab extends React.Component<IProps, RolesR
                     userLevels={userLevels}
                     canChangeLevels={canChangeLevels}
                     currentUserLevel={currentUserLevel}
+                    myUserId={myUserId}
                     onClick={this.onUserPowerLevelChanged}
                     filter={(user) => userLevels[user] < defaultUserLevel}
                 />

@@ -8,6 +8,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { throttle } from "lodash";
 import { type Room } from "matrix-js-sdk/src/matrix";
+import { KnownMembership } from "matrix-js-sdk/src/types";
 
 import { NotificationLevel } from "./NotificationLevel";
 import { arrayDiff } from "../../utils/arrays";
@@ -48,6 +49,27 @@ export class SpaceNotificationState extends NotificationState {
 
     public getFirstRoomWithNotifications(): string | undefined {
         return Object.values(this.states).find((state) => state.level >= this.level)?.room.roomId;
+    }
+
+    /**
+     * Haven: whether the badge is (at least partly) for unread messages, which marking the rooms
+     * read would clear, rather than only for invites or unsent messages.
+     */
+    public get hasUnreadRooms(): boolean {
+        return this.unreadStates.some(
+            (state) => !state.isUnsentMessage && !state.isLowPriorityActivity && state.hasAnyNotificationOrActivity,
+        );
+    }
+
+    /** Haven: the joined rooms with something unread, including low priority ones the badge leaves out. */
+    public getUnreadRooms(): Room[] {
+        return this.unreadStates.map((state) => state.room);
+    }
+
+    private get unreadStates(): RoomNotificationState[] {
+        return Object.values(this.states).filter(
+            (state) => state.level > NotificationLevel.None && state.room.getMyMembership() === KnownMembership.Join,
+        );
     }
 
     public destroy(): void {

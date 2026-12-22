@@ -86,13 +86,26 @@ export async function chooseSyncMethod(client: MatrixClient, preferred: SyncMeth
 
 /**
  * The rooms to sync for an account: none at all while its Secondary Sync is turned off; otherwise
- * the rooms turned on for it, and the rooms it's chosen to send in (so it can encrypt there).
+ * the rooms turned on for it, and the rooms it's chosen to send in (so it can encrypt there) or is
+ * posting to (requestRoom). With Secondary Sync off for it, only the last.
  */
 function wantedRooms(account: StoredAccount): Set<string> {
-    if (!account.secondaryEnabled) return new Set();
+    const posting = requested.get(account.userId) ?? [];
+    if (!account.secondaryEnabled) return new Set(posting);
     const sendAs = primary ? getSendAsMap(primary) : {};
     const sendingIn = Object.keys(sendAs).filter((roomId) => sendAs[roomId] === account.userId);
-    return new Set([...(account.secondaryRooms ?? []), ...sendingIn]);
+    return new Set([...(account.secondaryRooms ?? []), ...sendingIn, ...posting]);
+}
+
+/** Rooms synced for each account only to post there, for the rest of the session. */
+const requested = new Map<string, Set<string>>();
+
+/** Syncs a room for an account without showing it in the room list. See waitForSecondaryRoom. */
+export function requestRoom(userId: string, roomId: string): void {
+    const rooms = requested.get(userId) ?? new Set();
+    if (rooms.has(roomId)) return;
+    requested.set(userId, rooms.add(roomId));
+    queueReconcile();
 }
 
 /** The rooms an account shows in the room list (the others it syncs are only for sending). */

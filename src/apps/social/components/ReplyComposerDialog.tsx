@@ -20,6 +20,8 @@ import MatrixClientContext from "../../../../element-web/apps/web/src/contexts/M
 import { usePendingAttachment } from "../utils/postAttachment";
 import { handleComposerPaste } from "../utils/pasteFile";
 import { PostComposerButtons } from "./PostComposerButtons";
+import { CannotPostNotice, PostSendAsButton } from "./PostSendAsButton";
+import { useComposerPermission } from "../utils/postSender";
 import { RepostPreview } from "./RepostPreview";
 import { postAuthorName } from "../utils/postAuthorName";
 import { FormattedName } from "../../framework/formattedDisplayName/FormattedName";
@@ -27,6 +29,8 @@ import { AttachmentShelf } from "./AttachmentShelf";
 import { ComposerAutocomplete, type ComposerAutocompleteHandle } from "./ComposerAutocomplete";
 import { EmojiRenderingTextarea } from "./EmojiRenderingTextarea";
 import { type ICompletion } from "../../../../element-web/apps/web/src/autocomplete/Autocompleter";
+
+import { type SendAsMenuHandle } from "../../framework/multiAccount/SendAsButton";
 
 interface Props {
     client: MatrixClient;
@@ -50,6 +54,8 @@ export function ReplyComposerDialog({
     // Haven: their formatted name in the title, when it's of the name the title shows.
     const author = postAuthorName(replyTargetEvent);
     const titleNameHtml = author.name === replyingToName ? author.html : undefined;
+    const { allowed } = useComposerPermission(client, room, "reply");
+    const accountMenu = useRef<SendAsMenuHandle>(null);
     const [body, setBody] = useState("");
     const [busy, setBusy] = useState(false);
     const [recorderSlot, setRecorderSlot] = useState<HTMLDivElement | null>(null);
@@ -82,7 +88,7 @@ export function ReplyComposerDialog({
     const handleSubmit = useCallback(
         async (e?: React.SyntheticEvent): Promise<void> => {
             e?.preventDefault();
-            if (!body.trim() && !attachment) return;
+            if ((!body.trim() && !attachment) || !allowed) return;
             setBusy(true);
             try {
                 await onReply(body.trim(), attachment?.file);
@@ -91,7 +97,7 @@ export function ReplyComposerDialog({
                 setBusy(false);
             }
         },
-        [body, attachment, onReply, onFinished],
+        [body, attachment, allowed, onReply, onFinished],
     );
 
     return (
@@ -170,8 +176,14 @@ export function ReplyComposerDialog({
                         <AttachmentShelf attachment={attachment} uploading={busy} onRemove={clearAttachment} />
                     )}
                     <div className="social_ComposeBox_recorderSlot" ref={setRecorderSlot} />
+                    {!allowed && (
+                        <p className="social_CannotPost">
+                            <CannotPostNotice room={room} kind="reply" menuRef={accountMenu} />
+                        </p>
+                    )}
                     <div className="social_ReplyDialog_actions">
-                        {!busy && (
+                        {!busy && <PostSendAsButton room={room} kind="reply" menuRef={accountMenu} />}
+                        {!busy && allowed && (
                             <PostComposerButtons
                                 room={room}
                                 addEmoji={(emoji) => {

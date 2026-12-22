@@ -28,6 +28,9 @@
 export interface PendingComposerDraft {
     body: string;
     file: File | null;
+    /** The account chosen to post as, and the room picked (postTarget.ts). */
+    account: string;
+    roomId: string;
 }
 
 let pendingDraft: PendingComposerDraft | null = null;

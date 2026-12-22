@@ -11,12 +11,13 @@ import { getProfileRoomLink, PROFILE_ROOM_LINK_CHANGED } from "./social-actions"
  *  the app (see PROFILE_ROOM_LINK_CHANGED), including from the separate React root Room Settings
  *  renders into. */
 export function useProfileRoomLink(client: MatrixClient, myUserId: string): string | null | undefined {
-    const [linkedRoomId, setLinkedRoomId] = useState<string | null | undefined>(undefined);
+    // Whose link it is, so that another user's is never given while the new one loads.
+    const [linked, setLinked] = useState<{ userId: string; roomId: string | null }>();
 
     useEffect(() => {
         let cancelled = false;
         void getProfileRoomLink(client, myUserId).then((id) => {
-            if (!cancelled) setLinkedRoomId(id);
+            if (!cancelled) setLinked({ userId: myUserId, roomId: id });
         });
         return () => {
             cancelled = true;
@@ -25,9 +26,9 @@ export function useProfileRoomLink(client: MatrixClient, myUserId: string): stri
 
     useDispatcher(defaultDispatcher, (payload) => {
         if (payload.action === PROFILE_ROOM_LINK_CHANGED) {
-            void getProfileRoomLink(client, myUserId).then(setLinkedRoomId);
+            void getProfileRoomLink(client, myUserId).then((id) => setLinked({ userId: myUserId, roomId: id }));
         }
     });
 
-    return linkedRoomId;
+    return linked?.userId === myUserId ? linked.roomId : undefined;
 }

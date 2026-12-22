@@ -62,6 +62,7 @@
         "go": "Go",
         "go_back": "Go back",
         "got_it": "Got it",
+        "hide": "Hide",
         "hide_advanced": "Hide advanced",
         "hold": "Hold",
         "ignore": "Ignore",
@@ -661,7 +662,7 @@
         "mode_plain": "Hide formatting",
         "mode_rich_text": "Show formatting",
         "no_perms_notice": "You do not have permission to post to this room",
-        "placeholder": "Send an unencrypted message…",
+        "placeholder_as": "Send a message as %(userId)s…",
         "placeholder_encrypted": "Send a message…",
         "placeholder_reply": "Send an unencrypted reply…",
         "placeholder_reply_encrypted": "Send a reply…",
@@ -3595,6 +3596,10 @@
             "collapse_reply_thread": "Collapse reply thread",
             "external_url": "Source URL",
             "find_pack": "Find Pack",
+            "find_pack_emoji_count": {
+                "one": "%(count)s emoji from this pack",
+                "other": "%(count)s emojis from this pack"
+            },
             "find_pack_favourite": "Favorite",
             "find_pack_gone": "This pack no longer exists.",
             "find_pack_not_joined": "You haven't joined this pack's room yet.",
@@ -3671,6 +3676,17 @@
         "m.file": {
             "error_decrypting": "Error decrypting attachment",
             "size_unknown": "Size unknown"
+        },
+        "m.gallery": {
+            "actions": "Gallery actions",
+            "collapse": "Show as a gallery",
+            "expand": "Show as separate messages",
+            "expand_posts": "Show as separate posts",
+            "files": {
+                "one": "%(count)s file",
+                "other": "%(count)s files"
+            },
+            "more": "+%(count)s More"
         },
         "m.image": {
             "error": "Unable to show image due to error",
@@ -3849,6 +3865,10 @@
             "add_reaction_prompt": "Add reaction",
             "custom_reaction_fallback_label": "Custom reaction",
             "dialog_find_pack": "Find the pack this reaction is from",
+            "dialog_tallied_by": {
+                "one": "%(count)s reaction tallied by %(name)s",
+                "other": "%(count)s reactions tallied by %(name)s"
+            },
             "dialog_title": "Reacted with %(shortName)s",
             "dialog_title_generic": "Reactions",
             "label": "%(reactors)s reacted with %(content)s",

@@ -19,6 +19,7 @@ import { createTestClient, mkEvent } from "test-utils";
 
 import {
     POST_COUNTS_EVENT_TYPE,
+    POST_COUNTS_SENDERS_EVENT_TYPE,
     baseEmoji,
     combinedCount,
     countNewerThan,
@@ -94,6 +95,34 @@ describe("postCounts", () => {
             mkCounts(post, BOT, { likes: 3 }, 2000),
             mkCounts(post, "@forger:example.org", { likes: 999 }, 3000),
         );
+        expect(getPostCounts(room, post.getId()!)?.likes).toBe(3);
+    });
+
+    it("goes by the senders the room names, rather than its bridge bots", async () => {
+        const named = "@fediverse:example.org";
+        const setSenders = (senders: unknown): void =>
+            room
+                .getLiveTimeline()
+                .getState(EventTimeline.FORWARDS)!
+                .setStateEvents([
+                    mkEvent({
+                        event: true,
+                        type: POST_COUNTS_SENDERS_EVENT_TYPE,
+                        room: ROOM_ID,
+                        user: named,
+                        skey: "",
+                        content: { senders },
+                    }),
+                ]);
+        const post = mkPost();
+        await aggregate(mkCounts(post, named, { likes: 5 }, 2000), mkCounts(post, BOT, { likes: 3 }, 3000));
+        expect(getPostCounts(room, post.getId()!)?.likes).toBe(3);
+        setSenders([named, 7, null]);
+        expect(getPostCounts(room, post.getId()!)).toMatchObject({ likes: 5, sender: named });
+        setSenders([]);
+        expect(getPostCounts(room, post.getId()!)).toBeUndefined();
+        // Not a list: as if it weren't there.
+        setSenders("@fediverse:example.org");
         expect(getPostCounts(room, post.getId()!)?.likes).toBe(3);
     });
 
@@ -204,7 +233,11 @@ describe("useMatrixReposters", () => {
         const client = createTestClient();
         const room = new Room("!profile:example.org", client, "@me:example.org");
         client.getRooms = () => [room];
-        const record = (sender: string, body = "https://matrix.to/#/!room:example.org/$orig"): MatrixEvent =>
+        const record = (
+            sender: string,
+            body = "https://matrix.to/#/!room:example.org/$orig",
+            profileId?: string,
+        ): MatrixEvent =>
             mkEvent({
                 event: true,
                 type: EventType.RoomMessage,
@@ -213,6 +246,7 @@ describe("useMatrixReposters", () => {
                 content: {
                     body,
                     "msgtype": "m.text",
+                    ...(profileId ? { "com.beeper.per_message_profile": { id: profileId } } : {}),
                     "org.matrix.msc4501.social.relates_to": {
                         rel_type: "org.matrix.msc4501.social.repost",
                         event_id: "$orig",
@@ -223,6 +257,19 @@ describe("useMatrixReposters", () => {
             });
         room.getLiveTimeline().addEvent(record("@a:example.org"), { toStartOfTimeline: false, addToState: false });
         room.getLiveTimeline().addEvent(record("@b:example.org"), { toStartOfTimeline: false, addToState: false });
+        // One person's repost sent out to two networks, back from each bridge's bot as them; and a
+        // bot's record naming someone by an ID that isn't a user ID, which counts as the bot.
+        const link = "https://matrix.to/#/!room:example.org/$orig";
+        for (const bot of ["@fediverse:example.org", "@nostr:example.org"]) {
+            room.getLiveTimeline().addEvent(record(bot, link, "@a:example.org"), {
+                toStartOfTimeline: false,
+                addToState: false,
+            });
+        }
+        room.getLiveTimeline().addEvent(record("@bluesky:example.org", link, "did:plc:abc"), {
+            toStartOfTimeline: false,
+            addToState: false,
+        });
         // A quote post, which the networks count under quotes instead.
         room.getLiveTimeline().addEvent(record("@q:example.org", "my take"), {
             toStartOfTimeline: false,
@@ -252,6 +299,11 @@ describe("useMatrixReposters", () => {
 
         const { result } = renderHook(() => useMatrixReposters(client, "$orig", [reaction, quoterReaction, other]));
 
-        expect([...result.current].sort()).toEqual(["@a:example.org", "@b:example.org", "@c:example.org"]);
+        expect([...result.current].sort()).toEqual([
+            "@a:example.org",
+            "@b:example.org",
+            "@bluesky:example.org",
+            "@c:example.org",
+        ]);
     });
 });

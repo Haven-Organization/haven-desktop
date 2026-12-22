@@ -30,20 +30,20 @@ interface Props {
 
 export function RepostDialog({ client, reposted, permalink, previewEvent, onFinished }: Props): JSX.Element {
     const handleSubmit = useCallback(
-        async (body: string, targetRoomId: string, file?: File): Promise<void> => {
+        async (poster: MatrixClient, body: string, targetRoomId: string, file?: File): Promise<void> => {
             // Sent blank, it's a plain repost: its body is a link to the post, as the Repost button's is.
             if (!body.trim() && !file) {
-                await sendRepost(client, targetRoomId, permalink, reposted);
+                await sendRepost(poster, targetRoomId, permalink, reposted, undefined, undefined, client);
                 return;
             }
             // A quote's words get the same markdown, emote and custom emoji handling as a post's.
             // A file's caption gets it from buildMediaMessageContent.
             if (file) {
-                await sendRepost(client, targetRoomId, body, reposted, file);
+                await sendRepost(poster, targetRoomId, body, reposted, file, undefined, client);
                 return;
             }
-            const formatted = applyMarkdownAndEmote(body, client, targetRoomId);
-            await sendRepost(client, targetRoomId, formatted.body, reposted, undefined, formatted);
+            const formatted = applyMarkdownAndEmote(body, poster, targetRoomId);
+            await sendRepost(poster, targetRoomId, formatted.body, reposted, undefined, formatted, client);
         },
         [client, reposted, permalink],
     );

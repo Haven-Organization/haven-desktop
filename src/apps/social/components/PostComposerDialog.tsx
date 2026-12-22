@@ -14,19 +14,20 @@
  * DO expect context (PostComposerButtons's MessageComposerButtons chain) get a real client.
  */
 
-import React, { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 
 import BaseDialog from "../../../../element-web/apps/web/src/components/views/dialogs/BaseDialog";
 import MatrixClientContext from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
-import { isProfileRoomType, isGroupRoomType } from "../utils/room-classifier";
-import { canPostIn } from "../utils/social-actions";
-import { useProfileRoomLink } from "../utils/useProfileRoomLink";
+import { usePostTarget } from "../utils/postTarget";
+import { FittedUserId } from "../../framework/multiAccount/FittedUserId";
 import { peekPendingRoomPick, clearPendingRoomPick } from "../utils/pendingRoomPick";
 import { peekPendingComposerDraft, setPendingComposerDraft, clearPendingComposerDraft } from "../utils/pendingComposerDraft";
 import { usePendingAttachment } from "../utils/postAttachment";
 import { handleComposerPaste } from "../utils/pasteFile";
 import { PostComposerButtons } from "./PostComposerButtons";
+import { PostAccountButton } from "./PostSendAsButton";
+import { PostTargetStatus } from "./PostTargetStatus";
 import { RoomPickerButton } from "./RoomPickerButton";
 import { AttachmentShelf } from "./AttachmentShelf";
 import { ComposerAutocomplete, type ComposerAutocompleteHandle } from "./ComposerAutocomplete";
@@ -52,6 +53,8 @@ interface Props {
      *  have. Only ever read once, on mount, same as initialBody - the user's own RoomPickerButton
      *  choice (explicitRoomId) always wins over this afterward. */
     initialRoomId?: string;
+    /** Posts as this account to start with; by default, the one that sends in initialRoomId. Read once. */
+    initialAccount?: string;
     /** Stages a file (e.g. one just dropped/pasted while the inline composer this dialog is
      *  standing in for was scrolled out of view) straight into this dialog's own attachment shelf
      *  on open, exactly as if the user had picked it here themselves. Only ever read once, on
@@ -67,8 +70,8 @@ interface Props {
     /** Lets it be sent with nothing written or attached (a quote post sent blank is a plain
      *  repost), with this as the send button's title while it's blank. */
     blankSendButtonTitle?: string;
-    /** `media` is the shelf's already-uploaded media (only ever when editing), when there's no new `file`. */
-    onSubmit: (body: string, targetRoomId: string, file?: File, media?: StagedMedia) => Promise<void>;
+    /** `poster` is the client to send with: the account chosen. `media` is the shelf's already-uploaded media (only ever when editing), when there's no new `file`. */
+    onSubmit: (poster: MatrixClient, body: string, targetRoomId: string, file?: File, media?: StagedMedia) => Promise<void>;
     onFinished: (sent?: boolean) => void;
 }
 
@@ -81,6 +84,7 @@ export function PostComposerDialog({
     extraContent,
     initialBody,
     initialRoomId,
+    initialAccount,
     initialFile,
     fixedRoomId,
     initialMedia,
@@ -88,50 +92,35 @@ export function PostComposerDialog({
     onFinished,
 }: Props): JSX.Element {
     const editing = fixedRoomId !== undefined;
-    const myUserId = client.getUserId() ?? "";
 
-    const postableRooms = useMemo(() => {
-        return client.getRooms().filter((r) => {
-            const type = r.currentState.getStateEvents("m.room.create", "")?.getContent()?.type;
-            if (!isProfileRoomType(type) && !isGroupRoomType(type)) return false;
-            return canPostIn(r, myUserId);
-        });
-    }, [client, myUserId]);
+    // Set just before onFinished on a real close (submitted or cancelled) - distinguishes that from
+    // the fake unmount while another dialog (the room picker, say) is open over this one, since both
+    // look identical to React (a plain unmount) but need opposite handling: a real close should clear
+    // the bridges so a later, unrelated Post/Quote-post open doesn't inherit a stale draft; the fake
+    // unmount should stash one so the *next* instance (mounted once that dialog closes) can recover it.
+    const isClosingRef = useRef(false);
 
-    // The profile room is always whatever room org.matrix.msc4501.social.profile_room_id names on
-    // the user's own profile (see useProfileRoomLink) - no local guessing while it's still
-    // resolving, since a user can genuinely have more than one room that locally looks like
-    // "theirs" with no reliable way to tell which one the real link will resolve to.
-    const profileRoomId = useProfileRoomLink(client, myUserId);
-    const myProfileRoom = useMemo(() => {
-        if (!profileRoomId) return null; // still loading (undefined) or confirmed unlinked (null)
-        return postableRooms.find((r) => r.roomId === profileRoomId) ?? null;
-    }, [postableRooms, profileRoomId]);
+    // Who posts, and where (postTarget.ts). This component gets fully remounted with fresh state
+    // every time RoomPickerButton opens/closes its own nested RoomPickerModal (see pendingRoomPick.ts
+    // for why), so the account and room chosen so far come back from the draft, and a room just
+    // picked from the bridge: the plain onChange callback below fires too late, on the
+    // already-unmounted previous instance. Without a draft, a pick is left over from another composer.
+    const target = usePostTarget(client, {
+        account: peekPendingComposerDraft()?.account ?? initialAccount,
+        roomId:
+            fixedRoomId ??
+            (peekPendingComposerDraft() && (peekPendingRoomPick() ?? peekPendingComposerDraft()!.roomId)) ??
+            initialRoomId,
+        isComingBack: () => !isClosingRef.current,
+    });
+    const targetRoomId = target.roomId;
+    const targetRoom = editing ? client.getRoom(fixedRoomId) : target.room;
+    // An edit goes out as the account that sent the post, whoever sends in the room now.
+    const poster = editing ? client : target.blocked ? undefined : target.client;
 
-    // A derived value (not frozen state computed once at mount) so it tracks myProfileRoom as
-    // profileRoomId resolves - see FeedPane's own identical explicitRoomId/selectedRoomId split in
-    // SocialHomeView.tsx. explicitRoomId is only ever set by the user's own dropdown choice below;
-    // until they do, this always reflects the real link once it resolves, rather than staying
-    // stuck on whatever postableRooms[0] fallback happened to show at the moment this dialog first
-    // opened.
-    // Lazy initializer, not a plain useState(""): this component gets fully remounted with fresh
-    // state every time RoomPickerButton opens/closes its own nested RoomPickerModal (see
-    // pendingRoomPick.ts for why) - reading the bridge here is what makes the freshly-mounted
-    // instance actually reflect the room that was just picked, since the plain onChange callback
-    // below fires too late, on the already-unmounted previous instance.
-    const [explicitRoomId, setExplicitRoomId] = useState(() => fixedRoomId ?? peekPendingRoomPick() ?? initialRoomId ?? "");
-
-    // Only clears on this dialog's own real close (submitted or cancelled) - not on the fake
-    // unmount above, since nothing has had a chance to re-set the bridge in between those two
-    // cases. Prevents a later, unrelated fresh Post/Quote-post open from inheriting a stale pick.
+    // Only clears on this dialog's own unmount - nothing has had a chance to set the bridge again
+    // by then. Prevents a later, unrelated fresh Post/Quote-post open from inheriting a stale pick.
     useEffect(() => clearPendingRoomPick, []);
-    // postableRooms[0] is only a reasonable fallback once profileRoomId is *confirmed* absent
-    // (null) - while it's still resolving (undefined), falling back to it too showed whatever
-    // unrelated profile/group room happened to be first in postableRooms (e.g. a since-unlinked
-    // old profile room, still joined) for the brief moment before the real link landed, flashing
-    // its avatar/name before snapping to "Your Profile" - not just "no room selected yet".
-    const targetRoomId =
-        explicitRoomId || myProfileRoom?.roomId || (profileRoomId === null ? postableRooms[0]?.roomId : undefined) || "";
     // A pending draft (see pendingComposerDraft.ts) always wins over initialBody/initialFile - it
     // reflects an in-progress edit from immediately before the room-picker remount, strictly more
     // recent than whatever this dialog was originally opened with.
@@ -200,18 +189,21 @@ export function PostComposerDialog({
     useEffect(() => {
         attachmentRef.current = attachment;
     });
-    // Set just before onFinished on a real close (submitted or cancelled) - distinguishes that
-    // from the room-picker's fake unmount below, since both look identical to React (a plain
-    // unmount) but need opposite handling: a real close should clear the bridge so a later,
-    // unrelated Post/Quote-post open doesn't inherit a stale draft; the fake unmount should stash
-    // one so the *next* instance (mounted moments later once the picker closes) can recover it.
-    const isClosingRef = useRef(false);
+    const targetRef = useRef(target);
+    useEffect(() => {
+        targetRef.current = target;
+    });
     useEffect(() => {
         return () => {
             if (isClosingRef.current) {
                 clearPendingComposerDraft();
             } else {
-                setPendingComposerDraft({ body: bodyRef.current, file: attachmentRef.current?.file ?? null });
+                setPendingComposerDraft({
+                    body: bodyRef.current,
+                    file: attachmentRef.current?.file ?? null,
+                    account: targetRef.current.account,
+                    roomId: targetRef.current.pickedRoomId,
+                });
             }
         };
     }, []);
@@ -230,16 +222,11 @@ export function PostComposerDialog({
         async (e?: React.SyntheticEvent): Promise<void> => {
             e?.preventDefault();
             const blank = !body.trim() && !attachment && !media;
-            if ((blank && blankSendButtonTitle === undefined) || !targetRoomId) return;
-            // Same guard as FeedPane's handleFeedPost in SocialHomeView.tsx: without an explicit
-            // user choice, targetRoomId falls back to postableRooms[0] while the real
-            // profile_room_id link is still resolving, not necessarily the user's own profile
-            // room. Block sending rather than risk silently posting to the wrong room.
-            if (!explicitRoomId && profileRoomId === undefined) return;
+            if ((blank && blankSendButtonTitle === undefined) || !targetRoomId || !poster) return;
             setBusy(true);
             setError(null);
             try {
-                await onSubmit(body.trim(), targetRoomId, attachment?.file, attachment ? undefined : (media ?? undefined));
+                await onSubmit(poster, body.trim(), targetRoomId, attachment?.file, attachment ? undefined : (media ?? undefined));
                 isClosingRef.current = true;
                 onFinished(true);
             } catch (err: unknown) {
@@ -247,17 +234,27 @@ export function PostComposerDialog({
                 setBusy(false);
             }
         },
-        [body, targetRoomId, explicitRoomId, profileRoomId, attachment, media, blankSendButtonTitle, onSubmit, onFinished],
+        [body, targetRoomId, poster, attachment, media, blankSendButtonTitle, onSubmit, onFinished],
     );
 
-    const targetRoom = targetRoomId ? client.getRoom(targetRoomId) : null;
     const isBlank = !body.trim() && !attachment && !media;
 
     return (
         <MatrixClientContext.Provider value={client}>
             <BaseDialog
                 className="social_PostComposerDialog"
-                title={title}
+                title={
+                    <>
+                        {title}
+                        {!editing && target.account !== client.getUserId() && (
+                            <FittedUserId
+                                className="social_PostComposerDialog_account"
+                                before="as "
+                                userId={target.account}
+                            />
+                        )}
+                    </>
+                }
                 hasCancel
                 onFinished={() => {
                     isClosingRef.current = true;
@@ -331,29 +328,30 @@ export function PostComposerDialog({
                     {extraContent}
                     {error && <p className="social_Error">{error}</p>}
                     <div className="social_ComposeBox_recorderSlot" ref={setRecorderSlot} />
+                    {!editing && <PostTargetStatus target={target} />}
                     <div className="social_PostComposerDialog_footer">
+                        {!editing && !busy && <PostAccountButton target={target} />}
                         {!editing && (
                             <div className="social_ComposeBox_roomPicker">
                                 <span className="social_ComposeBox_label">Post to:</span>
                                 <RoomPickerButton
                                     client={client}
-                                    value={targetRoomId}
-                                    myProfileRoomId={myProfileRoom?.roomId}
-                                    onChange={setExplicitRoomId}
+                                    account={target.account}
+                                    room={target.room}
+                                    isProfile={target.isProfile}
+                                    onChange={target.setRoomId}
                                 />
                             </div>
                         )}
-                        {targetRoom && !busy && (
+                        {targetRoom && poster && !busy && (
                             <PostComposerButtons
+                                key={`${target.account} ${targetRoomId}`}
                                 room={targetRoom}
                                 addEmoji={(emoji) => {
                                     setBody((b) => b + emoji);
                                     return true;
                                 }}
-                                canSubmit={
-                                    (!isBlank || blankSendButtonTitle !== undefined) &&
-                                    (!!explicitRoomId || profileRoomId !== undefined)
-                                }
+                                canSubmit={!isBlank || blankSendButtonTitle !== undefined}
                                 editing={editing}
                                 onSubmit={() => void handleSubmit()}
                                 sendButtonTitle={(isBlank && blankSendButtonTitle) || sendButtonTitle}

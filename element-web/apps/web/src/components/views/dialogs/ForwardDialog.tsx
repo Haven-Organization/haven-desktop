@@ -69,6 +69,7 @@ import StyledCheckbox from "../elements/StyledCheckbox";
 import { forwardExtraKeys, withoutKeys } from "../../../utils/forwardExtras";
 import { SOCIAL_CHAT_KEY } from "../../../../../../../src/apps/social/utils/socialChat";
 import { withImageSourcePacksForForward } from "../../../utils/imageSourcePacks";
+import { maySenderSend } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 
 const AVATAR_SIZE = 30;
 
@@ -140,7 +141,7 @@ const Entry: React.FC<IEntryProps<any>> = ({ room, type, content, matrixClient: 
     let icon;
     if (sendState === SendState.CanSend) {
         className = "mx_ForwardList_canSend";
-        if (!room.maySendMessage()) {
+        if (!maySenderSend(cli, room)) {
             disabled = true;
             title = _t("forward|no_perms_title");
         }
@@ -376,11 +377,12 @@ const ForwardDialog: React.FC<IProps> = ({
 
     const [includeBody, setIncludeBody] = useState(!(showAttachmentToggle && initialOmitBody));
     const [includeAttachment, setIncludeAttachment] = useState(true);
-    // Haven: the extra data that travels with the message (forwardExtraKeys), sent unless "Other"
-    // is unticked. Independent of the other two: the file's own information always goes with it.
+    // Haven: the extra data that travels with the message (forwardExtraKeys), sent only when "Other"
+    // is ticked, which it isn't to begin with. Independent of the other two: the file's own
+    // information always goes with it.
     const extraKeys = useMemo(() => forwardExtraKeys(type, content), [type, content]);
     const showOtherToggle = extraKeys.length > 0;
-    const [includeOther, setIncludeOther] = useState(true);
+    const [includeOther, setIncludeOther] = useState(false);
     const onToggleOther = (): void => setIncludeOther((include) => !include);
 
     const onToggleBody = (): void => {

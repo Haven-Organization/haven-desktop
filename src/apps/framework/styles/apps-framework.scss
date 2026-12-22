@@ -1539,6 +1539,22 @@
     }
 }
 
+// The link to it when another account may send (multiAccount/OtherAccountLink.tsx)
+.haven_OtherAccountLink {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-style: normal;
+    text-align: start;
+    color: var(--cpd-color-text-link-external);
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
 // An app's remembered permissions in Settings > Apps
 .haven_AppPermissions {
     display: flex;
@@ -1572,4 +1588,229 @@
         margin: var(--cpd-space-1x) 0 0;
         padding-left: var(--cpd-space-5x);
     }
+}
+
+// ---------------------------------------------------------------------------
+// Galleries (framework/gallery): the pictures and videos of one message, or of several in a row
+// ---------------------------------------------------------------------------
+
+.haven_GalleryGrid {
+    display: grid;
+    // Six columns, so that rows of one, two and three tiles all line up at the edges.
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+    width: 550px;
+    max-width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+
+    // One large beside two small
+    &[data-tiles="3"] {
+        aspect-ratio: 11 / 7;
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+
+        .haven_GalleryTile {
+            aspect-ratio: auto;
+            grid-column: span 2;
+
+            &:first-child {
+                grid-column: span 4;
+                grid-row: span 2;
+            }
+        }
+    }
+
+    &[data-tiles="4"] .haven_GalleryTile {
+        aspect-ratio: 11 / 7;
+    }
+}
+
+.haven_GalleryTile {
+    position: relative;
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    cursor: pointer;
+    background: var(--cpd-color-bg-subtle-secondary);
+    color: var(--cpd-color-text-primary);
+
+    &:focus-visible {
+        outline: 2px solid var(--cpd-color-border-focused);
+        outline-offset: -2px;
+    }
+
+    > img,
+    > video {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        object-fit: cover;
+        border-radius: 0;
+    }
+}
+
+.haven_GalleryTile_of1 {
+    grid-column: span 6;
+    aspect-ratio: 2;
+}
+
+.haven_GalleryTile_of2 {
+    grid-column: span 3;
+    aspect-ratio: 1;
+}
+
+.haven_GalleryTile_of3 {
+    grid-column: span 2;
+    aspect-ratio: 1;
+}
+
+.haven_GalleryTile_icon {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 28px;
+    height: 28px;
+    transform: translate(-50%, -50%);
+}
+
+// These sit on top of the picture, so they don't follow the theme.
+.haven_GalleryTile_play {
+    box-sizing: border-box;
+    width: 48px;
+    height: 48px;
+    padding: 12px;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 60%);
+    color: #fff;
+}
+
+.haven_GalleryTile_gif,
+.haven_GalleryTile_reactions {
+    position: absolute;
+    left: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font: var(--cpd-font-body-xs-semibold);
+}
+
+.haven_GalleryTile_gif {
+    top: 6px;
+}
+
+.haven_GalleryTile_reactions {
+    bottom: 6px;
+
+    img {
+        width: 16px;
+        height: 16px;
+        object-fit: contain;
+    }
+}
+
+.haven_GalleryTile_more {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 60%);
+    color: #fff;
+    font: var(--cpd-font-heading-md-semibold);
+}
+
+.haven_GalleryBody .haven_GalleryFile {
+    margin-top: var(--cpd-space-1x);
+}
+
+.mx_AccessibleButton.haven_MediaGroupToggle {
+    display: block;
+    width: fit-content;
+    margin-top: var(--cpd-space-1x);
+    font: var(--cpd-font-body-sm-regular);
+}
+
+// As a message's own bar looks
+.haven_MediaGroupActionBar {
+    display: inline-flex;
+    gap: var(--cpd-space-0-5x);
+    border-radius: 8px;
+    background-color: var(--cpd-color-bg-canvas-default);
+    border: var(--cpd-border-width-1) solid var(--cpd-color-border-disabled);
+
+    button {
+        align-items: center;
+        justify-content: center;
+        block-size: 28px;
+        inline-size: 28px;
+        min-block-size: 0;
+        margin: 3px;
+        padding: 0;
+        border-radius: 6px;
+        color: var(--cpd-color-icon-secondary);
+
+        &:hover {
+            background-color: var(--cpd-color-bg-subtle-secondary);
+        }
+    }
+}
+
+.haven_MediaGroup_collapse {
+    // In line with the messages above it
+    padding-inline-start: 64px;
+    padding-bottom: var(--cpd-space-1x);
+}
+
+// Multiple accounts: Room Settings' account selector (multiAccount/ManageAsSelector.tsx)
+.haven_ManageAsSelector {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-2x);
+    margin-block-end: var(--cpd-space-4x);
+}
+
+.haven_ManageAsSelector_label {
+    font: var(--cpd-font-body-md-semibold);
+    color: var(--cpd-color-text-secondary);
+}
+
+.haven_ManageAsSelector_button {
+    display: flex;
+    align-items: center;
+    gap: var(--cpd-space-2x);
+    padding: var(--cpd-space-1x) var(--cpd-space-2x) var(--cpd-space-1x) var(--cpd-space-1x);
+    border: 1px solid var(--cpd-color-border-interactive-secondary);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--cpd-color-text-primary);
+    font: var(--cpd-font-body-md-medium);
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--cpd-color-border-interactive-hovered);
+        background: var(--cpd-color-bg-subtle-secondary);
+    }
+
+    .haven_AccountMenuRow_userId {
+        margin-inline-end: 0;
+    }
+
+    svg {
+        color: var(--cpd-color-icon-secondary);
+    }
+}
+
+// The tabs are placed at a fixed distance from the top: below the selector when it's there.
+.mx_RoomSettingsDialog:has(> .haven_ManageAsSelector) .mx_TabbedView {
+    top: 140px;
 }

@@ -41,6 +41,7 @@ import { getSenderName } from "./utils/event/getSenderName";
 import PosthogTrackers from "./PosthogTrackers.ts";
 import { ElementCallEventType } from "./call-types.ts";
 import Spoiler from "./components/views/elements/Spoiler.tsx";
+import { getGalleryItems, isGalleryMsgtype } from "../../../../src/apps/framework/gallery/galleryContent";
 
 function getRoomMemberDisplayname(client: MatrixClient, event: MatrixEvent, userId = event.getSender()): string {
     const roomId = event.getRoomId();
@@ -420,6 +421,9 @@ function textForMessageEvent(ev: MatrixEvent, client: MatrixClient): (() => stri
 
         if (ev.getContent().msgtype === MsgType.Emote) {
             message = "* " + senderDisplayName + " " + message;
+        } else if (isGalleryMsgtype(ev.getContent().msgtype) && !message) {
+            // Haven: a gallery without a caption has no text of its own
+            message = senderDisplayName + ": " + _t("timeline|m.gallery|files", { count: getGalleryItems(ev).length });
         } else if (ev.getContent().msgtype === MsgType.Image) {
             message = _t("timeline|m.image|sent", { senderDisplayName });
         } else if (ev.getType() == EventType.Sticker) {

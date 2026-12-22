@@ -97,6 +97,52 @@ export function getImageSourcePackRefs(mxEvent: MatrixEvent): ImageSourcePackRef
     return Object.values(map as Record<string, ImageSourcePackRef>);
 }
 
+/** A pack an event's images came from, and which of them did. */
+export interface ImageSourcePackGroup {
+    ref: ImageSourcePackRef;
+    images: { mxcUrl: string; shortcode: string }[];
+}
+
+/** A reference as an event gave it, or undefined if it isn't one: anyone can send anything. */
+function parsePackRef(value: unknown): ImageSourcePackRef | undefined {
+    if (!value || typeof value !== "object") return undefined;
+    const { room_id: roomId, state_key: stateKey, shortcode, via } = value as Record<string, unknown>;
+    if (typeof roomId !== "string" || !roomId || typeof stateKey !== "string") return undefined;
+    return {
+        room_id: roomId,
+        state_key: stateKey,
+        shortcode: typeof shortcode === "string" ? shortcode : "",
+        ...(Array.isArray(via) ? { via: via.filter((server) => typeof server === "string") } : {}),
+    };
+}
+
+/**
+ * Haven: an event's MSC4459 references by pack, in the order the packs' images appear in it, for
+ * FindPackDialog. With `onlyMxcUrl`, just the pack that image came from (an emoji that was
+ * right-clicked), or nothing if the event doesn't say.
+ */
+export function getImageSourcePackGroups(mxEvent: MatrixEvent, onlyMxcUrl?: string): ImageSourcePackGroup[] {
+    const content = mxEvent.getContent();
+    const map = content[IMAGE_SOURCE_PACKS_KEY];
+    if (!map || typeof map !== "object") return [];
+    const refs = new Map(Object.entries(map as Record<string, unknown>));
+    const mxcs = onlyMxcUrl
+        ? [onlyMxcUrl]
+        : // The map's own order means nothing: servers may sort it.
+          new Set([...packImagesIn(mxEvent.getType(), content).filter((mxc) => refs.has(mxc)), ...refs.keys()]);
+
+    const groups = new Map<string, ImageSourcePackGroup>();
+    for (const mxcUrl of mxcs) {
+        const ref = parsePackRef(refs.get(mxcUrl));
+        if (!ref) continue;
+        const key = JSON.stringify([ref.room_id, ref.state_key]);
+        const group = groups.get(key) ?? { ref, images: [] };
+        group.images.push({ mxcUrl, shortcode: ref.shortcode });
+        groups.set(key, group);
+    }
+    return [...groups.values()];
+}
+
 /** The pack images in an event's content: a sticker's image and the custom emoji in its HTML. */
 function packImagesIn(type: string, content: Record<string, unknown>): string[] {
     const mxcs = new Set<string>();

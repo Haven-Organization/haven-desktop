@@ -47,6 +47,12 @@ import {
     renderMBody,
 } from "./MBodyFactory";
 import { TextualBodyFactory } from "./TextualBodyFactory";
+import {
+    GALLERY_MSGTYPE,
+    GALLERY_MSGTYPE_UNSTABLE,
+} from "../../../../../../../src/apps/framework/gallery/galleryContent";
+import { GalleryBody, MediaGroupBody } from "../../../../../../../src/apps/framework/gallery/GalleryBody";
+import { MediaGroupContext } from "../../../../../../../src/apps/framework/gallery/mediaGroups";
 
 // onMessageAllowed is handled internally
 interface IProps extends Omit<IBodyProps, "onMessageAllowed" | "mediaEventHelper"> {
@@ -77,6 +83,9 @@ const baseBodyTypes = new Map<string, React.ComponentType<IBodyProps>>([
     [MsgType.File, (props: IBodyProps) => renderMBody(props, FileBodyFactory)!],
     [MsgType.Audio, MVoiceOrAudioBody],
     [MsgType.Video, VideoBodyFactory],
+    // Haven: MSC4274 galleries. Wrapped, as GalleryBody uses this file too.
+    [GALLERY_MSGTYPE, (props: IBodyProps) => <GalleryBody {...props} />],
+    [GALLERY_MSGTYPE_UNSTABLE, (props: IBodyProps) => <GalleryBody {...props} />],
 ]);
 const baseEvTypes = new Map<string, React.ComponentType<IBodyProps>>([
     [EventType.Sticker, MStickerBody],
@@ -104,6 +113,10 @@ function UnknownBody({ mxEvent, ref }: IBodyProps): JSX.Element {
 }
 
 export default class MessageEvent extends React.Component<IProps> implements IMediaBody, IOperableEventTile {
+    // Haven: set when this message is shown together with the ones after it
+    public static contextType = MediaGroupContext;
+    declare public context: React.ContextType<typeof MediaGroupContext>;
+
     private body = createRef<React.Component | IOperableEventTile>();
     private mediaHelper?: MediaEventHelper;
     private bodyTypes = new Map<string, React.ComponentType<IBodyProps>>(baseBodyTypes.entries());
@@ -293,6 +306,10 @@ export default class MessageEvent extends React.Component<IProps> implements IMe
                 (BodyType === MStickerBody && !this.validateStickerMimetype(content))
             ) {
                 BodyType = this.bodyTypes.get(MsgType.File)!;
+            }
+
+            if (this.context?.events[0] === this.props.mxEvent) {
+                BodyType = MediaGroupBody;
             }
 
             // Haven: a game file (webxdc, or Flash when the build has Ruffle) plays where it's posted.

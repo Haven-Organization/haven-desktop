@@ -26,6 +26,7 @@ import {
 import { addTextToComposerRTL } from "./__mocks__/composer.ts";
 
 import MessageComposer from "./MessageComposer";
+import * as sendAs from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 import MatrixClientContext from "../../../contexts/MatrixClientContext";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import ResizeNotifier from "../../../utils/ResizeNotifier";
@@ -137,12 +138,12 @@ describe("MessageComposer", () => {
 
         it("Renders a SendMessageComposer and MessageComposerButtons by default", () => {
             wrapAndRender({ room });
-            expect(screen.getByLabelText("Send an unencrypted message…")).toBeInTheDocument();
+            expect(screen.getByLabelText("Send a message…")).toBeInTheDocument();
         });
 
         it("Does not render a SendMessageComposer or MessageComposerButtons when user has no permission", () => {
             wrapAndRender({ room }, false);
-            expect(screen.queryByLabelText("Send an unencrypted message…")).not.toBeInTheDocument();
+            expect(screen.queryByLabelText("Send a message…")).not.toBeInTheDocument();
             expect(screen.getByText("You do not have permission to post to this room")).toBeInTheDocument();
         });
 
@@ -162,7 +163,7 @@ describe("MessageComposer", () => {
                 }),
             );
 
-            expect(screen.queryByLabelText("Send an unencrypted message…")).not.toBeInTheDocument();
+            expect(screen.queryByLabelText("Send a message…")).not.toBeInTheDocument();
             expect(screen.getByText("This room has been replaced and is no longer active.")).toBeInTheDocument();
         });
 
@@ -344,7 +345,14 @@ describe("MessageComposer", () => {
         describe("when not replying to an event", () => {
             it("should pass the expected placeholder to SendMessageComposer", () => {
                 wrapAndRender({ room });
-                expect(screen.getByLabelText("Send an unencrypted message…")).toBeInTheDocument();
+                expect(screen.getByLabelText("Send a message…")).toBeInTheDocument();
+            });
+
+            it("says which account it sends as, when that isn't the primary", () => {
+                vi.spyOn(sendAs, "getSender").mockReturnValue("@other:example.org");
+                wrapAndRender({ room });
+                expect(screen.getByLabelText("Send a message as @other:example.org…")).toBeInTheDocument();
+                vi.mocked(sendAs.getSender).mockRestore();
             });
 
             it("and an e2e status it should pass the expected placeholder to SendMessageComposer", () => {

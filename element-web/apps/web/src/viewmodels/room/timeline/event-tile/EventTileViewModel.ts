@@ -129,6 +129,8 @@ export interface EventTileDisplayInput {
     isLast?: boolean;
     /** Whether the tile is the last event in its section. */
     isLastInSection?: boolean;
+    /** Haven: the scroll tokens of a tile that shows several events, comma-separated. */
+    scrollTokens?: string;
     /** Whether the tile is being rendered in contextual mode. */
     isContextual?: boolean;
 }
@@ -669,10 +671,12 @@ export class EventTileViewModel extends BaseViewModel<EventTileViewModelRenderSt
             eventTs: event.eventTs,
             threadReplyEventTs: timestamp.threadReplyEventTs,
         });
-        const scrollToken = getScrollToken({
-            eventId: event.eventId,
-            isLocalEcho: event.isLocalEcho,
-        });
+        const scrollToken =
+            display.scrollTokens ??
+            getScrollToken({
+                eventId: event.eventId,
+                isLocalEcho: event.isLocalEcho,
+            });
         const rootState: EventTileRootSnapshot["state"] = {
             isOwnEvent: footer.isOwnEvent,
             hasReply: event.hasReplyChain,

@@ -48,7 +48,9 @@ import {
     plainRepostContent,
     type RelatedPost,
 } from "./postFallback";
-import { canPostAtRoot } from "./socialChat";
+import { canPostAtRoot, mayUserSend } from "./socialChat";
+import { getPostSender, getSender, isAccountInRoom } from "../../framework/multiAccount/sendAs";
+import { getSecondaryClient } from "../../framework/multiAccount/secondarySync";
 import { getPerMessageProfile } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
 
 /** Dispatched whenever the user's MSC4501 profile_room_id link is set or cleared, so any mounted
@@ -450,18 +452,19 @@ function postsAreRoomMessages(): boolean {
     return currentPostEventType() === "m.room.message";
 }
 
+/** Haven: whether `userId` may reply in a room the user has joined: its power levels let them send there. */
+export function canReplyIn(room: Room, userId: string): boolean {
+    return room.getMyMembership() === KnownMembership.Join && mayUserSend(room, currentPostEventType(), userId);
+}
+
 /**
  * Haven: whether you can post in a room - you've joined it and its power levels let you send the
  * event type a post goes out as. Following someone joins their profile room, which usually only
  * its owner can post in, so being a member isn't enough.
  */
 export function canPostIn(room: Room, userId: string): boolean {
-    return (
-        room.getMyMembership() === KnownMembership.Join &&
-        room.currentState.maySendEvent(currentPostEventType(), userId) &&
-        // Who may post at the top level, rather than only chat (socialChat.ts).
-        canPostAtRoot(room, userId)
-    );
+    // Who may post at the top level, rather than only chat (socialChat.ts).
+    return canReplyIn(room, userId) && canPostAtRoot(room, userId);
 }
 
 /**
@@ -496,7 +499,11 @@ function discardUnsentEvent(client: MatrixClient, roomId: string, txnId: string,
             // getPendingEvents throws when the client doesn't keep pending events apart.
         }
     }
-    if (unsent?.status === EventStatus.NOT_SENT) client.cancelPendingEvent(unsent);
+    if (unsent?.status !== EventStatus.NOT_SENT) return;
+    // Another of the user's accounts keeps the copy of what it failed to send (multiAccount/).
+    const sender = unsent.getSender();
+    const owner = sender && sender !== client.getUserId() ? getSecondaryClient(sender) : undefined;
+    (owner ?? client).cancelPendingEvent(unsent);
 }
 
 /**
@@ -516,7 +523,7 @@ export async function sendPost(
         : formattedBody
           ? { body, msgtype, format: "org.matrix.custom.html", formatted_body: formattedBody }
           : { body, msgtype, format: "plain" };
-    attachMentions(content, client.getUserId());
+    attachMentions(content, getPostSender(client, roomId));
     await sendPostEvent(client, roomId, content);
 }
 
@@ -567,7 +574,7 @@ export async function sendComment(
           ? { body, msgtype, format: "org.matrix.custom.html", formatted_body: formattedBody }
           : { body, msgtype };
     // Only here, not on the profile cross-post below, so a mentioned user is notified once.
-    attachMentions(content, client.getUserId());
+    attachMentions(content, getSender(client, roomId));
     content["m.relates_to"] = {
         "rel_type": "m.thread",
         "event_id": rootEventId,
@@ -603,9 +610,12 @@ async function crossPostReply(
     body: string,
     formattedBody?: string,
 ): Promise<void> {
-    const myUserId = client.getSafeUserId();
-    const profileRoomId = await getProfileRoomLink(client, myUserId);
+    const replier = getSender(client, roomId);
+    const profileRoomId = await getProfileRoomLink(client, replier);
     if (!profileRoomId || profileRoomId === roomId) return;
+    // Another of the user's accounts replied: only in its own name, so only where it's the one that
+    // sends in its profile room.
+    if (replier !== client.getUserId() && getSender(client, profileRoomId) !== replier) return;
 
     const parentEvent = client.getRoom(roomId)?.findEventById(parentEventId);
     if (!parentEvent) return;
@@ -679,6 +689,9 @@ export interface RepostContent {
  * this to optimistically show itself as reposted (and bump its own count) even when it didn't,
  * since the real reaction-based count can never reflect a repost sent this way and the boost post
  * itself still genuinely happened.
+ *
+ * `viewer` is the client the post was seen with, when `client` is another of the user's accounts
+ * (postTarget.ts), which may not have its room.
  */
 export async function sendRepost(
     client: MatrixClient,
@@ -687,8 +700,9 @@ export async function sendRepost(
     reposted: RepostContent,
     file?: File,
     formatted?: { formattedBody?: string; isEmote?: boolean },
+    viewer: MatrixClient = client,
 ): Promise<{ reactionSent: boolean }> {
-    const via = roomViaFor(client, reposted.room_id);
+    const via = roomViaFor(viewer, reposted.room_id);
     const related: RelatedPost = { ...reposted, via };
     const relation: Record<string, unknown> = {
         rel_type: MSC4501_REL_TYPE_REPOST,
@@ -724,7 +738,7 @@ export async function sendRepost(
         if (!isPlainRepost && postsAreRoomMessages()) addQuoteFallback(content, related);
     }
     await sendPostEvent(client, targetRoomId, content);
-    void sendPostReadReceipt(client, reposted.room_id, reposted.event_id);
+    void sendPostReadReceipt(viewer, reposted.room_id, reposted.event_id);
 
     // Haven: skip the attempt outright when we already know it can't succeed - a repost/quote-post
     // of a post in a room we're only peeking (not joined), reachable via a profile viewed without
@@ -736,7 +750,14 @@ export async function sendRepost(
     // network request every single time from a room we're not in is easy to just not make. The
     // try/catch stays for the cases this check can't rule out (rate limits, a membership change
     // mid-request, etc.) - the MSC explicitly allows the count to simply not increment either way.
-    if (client.getRoom(reposted.room_id)?.getMyMembership() !== KnownMembership.Join) {
+    const repostedRoom = viewer.getRoom(reposted.room_id);
+    if (repostedRoom?.getMyMembership() !== KnownMembership.Join) return { reactionSent: false };
+    // Another account reacts only where it's known to be, and not in an encrypted room, which it
+    // would have to be syncing to know that it is one.
+    if (
+        client !== viewer &&
+        (repostedRoom.hasEncryptionStateEvent() || !isAccountInRoom(viewer, client.getSafeUserId(), reposted.room_id))
+    ) {
         return { reactionSent: false };
     }
     try {

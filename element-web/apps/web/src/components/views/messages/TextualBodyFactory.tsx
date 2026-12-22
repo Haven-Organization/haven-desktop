@@ -41,6 +41,7 @@ import { UrlPreviewMediaGroupViewModel } from "../../../viewmodels/message-body/
 import { EditMessageComposerWrapper } from "../rooms/EditMessageComposerWrapper";
 import { ModuleApi } from "../../../modules/Api";
 import { RichEmbed, useRichEmbedResolver } from "./RichEmbed";
+import { isGalleryMsgtype } from "../../../../../../../src/apps/framework/gallery/galleryContent";
 import {
     getTranslatableText,
     MessageTranslation,
@@ -57,7 +58,10 @@ function getTextualBodyClassName(msgtype: MsgType | undefined): string {
         return "mx_MEmoteBody mx_EventTile_content";
     }
 
-    if ([MsgType.Image, MsgType.File, MsgType.Audio, MsgType.Video].includes(msgtype as MsgType)) {
+    if (
+        [MsgType.Image, MsgType.File, MsgType.Audio, MsgType.Video].includes(msgtype as MsgType) ||
+        isGalleryMsgtype(msgtype)
+    ) {
         return "mx_MTextBody mx_EventTile_caption";
     }
 

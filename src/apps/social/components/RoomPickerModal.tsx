@@ -25,6 +25,7 @@ import { AutoHideScrollbar } from "@element-hq/web-shared-components";
 import BaseDialog from "../../../../element-web/apps/web/src/components/views/dialogs/BaseDialog";
 import MatrixClientContext from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import AccessibleButton from "../../../../element-web/apps/web/src/components/views/elements/AccessibleButton";
+import RoomAvatar from "../../../../element-web/apps/web/src/components/views/avatars/RoomAvatar";
 import DecoratedRoomAvatar from "../../../../element-web/apps/web/src/components/views/avatars/DecoratedRoomAvatar";
 import { RoomContextDetails } from "../../../../element-web/apps/web/src/components/views/rooms/RoomContextDetails";
 import { OverflowTileView } from "../../../../element-web/apps/web/src/components/views/rooms/OverflowTileView";
@@ -41,12 +42,14 @@ import {
     useRovingTabIndex,
 } from "../../../../element-web/apps/web/src/accessibility/RovingTabIndex";
 import { isSocialRoom } from "../utils/room-classifier";
-import { canPostIn } from "../utils/social-actions";
+import { usePostableRooms } from "../utils/postTarget";
 import { setPendingRoomPick } from "../utils/pendingRoomPick";
 import socialIcon from "../assets/social-icon.png";
 
 interface Props {
     client: MatrixClient;
+    /** Which of the user's accounts to list the rooms of, to post in. The primary by default. */
+    account?: string;
     onFinished: (roomId?: string) => void;
     /** Lists only the rooms this accepts, without the Social Rooms filter. The room picked then goes
      *  only to onFinished, not to a post composer (pendingRoomPick.ts). */
@@ -59,7 +62,12 @@ interface Props {
     emptyText?: string;
 }
 
-const Entry: React.FC<{ room: Room; onSelect: (room: Room) => void }> = ({ room, onSelect }) => {
+const Entry: React.FC<{
+    room: Room;
+    /** One of another account's: it isn't synced, which the avatar's unread badge would need. */
+    isListed: boolean;
+    onSelect: (room: Room) => void;
+}> = ({ room, isListed, onSelect }) => {
     const [onFocus, isActive, ref] = useRovingTabIndex<HTMLDivElement>();
     const id = `social_RoomPickerModal_entry_${room.roomId}`;
 
@@ -78,7 +86,11 @@ const Entry: React.FC<{ room: Room; onSelect: (room: Room) => void }> = ({ room,
                 onClick={() => onSelect(room)}
                 tabIndex={isActive ? 0 : -1}
             >
-                <DecoratedRoomAvatar room={room} size="32px" tooltipProps={{ tabIndex: isActive ? 0 : -1 }} />
+                {isListed ? (
+                    <RoomAvatar room={room} size="32px" />
+                ) : (
+                    <DecoratedRoomAvatar room={room} size="32px" tooltipProps={{ tabIndex: isActive ? 0 : -1 }} />
+                )}
                 <span className="social_RoomPickerModal_entry_name">{room.name}</span>
                 <RoomContextDetails component="span" className="social_RoomPickerModal_entry_detail" room={room} />
             </AccessibleButton>
@@ -88,6 +100,7 @@ const Entry: React.FC<{ room: Room; onSelect: (room: Room) => void }> = ({ room,
 
 export function RoomPickerModal({
     client: cli,
+    account = cli.getSafeUserId(),
     onFinished,
     onlyRooms,
     title = "Post to",
@@ -97,23 +110,24 @@ export function RoomPickerModal({
     const [query, setQuery] = useState("");
     const lcQuery = query.toLowerCase();
     const [scopedToSocial, setScopedToSocial] = useState(!onlyRooms);
-    let rooms = useMemo(
-        () =>
-            sortRoomsByRecency(
-                cli
-                    .getVisibleRooms()
-                    // Haven: only rooms you can post in - following someone joins their profile
-                    // room, which usually only they can post in.
-                    .filter(
-                        (room) =>
-                            !room.isSpaceRoom() &&
-                            room.getMyMembership() === KnownMembership.Join &&
-                            (onlyRooms ? onlyRooms(room) : canPostIn(room, cli.getSafeUserId())),
-                    ),
-                cli.getSafeUserId(),
-            ),
-        [cli, onlyRooms],
-    );
+    // Haven: only rooms the account can post in - following someone joins their profile room, which
+    // usually only they can post in.
+    const postableRooms = usePostableRooms(cli, account);
+    let rooms = useMemo(() => {
+        const listed = onlyRooms
+            ? cli
+                  .getVisibleRooms()
+                  .filter(
+                      (room) =>
+                          !room.isSpaceRoom() && room.getMyMembership() === KnownMembership.Join && onlyRooms(room),
+                  )
+            : (postableRooms ?? []);
+        // Another account's are by name already, and have no messages to go by.
+        return account === cli.getUserId() ? sortRoomsByRecency(listed, account) : listed;
+    }, [cli, account, onlyRooms, postableRooms]);
+    let emptyMessage = (!lcQuery && emptyText) || "No results";
+    if (!onlyRooms && postableRooms === undefined) emptyMessage = "Loading rooms…";
+    else if (!onlyRooms && postableRooms === null) emptyMessage = `Couldn't load the rooms of ${account}`;
 
     if (scopedToSocial) {
         rooms = rooms.filter((room) => isSocialRoom(room));
@@ -225,16 +239,19 @@ export function RoomPickerModal({
                                                 rooms
                                                     .slice(start, end)
                                                     .map((room) => (
-                                                        <Entry key={room.roomId} room={room} onSelect={handleSelect} />
+                                                        <Entry
+                                                            key={room.roomId}
+                                                            room={room}
+                                                            isListed={account !== cli.getUserId()}
+                                                            onSelect={handleSelect}
+                                                        />
                                                     ))
                                             }
                                             getChildCount={() => rooms.length}
                                         />
                                     </div>
                                 ) : (
-                                    <span className="social_RoomPickerModal_noResults">
-                                        {(!lcQuery && emptyText) || "No results"}
-                                    </span>
+                                    <span className="social_RoomPickerModal_noResults">{emptyMessage}</span>
                                 )}
                             </AutoHideScrollbar>
                         </div>

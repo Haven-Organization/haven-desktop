@@ -32,11 +32,13 @@ import { createMessageEventContent } from "test-utils/events";
 import { copyPlainTextToClipboard } from "@element-hq/element-web-shared-utils";
 
 import DMRoomMap from "../../../utils/DMRoomMap";
+import Modal from "../../../Modal";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import { type RoomContextType, TimelineRenderingType } from "../../../contexts/RoomContext";
 import { canEditContent } from "../../../utils/EventUtils";
 import { getSelectedText } from "../../../utils/strings";
 import MessageContextMenu from "./MessageContextMenu";
+import * as postCounts from "../../../../../../../src/apps/social/utils/postCounts";
 import dispatcher from "../../../dispatcher/dispatcher";
 import SettingsStore from "../../../settings/SettingsStore";
 import { ReadPinsEventId } from "../right_panel/types";
@@ -95,6 +97,24 @@ describe("MessageContextMenu", () => {
     it("does not offer to copy an mxc URL for an event without media", () => {
         createMenuWithContent(createMessageEventContent("hello"));
         expect(screen.queryByRole("menuitem", { name: "Copy MXC URL" })).toBeNull();
+    });
+
+    it("offers Reactions for ones only a bridge counted", () => {
+        const event = new MatrixEvent({
+            type: EventType.RoomMessage,
+            event_id: "$post",
+            content: createMessageEventContent("hello"),
+            room_id: roomId,
+        });
+        const counts = vi.spyOn(postCounts, "getPostCounts").mockReturnValue(undefined);
+        const { unmount } = createMenu(event);
+        expect(screen.queryByRole("menuitem", { name: "Reactions" })).toBeNull();
+        unmount();
+
+        counts.mockReturnValue({ reactions: [{ key: "🔥", count: 2 }], sentAt: 1, matrixExcluded: new Set() });
+        createMenu(event);
+        expect(screen.getByRole("menuitem", { name: "Reactions" })).toBeTruthy();
+        counts.mockRestore();
     });
 
     describe("message pinning", () => {
@@ -161,10 +181,12 @@ describe("MessageContextMenu", () => {
             pinnableEvent.event.event_id = "!3";
             const client = MatrixClientPeg.safeGet();
 
-            vi.spyOn(room.getLiveTimeline().getState(EventTimeline.FORWARDS)!, "getStateEvents").mockReturnValue({
-                // @ts-ignore
-                getContent: () => ({ pinned: ["!1", "!2"] }),
-            });
+            vi.spyOn(room.getLiveTimeline().getState(EventTimeline.FORWARDS)!, "getStateEvents").mockImplementation(
+                ((type: string, stateKey?: string) => {
+                    if (type === EventType.RoomPinnedEvents) return { getContent: () => ({ pinned: ["!1", "!2"] }) };
+                    return stateKey === undefined ? [] : null;
+                }) as any,
+            );
 
             // mock read pins account data
             const pinsAccountData = new MatrixEvent({ content: { event_ids: ["!1", "!2"] } });
@@ -809,6 +831,42 @@ describe("MessageContextMenu", () => {
             createRightClickMenuWithContent(eventContent, context);
             const reactButton = document.querySelector('.mx_QuickReactionsRow button[aria-label="React"]');
             expect(reactButton).toBeFalsy();
+        });
+
+        describe("Find Pack (Haven)", () => {
+            const ref = (shortcode: string): object => ({ room_id: `!${shortcode}:x`, state_key: "", shortcode });
+            const content = {
+                ...createMessageEventContent("hello"),
+                "com.beeper.msc4459.image_source_packs": { "mxc://x/a": ref("a"), "mxc://x/b": ref("b") },
+            } as any;
+            const menuFor = (mxcUrl?: string): void => {
+                createMenuWithContent(content, {
+                    rightClick: true,
+                    ...(mxcUrl ? { inlineImage: { mxcUrl, shortcode: "b" } } : {}),
+                });
+            };
+            const packsShown = (): string[] => {
+                const createDialog = vi.spyOn(Modal, "createDialog").mockReturnValue({} as any);
+                fireEvent.click(document.querySelector('li[aria-label="Find Pack"]')!);
+                const props = createDialog.mock.calls[0][1] as unknown as { packs: { ref: { room_id: string } }[] };
+                createDialog.mockRestore();
+                return props.packs.map((pack) => pack.ref.room_id);
+            };
+
+            it("finds every pack in the message", () => {
+                menuFor();
+                expect(packsShown()).toEqual(["!a:x", "!b:x"]);
+            });
+
+            it("finds only the pack of an emoji that was right-clicked", () => {
+                menuFor("mxc://x/b");
+                expect(packsShown()).toEqual(["!b:x"]);
+            });
+
+            it("isn't offered for an emoji the message gives no pack for", () => {
+                menuFor("mxc://x/none");
+                expect(document.querySelector('li[aria-label="Find Pack"]')).toBeFalsy();
+            });
         });
 
         it("shows view in room button when the event is a thread root", () => {
