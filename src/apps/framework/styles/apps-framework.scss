@@ -1740,6 +1740,13 @@
     font: var(--cpd-font-body-sm-regular);
 }
 
+.haven_MediaGroupToggle_icon {
+    width: 1.2em;
+    height: 1.2em;
+    margin-inline-end: 2px;
+    vertical-align: -0.25em;
+}
+
 // As a message's own bar looks
 .haven_MediaGroupActionBar {
     display: inline-flex;

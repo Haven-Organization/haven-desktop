@@ -3534,7 +3534,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
             {!isBoost && !repostOf && !replyCrossPostOf && !outerFileDuplicatesEmbedded && fileNode}
             {group?.expanded && group.onToggle && (
                 <div className="social_EventTile_mediaWrap">
-                    <MediaGroupToggle label={_t("timeline|m.gallery|collapse")} onClick={group.onToggle} />
+                    <MediaGroupToggle label={_t("timeline|m.gallery|collapse")} onClick={group.onToggle} pointsUp />
                 </div>
             )}
 

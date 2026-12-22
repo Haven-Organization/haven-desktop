@@ -132,7 +132,7 @@ describe("Media in a row in the timeline", () => {
         await hoverTile(container);
         await userEvent.click(screen.getByRole("button", { name: "Show as separate messages" }));
         expect(tiles(container)).toEqual(["$1", "$2"]);
-        await userEvent.click(screen.getByText("Show as a gallery"));
+        await userEvent.click(screen.getByText("Collapse to gallery"));
         expect(tiles(container)).toEqual(["$1,$2"]);
     });
 

@@ -3679,7 +3679,7 @@
         },
         "m.gallery": {
             "actions": "Gallery actions",
-            "collapse": "Show as a gallery",
+            "collapse": "Collapse to gallery",
             "expand": "Show as separate messages",
             "expand_posts": "Show as separate posts",
             "files": {

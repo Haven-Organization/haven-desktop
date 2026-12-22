@@ -58,8 +58,35 @@ export function GalleryReplyBody(props: IBodyProps): JSX.Element {
     );
 }
 
-/** The link that switches between a group and its separate messages. */
-export function MediaGroupToggle({ label, onClick }: { label: string; onClick: () => void }): JSX.Element {
+/** A double chevron pointing up, at the messages above it. */
+function DoubleChevronUpIcon(): JSX.Element {
+    return (
+        <svg className="haven_MediaGroupToggle_icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+                d="M7 18l5-5 5 5M7 11l5-5 5 5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+/**
+ * The link that switches between a group and its separate messages. `pointsUp` marks one under the
+ * separate messages, which it gathers back into a gallery.
+ */
+export function MediaGroupToggle({
+    label,
+    onClick,
+    pointsUp,
+}: {
+    label: string;
+    onClick: () => void;
+    pointsUp?: boolean;
+}): JSX.Element {
     return (
         <AccessibleButton
             kind="link_inline"
@@ -69,6 +96,7 @@ export function MediaGroupToggle({ label, onClick }: { label: string; onClick: (
                 onClick();
             }}
         >
+            {pointsUp && <DoubleChevronUpIcon />}
             {label}
         </AccessibleButton>
     );

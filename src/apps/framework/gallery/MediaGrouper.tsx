@@ -102,6 +102,7 @@ export class MediaGrouper extends BaseGrouper {
                     <li key={`media-group-${events[0].event.getId()}`} className="haven_MediaGroup_collapse">
                         <MediaGroupToggle
                             label={_t("timeline|m.gallery|collapse")}
+                            pointsUp
                             onClick={() => setExpanded(false)}
                         />
                     </li>,
