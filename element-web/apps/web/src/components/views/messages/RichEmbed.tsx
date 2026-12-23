@@ -373,6 +373,9 @@ function EmbeddedImage({ src, url, preview }: { src: string; url: string; previe
                 alt=""
                 loading="lazy"
                 decoding="async"
+                // Some image hosts refuse requests from other sites (hotlink protection), going
+                // by the Referer header: sending none, it loads as it does opened on its own.
+                referrerPolicy="no-referrer"
                 // Reserve the space before the image loads so the timeline doesn't jump.
                 style={width && height ? { aspectRatio: `${width} / ${height}`, width: `${width}px` } : undefined}
                 onError={() => setFailed(true)}

@@ -162,6 +162,7 @@ exports[`<ImageView /> > renders correctly 1`] = `
         <img
           class="mx_ImageView_image "
           draggable="true"
+          referrerpolicy="no-referrer"
           src="https://example.com/image.png"
           style="transform: translateX(0px)
                         translateY(0px)

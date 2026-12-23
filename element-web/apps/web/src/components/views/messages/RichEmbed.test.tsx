@@ -204,6 +204,8 @@ describe("RichEmbed", () => {
         expect(client.getUrlPreview).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "Embed from images.example.org" }));
         expect(document.querySelector("img.mx_RichEmbed_image")).toHaveAttribute("src", IMAGE);
+        // No Referer, for hosts that refuse other sites' requests for their images.
+        expect(document.querySelector("img.mx_RichEmbed_image")).toHaveAttribute("referrerpolicy", "no-referrer");
     });
 });
 

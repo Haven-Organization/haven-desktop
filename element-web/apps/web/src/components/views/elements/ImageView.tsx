@@ -645,6 +645,9 @@ export default class ImageView extends React.Component<IProps, IState> {
                 <img
                     src={isVideo ? undefined : this.props.src || undefined}
                     hidden={isVideo || this.props.src === null}
+                    // Haven: a linked image from a host that refuses other sites' requests (by
+                    // their Referer) loads here as it did in the message (see RichEmbed).
+                    referrerPolicy="no-referrer"
                     style={style}
                     alt={this.props.name}
                     ref={this.image}
