@@ -23,6 +23,7 @@ import {
     currentDbPrefix,
     listAccounts,
     recordSignedInAccount,
+    signedInSession,
     switchPrimary,
     syncStoreName,
     takeOverAfterSignOut,
@@ -124,6 +125,48 @@ describe("multi-account store", () => {
         expect(localStorage.getItem("mx_user_id")).toBe("@a:example.org");
         expect(currentDbPrefix()).toBe("");
         expect(await takeOverAfterSignOut("@a:example.org")).toBe(false);
+    });
+});
+
+describe("recording the signed-in account", () => {
+    const prefixes = (): string[][] => listAccounts().map((a) => [a.userId, a.dbPrefix]);
+
+    it("records nothing when Add Account starts while the profile loads", async () => {
+        signIn("@a:example.org", "token-a");
+        const since = signedInSession();
+        await beginAddAccount();
+        // The profile arrives after Add Account set the new account's databases.
+        recordSignedInAccount({ userId: "@a:example.org", deviceId: "@a:example.org-device" }, since);
+        expect(prefixes()).toEqual([["@a:example.org", ""]]);
+        expect(addingAccountFrom()).toBe("@a:example.org");
+
+        signIn("@b:example.org", "token-b");
+        await switchPrimary("@a:example.org");
+        expect(currentDbPrefix()).toBe("");
+    });
+
+    it("records nothing when a switch to another account starts while the profile loads", async () => {
+        signIn("@a:example.org", "token-a");
+        await beginAddAccount();
+        signIn("@b:example.org", "token-b");
+        const since = signedInSession();
+        await switchPrimary("@a:example.org");
+        recordSignedInAccount({ userId: "@b:example.org", deviceId: "@b:example.org-device" }, since);
+        expect(prefixes()).toEqual([
+            ["@a:example.org", ""],
+            ["@b:example.org", "haven-2"],
+        ]);
+    });
+
+    it("keeps an account's databases, unless it's a new sign-in", () => {
+        signIn("@a:example.org", "token-a");
+        localStorage.setItem("haven_db_prefix", "haven-2");
+        recordSignedInAccount({ userId: "@a:example.org", deviceId: "@a:example.org-device", displayName: "A" });
+        expect(prefixes()).toEqual([["@a:example.org", ""]]);
+        expect(listAccounts()[0].displayName).toBe("A");
+
+        recordSignedInAccount({ userId: "@a:example.org", deviceId: "NEWDEVICE" });
+        expect(prefixes()).toEqual([["@a:example.org", "haven-2"]]);
     });
 });
 

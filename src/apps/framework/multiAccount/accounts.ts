@@ -178,17 +178,38 @@ export async function restoreAllSnapshots(all: Record<string, SessionSnapshot>):
     for (const [userId, snapshot] of Object.entries(all)) await saveSnapshot(userId, snapshot);
 }
 
+/** The signed-in session's account and databases. */
+export interface SignedInSession {
+    userId: string | null;
+    dbPrefix: string;
+}
+
+export function signedInSession(): SignedInSession {
+    return { userId: localStorage.getItem("mx_user_id"), dbPrefix: currentDbPrefix() };
+}
+
 /**
  * Records the signed-in account in the list (adding it, or refreshing its name and avatar), once
  * its client has started. Ends an Add Account sign-in.
+ *
+ * `since` is the session when the caller started waiting (for the profile, say): if an account
+ * switch or Add Account has changed it since, nothing is recorded. Otherwise the account would be
+ * saved with the databases of the account being switched to.
  */
-export function recordSignedInAccount(info: {
-    userId: string;
-    deviceId?: string;
-    hsUrl?: string;
-    displayName?: string;
-    avatarUrl?: string;
-}): void {
+export function recordSignedInAccount(
+    info: {
+        userId: string;
+        deviceId?: string;
+        hsUrl?: string;
+        displayName?: string;
+        avatarUrl?: string;
+    },
+    since?: SignedInSession,
+): void {
+    if (since) {
+        const now = signedInSession();
+        if (now.userId !== since.userId || now.dbPrefix !== since.dbPrefix) return;
+    }
     localStorage.removeItem(ADDING_FROM_KEY);
     sessionStorage.removeItem(ADDING_THIS_RUN_KEY);
     const accounts = listAccounts();
@@ -196,7 +217,12 @@ export function recordSignedInAccount(info: {
     const updated: StoredAccount = {
         ...existing,
         ...info,
-        dbPrefix: currentDbPrefix(),
+        // An account keeps the databases it was recorded with. Only a new sign-in (a new device)
+        // takes the current ones.
+        dbPrefix:
+            existing && existing.deviceId === (info.deviceId ?? existing.deviceId)
+                ? existing.dbPrefix
+                : currentDbPrefix(),
     };
     if (existing && JSON.stringify(existing) === JSON.stringify(updated)) {
         return;

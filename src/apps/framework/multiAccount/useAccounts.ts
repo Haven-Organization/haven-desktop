@@ -15,6 +15,7 @@ import {
     onAccountsChanged,
     recordSignedInAccount,
     setPickleKeyAccess,
+    signedInSession,
     type StoredAccount,
 } from "./accounts";
 import { startSecondarySync } from "./secondarySync";
@@ -32,14 +33,20 @@ export async function noteSignedInAccount(client: MatrixClient): Promise<void> {
     if (!SettingsStore.getValue(MULTI_ACCOUNT_LAB) && !listAccounts().length && !addingAccountFrom()) return;
     const userId = client.getUserId();
     if (!userId || client.isGuest()) return;
+    // A switch or Add Account started while the profile loads must not be recorded against this
+    // account (see recordSignedInAccount).
+    const since = signedInSession();
     const profile = await client.getProfileInfo(userId).catch(() => undefined);
-    recordSignedInAccount({
-        userId,
-        deviceId: client.getDeviceId() ?? undefined,
-        hsUrl: client.getHomeserverUrl(),
-        displayName: profile?.displayname,
-        avatarUrl: profile?.avatar_url,
-    });
+    recordSignedInAccount(
+        {
+            userId,
+            deviceId: client.getDeviceId() ?? undefined,
+            hsUrl: client.getHomeserverUrl(),
+            displayName: profile?.displayname,
+            avatarUrl: profile?.avatar_url,
+        },
+        since,
+    );
 }
 
 let labWatcher: string | undefined;
