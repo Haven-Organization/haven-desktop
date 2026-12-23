@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import { type RefObject, useLayoutEffect, useRef } from "react";
+import { type RefObject, useContext, useLayoutEffect, useRef } from "react";
 import { logger } from "matrix-js-sdk/src/logger";
 
 import SettingsStore from "../settings/SettingsStore";
-import { MediaPipStore } from "../stores/MediaPipStore";
+import { MediaPipStore, type PipOrigin, withOrigin } from "../stores/MediaPipStore";
 import { type PipHandoff } from "../components/views/elements/MediaPipButtons";
+import { PipOriginContext } from "../contexts/PipOriginContext";
 
 /** Set while a player is being closed on purpose, so it doesn't move to picture-in-picture. */
 let skipping = false;
@@ -170,25 +171,26 @@ export function useAutoPipVideo(
     getHandoff: () => PipHandoff | null | Promise<PipHandoff | null>,
     title: string,
 ): void {
-    const latest = useRef({ getHandoff, title });
+    const origin = useContext(PipOriginContext);
+    const latest = useRef({ getHandoff, title, origin });
     useLayoutEffect(() => {
-        latest.current = { getHandoff, title };
+        latest.current = { getHandoff, title, origin };
     });
     useWatchElement(getVideo, (video) => {
         const playing = watchUserPlaying(video);
         const stop = watchAutoPip(video, {
             isPlaying: playing.isPlaying,
-            getHandoff: () => latest.current.getHandoff(),
+            getHandoff: () => handoffWithOrigin(latest.current.getHandoff(), latest.current.origin),
             // Leaving the room: the playing video itself moves, without stopping.
             adopt: () => {
                 if (video.isConnected) return false;
-                MediaPipStore.instance.adopt(video, latest.current.title);
+                MediaPipStore.instance.adopt(video, latest.current.title, latest.current.origin);
                 return true;
             },
             // Scrolling away: likewise, with a placeholder keeping its spot in the message.
             borrow: () => {
                 if (!video.isConnected) return false;
-                MediaPipStore.instance.borrow(video, latest.current.title);
+                MediaPipStore.instance.borrow(video, latest.current.title, latest.current.origin);
                 return true;
             },
         });
@@ -201,16 +203,26 @@ export function useAutoPipVideo(
 
 /** watchAutoPip for the element in `ref`. */
 export function useAutoPip(ref: RefObject<Element | null>, player: AutoPipPlayer): void {
-    const latest = useRef(player);
+    const origin = useContext(PipOriginContext);
+    const latest = useRef({ player, origin });
     useLayoutEffect(() => {
-        latest.current = player;
+        latest.current = { player, origin };
     });
     useWatchElement(
         () => ref.current,
         (element) =>
             watchAutoPip(element, {
-                isPlaying: () => latest.current.isPlaying(),
-                getHandoff: () => latest.current.getHandoff(),
+                isPlaying: () => latest.current.player.isPlaying(),
+                getHandoff: () => handoffWithOrigin(latest.current.player.getHandoff(), latest.current.origin),
             }),
     );
+}
+
+/** A handoff's media, with the message it's in when it doesn't say already. */
+async function handoffWithOrigin(
+    handoff: PipHandoff | null | Promise<PipHandoff | null>,
+    origin: PipOrigin | undefined,
+): Promise<PipHandoff | null> {
+    const resolved = await handoff;
+    return resolved && { ...resolved, source: withOrigin(resolved.source, origin) };
 }

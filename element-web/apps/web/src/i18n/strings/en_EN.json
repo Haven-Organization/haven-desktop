@@ -1788,6 +1788,7 @@
         "open": "Open Markdown"
     },
     "media_pip": {
+        "go_to_message": "Go to message",
         "label_with_title": "Media player: %(title)s",
         "picture_in_picture": "Picture in picture",
         "pip_short": "PiP",

@@ -14,6 +14,9 @@ import { act, fireEvent, render, screen, waitFor } from "test-utils-rtl";
 import { MediaPipStore } from "../../../stores/MediaPipStore";
 import { MediaPipView, playerSize } from "./MediaPipView";
 import { MediaPipButtons, handOffVideo } from "./MediaPipButtons";
+import { PipOriginContext } from "../../../contexts/PipOriginContext";
+import defaultDispatcher from "../../../dispatcher/dispatcher";
+import { Action } from "../../../dispatcher/actions";
 
 describe("MediaPipView", () => {
     beforeEach(() => {
@@ -40,6 +43,8 @@ describe("MediaPipView", () => {
 
         const inline = document.createElement("video");
         inline.src = "https://hs.example.org/video.mp4";
+        // The copy can play straight away.
+        vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
         render(
             <>
                 <MediaPipView />
@@ -53,9 +58,43 @@ describe("MediaPipView", () => {
         expect(player.querySelector("video")?.getAttribute("src")).toBe("https://hs.example.org/video.mp4");
         expect(player.style.top).toBe("72px");
         expect(parseFloat(player.style.left) + parseFloat(player.style.width)).toBe(window.innerWidth - 16);
-        // The inline copy stops, so it doesn't play alongside.
-        expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+        // The inline one stops once the copy is playing, so they don't play alongside.
+        await waitFor(() => expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled());
         header.remove();
+    });
+
+    it("goes back to the message the media came from", async () => {
+        const dispatch = vi.spyOn(defaultDispatcher, "dispatch").mockImplementation(() => {});
+        const inline = document.createElement("video");
+        inline.src = "https://hs.example.org/video.mp4";
+        render(
+            <>
+                <MediaPipView />
+                <PipOriginContext.Provider value={{ roomId: "!room:example.org", eventId: "$event" }}>
+                    <MediaPipButtons getHandoff={() => handOffVideo(inline, "Clip")} />
+                </PipOriginContext.Provider>
+            </>,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: "Picture in picture" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Go to message" }));
+
+        expect(dispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: Action.ViewRoom,
+                room_id: "!room:example.org",
+                event_id: "$event",
+                highlighted: true,
+            }),
+        );
+    });
+
+    it("has no way back for media that isn't from a message", async () => {
+        render(<MediaPipView />);
+        await act(() =>
+            MediaPipStore.instance.open({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" }),
+        );
+        expect(screen.queryByRole("button", { name: "Go to message" })).toBeNull();
     });
 
     it("keeps playing the same video while the rest of the app changes", async () => {

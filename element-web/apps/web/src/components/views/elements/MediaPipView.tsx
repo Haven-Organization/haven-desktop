@@ -10,10 +10,14 @@ import classNames from "classnames";
 import { createPortal } from "react-dom";
 import PopOutIcon from "@vector-im/compound-design-tokens/assets/web/icons/pop-out";
 import CloseIcon from "@vector-im/compound-design-tokens/assets/web/icons/close";
+import ChatIcon from "@vector-im/compound-design-tokens/assets/web/icons/chat";
 
 import { _t } from "../../../languageHandler";
 import { useTypedEventEmitterState } from "../../../hooks/useEventEmitter";
-import { MediaPipStore, MediaPipStoreEvent, type PipMediaSource } from "../../../stores/MediaPipStore";
+import { MediaPipStore, MediaPipStoreEvent, type PipMediaSource, type PipOrigin } from "../../../stores/MediaPipStore";
+import defaultDispatcher from "../../../dispatcher/dispatcher";
+import { Action } from "../../../dispatcher/actions";
+import { type ViewRoomPayload } from "../../../dispatcher/payloads/ViewRoomPayload";
 import { getOrCreateMasterContainer } from "./PersistedElement";
 import AccessibleButton from "./AccessibleButton";
 import UIStore, { UI_EVENTS } from "../../../stores/UIStore";
@@ -127,6 +131,18 @@ function clamp(position: Position, size: Size): Position {
         x: Math.min(Math.max(position.x, 0), Math.max(win.width - size.width, 0)),
         y: Math.min(Math.max(position.y, 0), Math.max(win.height - size.height, 0)),
     };
+}
+
+/** Opens the room the media came from, at its message, highlighted. */
+function goToMessage(origin: PipOrigin): void {
+    defaultDispatcher.dispatch<ViewRoomPayload>({
+        action: Action.ViewRoom,
+        room_id: origin.roomId,
+        event_id: origin.eventId,
+        highlighted: true,
+        scroll_into_view: true,
+        metricsTrigger: undefined,
+    });
 }
 
 /**
@@ -321,8 +337,18 @@ function FloatingPlayer({ source, aspectRatio }: { source: PipMediaSource; aspec
         setDragging(false);
     };
 
+    const origin = source.origin;
     const buttons = (
         <>
+            {origin && (
+                <AccessibleButton
+                    className="mx_MediaPip_button"
+                    title={_t("media_pip|go_to_message")}
+                    onClick={() => goToMessage(origin)}
+                >
+                    <ChatIcon width="16" height="16" />
+                </AccessibleButton>
+            )}
             {MediaPipStore.canPopOut && (
                 <AccessibleButton
                     className="mx_MediaPip_button"

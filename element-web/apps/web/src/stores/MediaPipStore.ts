@@ -15,8 +15,29 @@ import { POPOUT_PAGE, popoutWindowName } from "../../../../../src/apps/framework
 
 const logger = rootLogger.getChild("MediaPipStore");
 
+/** The message media came from, which the floating player can go back to. */
+export interface PipOrigin {
+    roomId: string;
+    eventId: string;
+}
+
+/** The message `event` is, for PipMediaSource.origin, if it has the IDs for it. */
+export function pipOriginOf(event: {
+    getRoomId(): string | undefined;
+    getId(): string | undefined;
+}): PipOrigin | undefined {
+    const roomId = event.getRoomId();
+    const eventId = event.getId();
+    return roomId && eventId ? { roomId, eventId } : undefined;
+}
+
+/** `source`, with the message it's in when it doesn't say already. */
+export function withOrigin(source: PipMediaSource, origin: PipOrigin | undefined): PipMediaSource {
+    return source.origin || !origin ? source : { ...source, origin };
+}
+
 /** A video or audio file to play in picture-in-picture or a pop-out window. */
-export type PipMediaSource =
+export type PipMediaSource = (
     | {
           kind: "video" | "audio";
           /** The file's URL. A blob: URL is copied, as its owner may revoke it. */
@@ -34,7 +55,11 @@ export type PipMediaSource =
           provider: "youtube" | "other";
           /** Width over height, 16/9 when not given. */
           aspectRatio?: number;
-      };
+      }
+) & {
+    /** The message it's in, when it's in one. */
+    origin?: PipOrigin;
+};
 
 /** Where the media was when it was handed over. */
 export interface PipPlayback {
@@ -44,6 +69,19 @@ export interface PipPlayback {
     playing?: boolean;
     muted?: boolean;
     volume?: number;
+    /**
+     * The player it's being handed over from, when that one keeps playing until the new one is
+     * ready: there's no break in the sound while the new one loads.
+     */
+    live?: LivePlayer;
+}
+
+/** A player handing its media over, which plays on until the new one takes over from it. */
+export interface LivePlayer {
+    /** Where it is now, in seconds. */
+    currentTime: () => number;
+    /** Stops it, once the new one is playing (or picture-in-picture closed first). */
+    stop: () => void;
 }
 
 export enum MediaPipStoreEvent {
@@ -63,6 +101,8 @@ const DEFAULT_ASPECT_RATIO = 16 / 9;
 const POPOUT_LOAD_TIMEOUT_MS = 10000;
 const POPOUT_LOAD_POLL_MS = 50;
 const POPOUT_CLOSED_POLL_MS = 500;
+/** How long a new player has to be ready to play before it takes over anyway. */
+const TAKEOVER_TIMEOUT_MS = 8000;
 
 /** The pop-out window's own styles: the player filling it. */
 const POPOUT_STYLES = `
@@ -83,6 +123,8 @@ interface ActiveMedia {
     popoutCleanup?: () => void;
     /** Where borrowed media goes back to when it closes (see borrow). */
     home?: MediaHome;
+    /** The player it came from, still playing until this one takes over (see PipPlayback.live). */
+    live?: LivePlayer;
 }
 
 /** The spot in a message a borrowed <video> or <audio> came from, and how it looked there. */
@@ -159,12 +201,13 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         if (source.kind !== "iframe" && (source.blob || src.startsWith("blob:"))) {
             try {
                 const blob = source.blob ?? (await (await fetch(src)).blob());
-                if (request !== this.openRequest) return;
+                // Overtaken by another: the player it came from stops for that one too.
+                if (request !== this.openRequest) return playback.live?.stop();
                 ownedUrl = URL.createObjectURL(blob);
                 src = ownedUrl;
             } catch (e) {
                 logger.warn("Couldn't copy the media for picture-in-picture", e);
-                return;
+                return playback.live?.stop();
             }
         }
 
@@ -174,8 +217,15 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
             active = { source, element: iframe };
             if (source.provider === "youtube") active.youtube = this.trackYouTube(active, iframe);
         } else {
-            const media = createMedia(source.kind, src, playback);
-            active = { source, element: media, ownedUrl };
+            const live = playback.live;
+            // With a player still playing, this one waits until it's ready, then takes over.
+            const media = createMedia(
+                document,
+                source.kind,
+                src,
+                live ? { ...playback, time: live.currentTime(), playing: false } : playback,
+            );
+            active = { source, element: media, ownedUrl, live };
             this.watchMedia(active, media);
         }
         this.active = active;
@@ -193,6 +243,7 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         }
         this.attachToHost();
         this.emit(MediaPipStoreEvent.Update);
+        if (active.live) void this.takeOverFrom(active, active.element as HTMLMediaElement, active.live);
     }
 
     /**
@@ -200,8 +251,8 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
      * closed, say), in picture-in-picture: the element itself, so it carries on without stopping to
      * load again. Call it in the same task as it left the page, before the browser pauses it.
      */
-    public adopt(media: HTMLMediaElement, title: string): void {
-        this.takeOver(media, title);
+    public adopt(media: HTMLMediaElement, title: string, origin?: PipOrigin): void {
+        this.takeOver(media, title, origin);
     }
 
     /**
@@ -210,9 +261,9 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
      * stopping to load again. A placeholder of the same size keeps its spot in the message, and it
      * goes back there, paused, when picture-in-picture closes, unless the message has gone by then.
      */
-    public borrow(media: HTMLMediaElement, title: string): void {
+    public borrow(media: HTMLMediaElement, title: string, origin?: PipOrigin): void {
         const parent = media.parentNode;
-        if (!parent) return this.adopt(media, title);
+        if (!parent) return this.adopt(media, title, origin);
         const placeholder = createPlaceholder(media);
         const saved = {
             className: media.className,
@@ -235,7 +286,7 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
             if (media instanceof HTMLVideoElement) media.playsInline = saved.playsInline;
             for (const [key, value] of saved.react) (media as unknown as Record<string, unknown>)[key] = value;
         };
-        this.takeOver(media, title, { placeholder, restore, release });
+        this.takeOver(media, title, origin, { placeholder, restore, release });
     }
 
     /** Whether `element` is the media in picture-in-picture or a pop-out window now. */
@@ -243,12 +294,12 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         return this.active?.element === element;
     }
 
-    private takeOver(media: HTMLMediaElement, title: string, home?: MediaHome): void {
+    private takeOver(media: HTMLMediaElement, title: string, origin?: PipOrigin, home?: MediaHome): void {
         ++this.openRequest;
         this.close();
         const kind = media instanceof HTMLVideoElement ? "video" : "audio";
         const active: ActiveMedia = {
-            source: { kind, src: media.currentSrc || media.src, title },
+            source: { kind, src: media.currentSrc || media.src, title, origin },
             element: media,
             home,
         };
@@ -283,11 +334,46 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
         this.emit(MediaPipStoreEvent.Update);
     }
 
+    /**
+     * Starts `media` from where `live` has got to, once it can play, and stops `live` then: the
+     * sound carries on with no break while `media` loads.
+     */
+    private async takeOverFrom(active: ActiveMedia, media: HTMLMediaElement, live: LivePlayer): Promise<void> {
+        try {
+            await whenReady(media);
+            if (this.active !== active) return;
+            await seekTo(media, live.currentTime());
+            if (this.active !== active) return;
+            await media.play();
+        } catch (e) {
+            logger.warn("Picture-in-picture media didn't take over smoothly", e);
+            if (this.active === active) {
+                media.currentTime = live.currentTime();
+                media.play().catch((err) => logger.warn("Picture-in-picture media didn't start", err));
+            }
+        } finally {
+            this.stopLive(active);
+        }
+    }
+
+    /** Stops the player `active` was handed over from, if it's still playing. */
+    private stopLive(active: ActiveMedia): void {
+        const live = active.live;
+        if (!live) return;
+        active.live = undefined;
+        try {
+            live.stop();
+        } catch (e) {
+            logger.warn("Couldn't stop the player media was handed over from", e);
+        }
+    }
+
     /** Stops the media and closes its player and window. */
     public close(): void {
         const active = this.active;
         if (!active) return;
         this.active = null;
+        this.stopLive(active);
         active.youtube?.dispose();
         active.popoutCleanup?.();
         const home = active.home;
@@ -320,11 +406,12 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
     private watchMedia(active: ActiveMedia, media: HTMLMediaElement): void {
         // A video's shape may only be known later, and the floating player sizes itself to it.
         media.addEventListener("loadedmetadata", () => {
-            if (this.active === active) this.emit(MediaPipStoreEvent.Update);
+            if (this.active === active && active.element === media) this.emit(MediaPipStoreEvent.Update);
         });
-        // Done playing: the player and its window go with it.
+        // Done playing: the player and its window go with it. Not for one it has since moved on
+        // from (to a pop-out window), which may be back in its message.
         media.addEventListener("ended", () => {
-            if (this.active === active) this.close();
+            if (this.active === active && active.element === media) this.close();
         });
     }
 
@@ -387,8 +474,11 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
             active.element = createIframe(active.source, time);
             if (active.source.provider === "youtube") active.youtube = this.trackYouTube(active, active.element);
         }
-        // A video or audio element keeps playing as it moves to another window.
-        doc.body.append(active.element);
+        if (active.source.kind === "iframe") {
+            doc.body.append(active.element);
+        } else {
+            this.moveMediaToPopout(active, doc);
+        }
         active.popoutWindow = popup;
 
         const onClosed = (): void => {
@@ -403,6 +493,68 @@ export class MediaPipStore extends TypedEventEmitter<MediaPipStoreEvent, EventHa
             popup.removeEventListener("pagehide", onClosed);
         };
     }
+
+    /**
+     * Moves the <video> or <audio> into the pop-out window `doc`. The browser loads it again there,
+     * from the start, so it's put back where it was, and plays on if it was playing.
+     */
+    private moveMediaToPopout(active: ActiveMedia, doc: Document): void {
+        const media = active.element as HTMLMediaElement;
+        // Handed over from a player that's still going (see PipPlayback.live): it stops now.
+        const time = active.live?.currentTime() ?? media.currentTime;
+        const playing = !!active.live || !media.paused;
+        this.stopLive(active);
+        doc.body.append(media);
+        void (async (): Promise<void> => {
+            try {
+                // The reload starts after the move: once it has, wait for it to know the file.
+                await new Promise((resolve) => window.setTimeout(resolve, 0));
+                if (media.readyState < 1) await waitFor(media, "loadedmetadata");
+                if (this.active !== active) return;
+                await seekTo(media, time);
+            } catch (e) {
+                logger.warn("Pop-out media didn't go back to where it was", e);
+            }
+            if (playing && this.active === active) {
+                media.play().catch((e) => logger.warn("Pop-out media didn't start", e));
+            }
+        })();
+    }
+}
+
+/** Resolves once `media` has enough to start playing. */
+function whenReady(media: HTMLMediaElement): Promise<void> {
+    // HAVE_FUTURE_DATA
+    if (media.readyState >= 3) return Promise.resolve();
+    return waitFor(media, "canplay");
+}
+
+/** Moves `media` to `time`, resolving once it has got there. */
+function seekTo(media: HTMLMediaElement, time: number): Promise<void> {
+    if (!Number.isFinite(time) || Math.abs(media.currentTime - time) < 0.05) return Promise.resolve();
+    const seeked = waitFor(media, "seeked");
+    media.currentTime = time;
+    return seeked;
+}
+
+/** Resolves on `media`'s `event`, or rejects on an error or after TAKEOVER_TIMEOUT_MS. */
+function waitFor(media: HTMLMediaElement, event: "canplay" | "seeked" | "loadedmetadata"): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const done = (fn: () => void): void => {
+            media.removeEventListener(event, onEvent);
+            media.removeEventListener("error", onError);
+            window.clearTimeout(timer);
+            fn();
+        };
+        const onEvent = (): void => done(resolve);
+        const onError = (): void => done(() => reject(new Error(`The media failed to load (${event})`)));
+        const timer = window.setTimeout(
+            () => done(() => reject(new Error(`No ${event} in time`))),
+            TAKEOVER_TIMEOUT_MS,
+        );
+        media.addEventListener(event, onEvent);
+        media.addEventListener("error", onError);
+    });
 }
 
 /** Waits for the pop-out page to load in `popup`, closing it if it never does. */
@@ -494,8 +646,8 @@ function mediaAspectRatio(active: ActiveMedia): number {
     return media.videoWidth && media.videoHeight ? media.videoWidth / media.videoHeight : DEFAULT_ASPECT_RATIO;
 }
 
-function createMedia(kind: "video" | "audio", src: string, playback: PipPlayback): HTMLMediaElement {
-    const media = document.createElement(kind);
+function createMedia(doc: Document, kind: "video" | "audio", src: string, playback: PipPlayback): HTMLMediaElement {
+    const media = doc.createElement(kind);
     media.className = "mx_MediaPip_media";
     media.controls = true;
     if (media instanceof HTMLVideoElement) media.playsInline = true;

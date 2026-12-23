@@ -47,6 +47,8 @@ import {
     renderMBody,
 } from "./MBodyFactory";
 import { TextualBodyFactory } from "./TextualBodyFactory";
+import { PipOriginContext } from "../../../contexts/PipOriginContext";
+import { type PipOrigin, pipOriginOf } from "../../../stores/MediaPipStore";
 import {
     GALLERY_MSGTYPE,
     GALLERY_MSGTYPE_UNSTABLE,
@@ -359,11 +361,31 @@ export default class MessageEvent extends React.Component<IProps> implements IMe
             inhibitInteraction: this.props.inhibitInteraction,
             id: this.props.id,
         };
+        // Haven: media in it can be gone back to from the picture-in-picture player.
+        const origin = this.pipOrigin();
         if (hasCaption) {
-            return <CaptionBody {...bodyProps} WrappedBodyType={BodyType} />;
+            return (
+                <PipOriginContext.Provider value={origin}>
+                    <CaptionBody {...bodyProps} WrappedBodyType={BodyType} />
+                </PipOriginContext.Provider>
+            );
         }
 
-        return BodyType ? <BodyType {...bodyProps} /> : null;
+        return BodyType ? (
+            <PipOriginContext.Provider value={origin}>
+                <BodyType {...bodyProps} />
+            </PipOriginContext.Provider>
+        ) : null;
+    }
+
+    /** Haven: this message, for PipOriginContext, the same object while it's the same message. */
+    private cachedPipOrigin?: PipOrigin;
+    private pipOrigin(): PipOrigin | undefined {
+        const origin = pipOriginOf(this.props.mxEvent);
+        if (origin?.roomId !== this.cachedPipOrigin?.roomId || origin?.eventId !== this.cachedPipOrigin?.eventId) {
+            this.cachedPipOrigin = origin;
+        }
+        return this.cachedPipOrigin;
     }
 }
 

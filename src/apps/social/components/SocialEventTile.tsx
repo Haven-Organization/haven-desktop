@@ -59,6 +59,8 @@ import DialogButtons from "../../../../element-web/apps/web/src/components/views
 import {
     SiblingVideoPipButtons,
 } from "../../../../element-web/apps/web/src/components/views/elements/MediaPipButtons";
+import { PipOriginContext } from "../../../../element-web/apps/web/src/contexts/PipOriginContext";
+import { pipOriginOf } from "../../../../element-web/apps/web/src/stores/MediaPipStore";
 import {
     useContextMenu,
     toRightOf,
@@ -2803,6 +2805,8 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     );
 
     return (
+        // Media in the post can be gone back to from the picture-in-picture player.
+        <PipOriginContext.Provider value={pipOriginOf(event)}>
         <article
             className={`social_EventTile${onViewThread && !isFocused ? " social_EventTile--clickable" : ""}${isHighlighted ? " social_EventTile--highlighted" : ""}${flat ? " social_EventTile--flat" : ""}${isFocused ? " social_EventTile--focused" : ""}`}
             onClick={handleArticleClick}
@@ -3613,6 +3617,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 />
             </div>
         </article>
+        </PipOriginContext.Provider>
     );
 });
 

@@ -83,9 +83,31 @@ describe("<MAudioBody />", () => {
         await waitFor(() =>
             expect(open).toHaveBeenCalledWith(
                 { kind: "audio", src: "", blob, title: "audio name" },
-                { time: expect.any(Number) },
+                {
+                    time: expect.any(Number),
+                    live: { currentTime: expect.any(Function), stop: expect.any(Function) },
+                },
                 { popOut: false },
             ),
         );
+    });
+
+    it("plays on while picture-in-picture takes over, even once the message has gone", async () => {
+        const playback = PlaybackManager.instance.createPlaybackInstance(new ArrayBuffer(8));
+        const blob = new Blob(["audio"]);
+        const helper = {
+            sourceBlob: { value: Object.assign(blob, { arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }) },
+        } as unknown as MediaEventHelper;
+        const open = vi.spyOn(MediaPipStore.instance, "open").mockResolvedValue();
+
+        const { unmount } = await act(() => render(<MAudioBody mxEvent={event} mediaEventHelper={helper} />));
+        fireEvent.click(await screen.findByRole("button", { name: "Picture in picture" }));
+        await waitFor(() => expect(open).toHaveBeenCalled());
+        unmount();
+        expect(playback.destroy).not.toHaveBeenCalled();
+
+        // Picture-in-picture has taken over.
+        open.mock.calls[0][1]!.live!.stop();
+        expect(playback.destroy).toHaveBeenCalled();
     });
 });

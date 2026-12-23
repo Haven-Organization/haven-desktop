@@ -24,6 +24,7 @@ import { FileBodyFactory, renderMBody } from "./MBodyFactory";
 import { presentableTextForFile } from "../../../utils/FileUtils";
 import { MediaPipButtons, type PipHandoff } from "../elements/MediaPipButtons";
 import { watchAutoPip } from "../../../utils/autoPip";
+import { pipOriginOf } from "../../../stores/MediaPipStore";
 
 interface IState {
     error?: boolean;
@@ -70,21 +71,44 @@ export default class MAudioBody extends React.PureComponent<IBodyProps, IState> 
 
     protected onMount(playback: Playback): void {}
 
-    /** Haven: hands the file over to picture-in-picture or a pop-out window, from where it was. */
+    /**
+     * Haven: hands the file over to picture-in-picture or a pop-out window, from where it was. It
+     * plays on here until the new player can take over, so the sound doesn't break (see
+     * PipPlayback.live), and stops then, even if this message has gone by then.
+     */
     private getPipHandoff = async (): Promise<PipHandoff | null> => {
         const playback = this.state.playback;
         const helper = this.props.mediaEventHelper;
         if (!playback || !helper) return null;
         const time = playback.timeSeconds;
-        if (playback.isPlaying) void playback.pause();
-        const blob = await helper.sourceBlob.value;
+        // Set before waiting, so an unmount meanwhile leaves the playback to the handover.
+        this.handingOver.add(playback);
+        const stop = (): void => {
+            if (!this.handingOver.delete(playback)) return;
+            if (this.unmounted) playback.destroy();
+            else if (playback.isPlaying) void playback.pause();
+        };
+        let blob: Blob;
+        try {
+            blob = await helper.sourceBlob.value;
+        } catch (e) {
+            stop();
+            throw e;
+        }
         const title = presentableTextForFile(
             this.props.mxEvent.getContent<MediaEventContent>(),
             undefined,
             false,
         ).trim();
-        return { source: { kind: "audio", src: "", blob, title }, playback: { time } };
+        return {
+            source: { kind: "audio", src: "", blob, title, origin: pipOriginOf(this.props.mxEvent) },
+            playback: { time, live: { currentTime: () => playback.timeSeconds, stop } },
+        };
     };
+
+    /** Haven: playbacks still playing while picture-in-picture takes over from them. */
+    private handingOver = new Set<Playback>();
+    private unmounted = false;
 
     /** Haven: the player on screen, watched for the user scrolling it away (see watchAutoPip). */
     private playerRef = createRef<HTMLSpanElement>();
@@ -100,9 +124,12 @@ export default class MAudioBody extends React.PureComponent<IBodyProps, IState> 
     }
 
     public componentWillUnmount(): void {
-        // Haven: before the playback goes, so it can be handed over if it's still playing.
+        // Haven: before the playback goes, so it can be handed over if it's still playing. One being
+        // handed over plays on until the new player takes over, which destroys it then.
+        this.unmounted = true;
         this.stopAutoPip?.();
-        this.state.playback?.destroy();
+        const playback = this.state.playback;
+        if (playback && !this.handingOver.has(playback)) playback.destroy();
     }
 
     protected get showFileBody(): boolean {

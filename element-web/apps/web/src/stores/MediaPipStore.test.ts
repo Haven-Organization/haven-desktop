@@ -197,6 +197,37 @@ describe("MediaPipStore", () => {
         expect(videos[0].getAttribute("src")).toBe("https://hs.example.org/two.mp4");
     });
 
+    it("lets the player it came from play on until the floating one can take over", async () => {
+        let ready = false;
+        vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockImplementation(() => (ready ? 4 : 0));
+        let time = 10;
+        const live = { currentTime: () => time, stop: vi.fn() };
+        store.setHost(host);
+        await store.open({ kind: "audio", src: "https://hs.example.org/song.mp3", title: "Song" }, { time, live });
+        const audio = host.querySelector("audio")!;
+
+        // Still loading: the old player plays on.
+        expect(live.stop).not.toHaveBeenCalled();
+
+        time = 14;
+        ready = true;
+        audio.dispatchEvent(new Event("canplay"));
+        // It moves on to where the old player has got to.
+        await vi.waitFor(() => expect(audio.currentTime).toBe(14));
+        expect(live.stop).not.toHaveBeenCalled();
+        audio.dispatchEvent(new Event("seeked"));
+        await vi.waitFor(() => expect(live.stop).toHaveBeenCalledTimes(1));
+        expect(audio.currentTime).toBe(14);
+        expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    });
+
+    it("stops the player it came from when closed before taking over", async () => {
+        const live = { currentTime: () => 0, stop: vi.fn() };
+        await store.open({ kind: "audio", src: "https://hs.example.org/song.mp3", title: "Song" }, { live });
+        store.close();
+        expect(live.stop).toHaveBeenCalledTimes(1);
+    });
+
     describe("pop out", () => {
         function mockPopoutWindow(): { pipWindow: Window; open: ReturnType<typeof vi.spyOn> } {
             const pipDocument = document.implementation.createHTMLDocument("pip");
@@ -213,11 +244,20 @@ describe("MediaPipStore", () => {
             return { pipWindow, open };
         }
 
-        it("moves the floating video into Haven's pop-out page, still playing", async () => {
+        beforeEach(() => {
+            // Media here has always loaded enough to play.
+            vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(4);
+        });
+
+        it("moves the floating video into Haven's pop-out page, carrying on from where it was", async () => {
             const { pipWindow, open } = mockPopoutWindow();
             store.setHost(host);
             await store.open({ kind: "video", src: "https://hs.example.org/video.mp4", title: "Clip" });
             const video = host.querySelector("video")!;
+            video.currentTime = 12;
+            // Playing (play() is stubbed, so it doesn't say so itself).
+            vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockReturnValue(false);
+            vi.mocked(HTMLMediaElement.prototype.play).mockClear();
 
             await store.popOut();
 
@@ -229,6 +269,12 @@ describe("MediaPipStore", () => {
             expect(pipWindow.document.body.contains(video)).toBe(true);
             expect(pipWindow.document.title).toBe("Clip");
             expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+
+            // The browser loads it again in the new window, from the start.
+            video.currentTime = 0;
+            await vi.waitFor(() => expect(video.currentTime).toBe(12));
+            video.dispatchEvent(new Event("seeked"));
+            await vi.waitFor(() => expect(HTMLMediaElement.prototype.play).toHaveBeenCalled());
         });
 
         it("opens straight into a pop-out window when asked", async () => {
@@ -257,6 +303,24 @@ describe("MediaPipStore", () => {
 
             expect(store.poppedOut).toBe(false);
             expect(host.querySelector("video")).not.toBeNull();
+        });
+
+        it("stops the player it came from as the media moves to the pop-out window", async () => {
+            const { pipWindow } = mockPopoutWindow();
+            let time = 30;
+            const live = { currentTime: () => time, stop: vi.fn() };
+            const opening = store.open(
+                { kind: "audio", src: "https://hs.example.org/song.mp3", title: "Song" },
+                { time, live },
+                { popOut: true },
+            );
+            time = 31;
+            await opening;
+
+            // It stops as the media moves, and the media carries on from where it had got to.
+            expect(live.stop).toHaveBeenCalledTimes(1);
+            const audio = pipWindow.document.querySelector("audio")!;
+            await vi.waitFor(() => expect(audio.currentTime).toBe(31));
         });
 
         it("closes the window along with the media", async () => {

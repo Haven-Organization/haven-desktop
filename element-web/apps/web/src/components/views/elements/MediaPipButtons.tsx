@@ -5,12 +5,13 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { type JSX, useRef } from "react";
+import React, { type JSX, useContext, useRef } from "react";
 import classNames from "classnames";
 import PopOutIcon from "@vector-im/compound-design-tokens/assets/web/icons/pop-out";
 
 import { _t } from "../../../languageHandler";
-import { MediaPipStore, type PipMediaSource, type PipPlayback } from "../../../stores/MediaPipStore";
+import { MediaPipStore, type PipMediaSource, type PipPlayback, withOrigin } from "../../../stores/MediaPipStore";
+import { PipOriginContext } from "../../../contexts/PipOriginContext";
 import AccessibleButton from "./AccessibleButton";
 import { useAutoPipVideo } from "../../../utils/autoPip";
 
@@ -31,14 +32,19 @@ export function PictureInPictureIcon({ width = 16, height = 16 }: { width?: numb
 }
 
 /**
- * The state of an inline <video> to hand over, pausing it so it doesn't play alongside the
- * picture-in-picture copy. Null when it has nothing loaded to hand over.
+ * The state of an inline <video> to hand over. It plays on until the picture-in-picture copy can
+ * take over from where it has got to, and is paused then (see PipPlayback.live). Null when it has
+ * nothing loaded to hand over.
  */
 export function handOffVideo(video: HTMLVideoElement | null | undefined, title: string): PipHandoff | null {
     const src = video?.currentSrc || video?.getAttribute("src");
     if (!video || !src || src.startsWith("data:")) return null;
-    const playback: PipPlayback = { time: video.currentTime, muted: video.muted, volume: video.volume };
-    video.pause();
+    const playback: PipPlayback = {
+        time: video.currentTime,
+        muted: video.muted,
+        volume: video.volume,
+        live: { currentTime: () => video.currentTime, stop: () => video.pause() },
+    };
     return { source: { kind: "video", src, title }, playback };
 }
 
@@ -75,11 +81,12 @@ export function MediaPipButtons({
     short = false,
     className,
 }: Props): JSX.Element {
+    const origin = useContext(PipOriginContext);
     const start = async (popOut: boolean): Promise<void> => {
         const handoff = await getHandoff();
         if (!handoff) return;
         onHandedOff?.();
-        await MediaPipStore.instance.open(handoff.source, handoff.playback, { popOut });
+        await MediaPipStore.instance.open(withOrigin(handoff.source, origin), handoff.playback, { popOut });
     };
 
     if (variant === "bar") {
