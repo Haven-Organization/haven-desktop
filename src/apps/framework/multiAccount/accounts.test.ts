@@ -7,8 +7,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const idb = new Map<string, unknown>();
+let idbFactory: { databases: () => Promise<{ name: string }[]> } | undefined;
 vi.mock("../../../../element-web/apps/web/src/utils/StorageAccess", () => ({
-    getIDBFactory: () => undefined,
+    getIDBFactory: () => idbFactory,
     idbLoad: async (_table: string, key: string) => idb.get(key),
     idbSave: async (_table: string, key: string, value: unknown) => void idb.set(key, value),
     idbDelete: async (_table: string, key: string) => void idb.delete(key),
@@ -23,6 +24,7 @@ import {
     currentDbPrefix,
     listAccounts,
     recordSignedInAccount,
+    repairSharedPrefixes,
     signedInSession,
     switchPrimary,
     syncStoreName,
@@ -44,6 +46,7 @@ beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
     idb.clear();
+    idbFactory = undefined;
     reload.mockReset();
     Object.defineProperty(window, "location", { value: { reload }, configurable: true });
 });
@@ -167,6 +170,80 @@ describe("recording the signed-in account", () => {
 
         recordSignedInAccount({ userId: "@a:example.org", deviceId: "NEWDEVICE" });
         expect(prefixes()).toEqual([["@a:example.org", "haven-2"]]);
+    });
+});
+
+describe("repairing accounts that share databases", () => {
+    const prefixes = (): string[][] => listAccounts().map((a) => [a.userId, a.dbPrefix]);
+    const withDatabases = (...names: string[]): void => {
+        idbFactory = { databases: async () => names.map((name) => ({ name })) };
+    };
+    const saveList = (list: [string, string][]): void =>
+        localStorage.setItem(
+            "haven_accounts",
+            JSON.stringify(list.map(([userId, dbPrefix]) => ({ userId, dbPrefix }))),
+        );
+
+    it("gives the first account back the standard databases it lost", async () => {
+        saveList([
+            ["@a:example.org", "haven-2"],
+            ["@b:example.org", "haven-2"],
+        ]);
+        localStorage.setItem("mx_user_id", "@a:example.org");
+        localStorage.setItem("haven_db_prefix", "haven-2");
+        withDatabases("matrix-js-sdk::matrix-sdk-crypto", "haven-2::matrix-sdk-crypto");
+
+        expect(await repairSharedPrefixes()).toBe(true);
+        expect(prefixes()).toEqual([
+            ["@a:example.org", ""],
+            ["@b:example.org", "haven-2"],
+        ]);
+        expect(currentDbPrefix()).toBe("");
+    });
+
+    it("leaves the signed-in prefix alone when another account is signed in", async () => {
+        saveList([
+            ["@a:example.org", "haven-2"],
+            ["@b:example.org", "haven-2"],
+        ]);
+        localStorage.setItem("mx_user_id", "@b:example.org");
+        localStorage.setItem("haven_db_prefix", "haven-2");
+        withDatabases("matrix-js-sdk::matrix-sdk-crypto");
+
+        expect(await repairSharedPrefixes()).toBe(true);
+        expect(prefixes()[0]).toEqual(["@a:example.org", ""]);
+        expect(currentDbPrefix()).toBe("haven-2");
+    });
+
+    it("changes nothing it can't be sure of", async () => {
+        withDatabases("matrix-js-sdk::matrix-sdk-crypto");
+        // An account already has the standard databases.
+        saveList([
+            ["@a:example.org", ""],
+            ["@b:example.org", "haven-3"],
+            ["@c:example.org", "haven-3"],
+        ]);
+        expect(await repairSharedPrefixes()).toBe(false);
+        // The first account shares with nobody.
+        saveList([
+            ["@a:example.org", "haven-2"],
+            ["@b:example.org", "haven-3"],
+        ]);
+        expect(await repairSharedPrefixes()).toBe(false);
+        // The standard encryption store is gone.
+        saveList([
+            ["@a:example.org", "haven-2"],
+            ["@b:example.org", "haven-2"],
+        ]);
+        withDatabases("haven-2::matrix-sdk-crypto");
+        expect(await repairSharedPrefixes()).toBe(false);
+        // The databases can't be listed.
+        idbFactory = undefined;
+        expect(await repairSharedPrefixes()).toBe(false);
+        expect(prefixes()).toEqual([
+            ["@a:example.org", "haven-2"],
+            ["@b:example.org", "haven-2"],
+        ]);
     });
 });
 

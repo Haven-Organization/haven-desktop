@@ -291,6 +291,38 @@ export async function cancelAbandonedAddAccount(signInCallback: boolean): Promis
     }
 }
 
+/**
+ * At startup: puts right an account list that an earlier version saved wrongly. Opening the user
+ * menu and then quickly adding or switching accounts could save the account that was signed in
+ * first with another account's prefix, so two accounts shared one set of databases and switching
+ * back failed to open its encryption store.
+ *
+ * The account signed in first is always first in the list and always has the standard databases.
+ * So only when no account has the standard prefix, the standard encryption store still exists,
+ * and the first account shares its prefix with another, is it given the standard prefix back.
+ * Anything else is left alone. True when it repaired the list.
+ */
+export async function repairSharedPrefixes(): Promise<boolean> {
+    const accounts = listAccounts();
+    const first = accounts[0];
+    if (!first || accounts.some((a) => a.dbPrefix === "")) return false;
+    if (!accounts.some((a) => a !== first && a.dbPrefix === first.dbPrefix)) return false;
+
+    const idb = StorageAccess.getIDBFactory();
+    const databases = await idb?.databases?.().catch(() => undefined);
+    if (!databases?.some((db) => db.name === `${cryptoStorePrefix("") ?? "matrix-js-sdk"}::matrix-sdk-crypto`)) {
+        return false;
+    }
+
+    const wrongPrefix = first.dbPrefix;
+    logger.warn(`Multi-account: ${first.userId} shared databases ${wrongPrefix}; giving it back the standard ones`);
+    writeAccounts(accounts.map((a) => (a === first ? { ...a, dbPrefix: "" } : a)));
+    if (localStorage.getItem("mx_user_id") === first.userId && currentDbPrefix() === wrongPrefix) {
+        localStorage.setItem(DB_PREFIX_KEY, "");
+    }
+    return true;
+}
+
 /** Deletes an account's databases (sync store and crypto store). */
 async function deleteDatabases(prefix: string): Promise<void> {
     const names = [

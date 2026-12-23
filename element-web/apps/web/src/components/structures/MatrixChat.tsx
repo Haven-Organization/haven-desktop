@@ -157,7 +157,10 @@ import { configureFromCompletedOAuthLogin } from "../../Lifecycle";
 import { getAppByHomeAction } from "../../../../../../src/apps/framework/registry";
 import { noteAppPageOpen } from "../../../../../../src/apps/framework/appPageOpen";
 import { startMultiAccount } from "../../../../../../src/apps/framework/multiAccount/useAccounts";
-import { cancelAbandonedAddAccount } from "../../../../../../src/apps/framework/multiAccount/accounts";
+import {
+    cancelAbandonedAddAccount,
+    repairSharedPrefixes,
+} from "../../../../../../src/apps/framework/multiAccount/accounts";
 import { tryRouteSocialHashScreen } from "../../../../../../src/apps/social/utils/permalinkRouting";
 import { LegacyCryptoUnsupportedViewModel } from "../../viewmodels/crypto/legacyCryptoUnsupportedViewModel.ts";
 
@@ -343,8 +346,10 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
             return;
         }
 
-        // Haven: an Add Account sign-in left unfinished in an earlier run goes back to the account it
-        // started from (multiAccount/accounts.ts).
+        // Haven: an account list saved wrongly by an earlier version is put right, and an Add Account
+        // sign-in left unfinished in an earlier run goes back to the account it started from
+        // (multiAccount/accounts.ts).
+        await repairSharedPrefixes().catch((e) => logger.warn("Couldn't check the account list", e));
         if (await cancelAbandonedAddAccount(!!this.props.urlParams.legacy_sso || !!this.props.urlParams.oauth2)) return;
 
         // If the user was soft-logged-out, we want to make the SoftLogout component responsible for doing any
