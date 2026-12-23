@@ -32,7 +32,9 @@
 .gifLabel {
     position: absolute;
     display: block;
-    top: var(--cpd-space-0x);
+    /* Haven: placed by itself, not by a paragraph's margin, which a reply card takes away */
+    margin: 0;
+    top: 1em;
     left: 14px;
     padding: 5px;
     border-radius: 5px;
@@ -45,6 +47,11 @@
 /* Haven: a GIF opens larger when clicked, as GIF images do. */
 .gif {
     cursor: pointer;
+}
+
+/* Haven: a GIF plays on hover in a reply card too, which otherwise leaves buttons inert. */
+.container.gif {
+    pointer-events: auto;
 }
 
 /* Haven: the file name over a hovered GIF (see ImageBodyView.module.css). */

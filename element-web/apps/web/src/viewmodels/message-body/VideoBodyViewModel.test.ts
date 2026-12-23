@@ -614,6 +614,23 @@ describe("VideoBodyViewModel", () => {
             expect(createDialog).not.toHaveBeenCalled();
         });
 
+        it("leaves a click in a reply card to its link, to the message replied to", () => {
+            const createDialog = vi.spyOn(Modal, "createDialog").mockReturnValue({} as any);
+            const vm = createVm({ mxEvent: createClip({ "fi.mau.gif": true }), mediaVisible: true });
+            const link = document.createElement("a");
+            link.href = "https://matrix.to/#/!room:server/$event";
+            const container = link.appendChild(document.createElement("div"));
+
+            const preventDefault = vi.fn();
+            vm.onGifClick({
+                button: 0,
+                preventDefault,
+                currentTarget: container,
+            } as unknown as React.MouseEvent<HTMLElement>);
+            expect(preventDefault).not.toHaveBeenCalled();
+            expect(createDialog).not.toHaveBeenCalled();
+        });
+
         it("doesn't show the file name in the threads list", () => {
             const vm = createVm({
                 mxEvent: createClip({ "fi.mau.gif": true }),

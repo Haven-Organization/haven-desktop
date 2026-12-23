@@ -642,6 +642,8 @@ export class VideoBodyViewModel
     public onGifClick = (event: MouseEvent<HTMLElement>): void => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
         if (!VideoBodyViewModel.isGif(this.props, this.state)) return;
+        // In a reply card, a click goes on to its link, to the message replied to.
+        if ((event.currentTarget as HTMLElement | undefined)?.closest("a[href]")) return;
         event.preventDefault();
 
         let thumbnailInfo: ComponentProps<typeof NavigableImageViewDialog>["thumbnailInfo"];
