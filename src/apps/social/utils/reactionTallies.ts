@@ -109,3 +109,17 @@ export function getReactionTallies(
     }
     return tallies;
 }
+
+/**
+ * The reactions for a post's pills: as the Reactions dialog counts them, with the likes and reposts
+ * the bridge counted added to a 👍 or 🔁 pill someone's reaction on Matrix has made. Those it only
+ * counted get no pill of their own: the post's Like and Repost buttons show them.
+ */
+export function getPillTallies(
+    groups: readonly { content: string; events: readonly MatrixEvent[] }[],
+    counts: PostCounts | undefined,
+): ReactionTally[] {
+    return getReactionTallies(groups, counts, { withLikes: true }).filter(
+        (tally) => tally.events.length > 0 || !["👍", "🔁"].includes(baseEmoji(tally.content)),
+    );
+}

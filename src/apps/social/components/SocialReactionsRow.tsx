@@ -40,7 +40,7 @@ import {
     getMyReactions,
 } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
 import { type PostCounts } from "../utils/postCounts";
-import { getReactionTallies } from "../utils/reactionTallies";
+import { getPillTallies } from "../utils/reactionTallies";
 
 interface Props {
     client: MatrixClient;
@@ -81,7 +81,7 @@ export function SocialReactionsRow({
         () =>
             new ReactionsRowViewModel({
                 isActionable: isContentActionable(mxEvent),
-                reactionGroupCount: getReactionTallies(reactionGroups, externalCounts).length,
+                reactionGroupCount: getPillTallies(reactionGroups, externalCounts).length,
                 canReact,
                 addReactionButtonActive: false,
             }),
@@ -100,7 +100,7 @@ export function SocialReactionsRow({
         const nextReactionGroups = filterActionBarReactions(getReactionGroups(reactions));
         setReactionGroups(nextReactionGroups);
         setMyReactions(getMyReactions(reactions, userId));
-        vm.setReactionGroupCount(getReactionTallies(nextReactionGroups, externalCounts).length);
+        vm.setReactionGroupCount(getPillTallies(nextReactionGroups, externalCounts).length);
     }, [reactions, userId, vm, externalCounts]);
 
     useEffect(() => {
@@ -149,7 +149,7 @@ export function SocialReactionsRow({
     const items = useMemo((): JSX.Element[] | undefined => {
         // Haven: with the reactions the post's bridge counted on its source network. Clicking one
         // that's only been seen there reacts with it on Matrix.
-        const mappedItems = getReactionTallies(reactionGroups, externalCounts).map(({ content, events, count }) => {
+        const mappedItems = getPillTallies(reactionGroups, externalCounts).map(({ content, events, count }) => {
             const myReactionEvent = myReactions?.find((reactionEvent) => {
                 if (reactionEvent.isRedacted()) {
                     return false;

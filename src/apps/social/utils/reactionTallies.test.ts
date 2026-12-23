@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type MatrixEvent } from "matrix-js-sdk/src/matrix";
 
 import { type PostCounts } from "./postCounts";
-import { getReactionTallies } from "./reactionTallies";
+import { getPillTallies, getReactionTallies } from "./reactionTallies";
 
 const ME = "@me:example.org";
 const IMAGE = "mxc://example.org/mine";
@@ -72,5 +72,20 @@ describe("getReactionTallies", () => {
 
     it("counts each person once, and only Matrix's reactions without a bridge", () => {
         expect(summary([{ content: "🔥", events: [reaction(ME), reaction(ME)] }], undefined)).toEqual([["🔥", 1, 0]]);
+    });
+});
+
+describe("getPillTallies", () => {
+    const pills = (...args: Parameters<typeof getPillTallies>): unknown[] =>
+        getPillTallies(...args).map(({ content, count, tallied }) => [content, count, tallied]);
+
+    it("adds the likes the bridge counted to a 👍 pill, as the Reactions dialog does", () => {
+        const groups = [{ content: "👍", events: [reaction(ME)] }];
+        expect(pills(groups, counts({ likes: 12 }))).toEqual([["👍", 13, 12]]);
+    });
+
+    it("gives likes and reposts only the bridge counted no pill, but other reactions one", () => {
+        const fields = counts({ likes: 12, reposts: 4, reactions: [{ key: "😆", count: 8 }] });
+        expect(pills([], fields)).toEqual([["😆", 8, 8]]);
     });
 });
