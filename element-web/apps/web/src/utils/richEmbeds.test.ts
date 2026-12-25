@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { type IPreviewUrlResponse } from "matrix-js-sdk/src/matrix";
 
-import { getRichEmbedTarget, hasPreviewText, parseTimeOffset, previewImageOnly } from "./richEmbeds";
+import { getRichEmbedTarget, hasPreviewText, parseTimeOffset, previewFitsTarget, previewImageOnly } from "./richEmbeds";
 
 const options = { parentHost: "app.example.org", dark: false };
 const target = (url: string) => getRichEmbedTarget(url, options);
@@ -106,7 +106,47 @@ describe("getRichEmbedTarget", () => {
             );
         });
 
-        it.each(["https://x.com/alice", "https://x.com/home", "https://x.com/alice/status/abc"])("ignores %s", (url) => {
+        it.each(["https://x.com/alice", "https://x.com/home", "https://x.com/alice/status/abc"])(
+            "ignores %s",
+            (url) => {
+                expect(target(url)).toBeNull();
+            },
+        );
+    });
+
+    describe("PeerTube", () => {
+        const SHORT = "ffLMY5TRREcidvmvZjY5sV";
+        const UUID = "5c119b55-741e-48bd-9a41-4bc9ccbd3ab0";
+
+        it.each([
+            [`https://peertube.example.org/w/${SHORT}`, SHORT],
+            [`https://peertube.example.org/videos/watch/${SHORT}`, SHORT],
+            [`https://peertube.example.org/videos/watch/${UUID}`, UUID],
+            [`https://peertube.example.org/videos/embed/${UUID}`, UUID],
+        ])("embeds %s from any instance, keyed by the instance", (url, id) => {
+            expect(target(url)).toEqual({
+                kind: "peertube",
+                siteKey: "peertube.example.org",
+                siteLabel: "peertube.example.org",
+                src: `https://peertube.example.org/videos/embed/${id}`,
+                aspectRatio: 16 / 9,
+            });
+        });
+
+        it("starts where the link says", () => {
+            expect(target(`https://tube.example.org/w/${SHORT}?start=1m30s`)?.src).toBe(
+                `https://tube.example.org/videos/embed/${SHORT}?start=90s`,
+            );
+        });
+
+        it.each([
+            "https://wiki.example.org/w/index.php",
+            "https://example.org/w/tooShort",
+            `https://example.org/w/${SHORT}/more`,
+            `https://example.org/w/p/${SHORT}`,
+            `https://example.org/videos/${SHORT}`,
+            `http://peertube.example.org/w/${SHORT}`,
+        ])("ignores %s", (url) => {
             expect(target(url)).toBeNull();
         });
     });
@@ -185,5 +225,36 @@ describe("server previews", () => {
     it("finds no text in an empty preview", () => {
         expect(hasPreviewText(serverPreview({ "og:title": " ", "og:url": "https://example.org" }))).toBe(false);
         expect(hasPreviewText(null)).toBe(false);
+    });
+});
+
+describe("previewFitsTarget", () => {
+    const peertube = target("https://tube.example.org/w/ffLMY5TRREcidvmvZjY5sV")!;
+    const preview = (fields: Record<string, unknown>) => fields as unknown as IPreviewUrlResponse;
+
+    it("accepts a PeerTube page, or one whose preview doesn't say", () => {
+        expect(
+            previewFitsTarget(
+                peertube,
+                preview({
+                    "og:platform": "PeerTube",
+                    "og:video:url": "https://tube.example.org/videos/embed/ffLMY5TRREcidvmvZjY5sV",
+                }),
+            ),
+        ).toBe(true);
+        expect(previewFitsTarget(peertube, preview({ "og:title": "A video" }))).toBe(true);
+        expect(previewFitsTarget(peertube, null)).toBe(true);
+    });
+
+    it("turns down a page whose preview names another platform or player", () => {
+        expect(previewFitsTarget(peertube, preview({ "og:platform": "MediaWiki" }))).toBe(false);
+        expect(previewFitsTarget(peertube, preview({ "og:video:url": "https://tube.example.org/player.mp4" }))).toBe(
+            false,
+        );
+    });
+
+    it("only checks links matched by their path", () => {
+        const youtube = target("https://www.youtube.com/watch?v=dQw4w9WgXcQ")!;
+        expect(previewFitsTarget(youtube, preview({ "og:platform": "YouTube" }))).toBe(true);
     });
 });

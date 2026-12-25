@@ -2,7 +2,8 @@
  * Haven: rich embeds for links.
  *
  * Works out whether a link can be shown inline as a player or media (a YouTube video, a Twitch
- * stream, video or clip, an X post, or a direct image or video file), and how. The RichEmbed
+ * stream, video or clip, an X post, a video on any PeerTube instance, or a direct image or video
+ * file), and how. The RichEmbed
  * component decides when to show it.
  */
 
@@ -14,7 +15,7 @@ export const EMBED_IFRAME_SANDBOX =
 /** What the embedded players may use. */
 export const EMBED_IFRAME_ALLOW = "autoplay; encrypted-media; fullscreen; picture-in-picture";
 
-export type RichEmbedKind = "youtube" | "twitch" | "x" | "image" | "video";
+export type RichEmbedKind = "youtube" | "twitch" | "x" | "peertube" | "image" | "video";
 
 export interface RichEmbedTarget {
     kind: RichEmbedKind;
@@ -76,6 +77,8 @@ const IMAGE_EXTENSIONS = /\.(?:jpe?g|png|gif|webp|avif|apng|bmp|svg)$/i;
 const VIDEO_EXTENSIONS = /\.(?:mp4|m4v|webm|mov|ogv)$/i;
 
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+/** A PeerTube video's short id (base58, as in /w/<id>) or its UUID. */
+const PEERTUBE_ID = /^(?:[1-9A-HJ-NP-Za-km-z]{22}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 /** Hostname without a leading "www.", lowercased. */
 function bareHost(url: URL): string {
@@ -170,6 +173,31 @@ function xTarget(url: URL, dark: boolean): RichEmbedTarget | null {
     };
 }
 
+/**
+ * A video on a PeerTube instance. Instances can be on any domain, but every one has the same
+ * paths: /w/<id> or /videos/watch/<id> for the page, /videos/embed/<id> for the player. Nothing
+ * loads until the user embeds it, and where the server has a preview, previewFitsTarget checks the
+ * page really is PeerTube's.
+ */
+function peerTubeTarget(url: URL, host: string): RichEmbedTarget | null {
+    const segments = url.pathname.split("/").filter(Boolean);
+    let id: string | undefined;
+    if (segments.length === 2 && segments[0] === "w") id = segments[1];
+    else if (segments.length === 3 && segments[0] === "videos" && ["watch", "embed"].includes(segments[1])) {
+        id = segments[2];
+    }
+    if (!id || !PEERTUBE_ID.test(id)) return null;
+
+    const start = parseTimeOffset(url.searchParams.get("start") ?? url.searchParams.get("t"));
+    return {
+        kind: "peertube",
+        siteKey: host,
+        siteLabel: host,
+        src: `https://${url.host}/videos/embed/${id}${start ? `?start=${start}s` : ""}`,
+        aspectRatio: 16 / 9,
+    };
+}
+
 function directMediaTarget(url: URL, host: string): RichEmbedTarget | null {
     const path = url.pathname;
     // imgur's .gifv pages are an mp4 behind a page.
@@ -207,7 +235,21 @@ export function getRichEmbedTarget(link: string, options: RichEmbedOptions): Ric
     if (X_HOSTS.has(host)) return xTarget(url, options.dark);
     // Media served over plain http would be blocked as mixed content.
     if (url.protocol !== "https:") return null;
-    return directMediaTarget(url, host);
+    return peerTubeTarget(url, host) ?? directMediaTarget(url, host);
+}
+
+/**
+ * Whether the server's preview of a link agrees with how it was matched. A PeerTube link is matched
+ * by its path alone, so a page whose preview names another platform, or a player that isn't
+ * PeerTube's, isn't embedded as one.
+ */
+export function previewFitsTarget(target: RichEmbedTarget, preview: IPreviewUrlResponse | null | undefined): boolean {
+    if (target.kind !== "peertube" || !preview) return true;
+    const platform = preview["og:platform"];
+    if (typeof platform === "string" && platform.trim().toLowerCase() !== "peertube") return false;
+    const player = preview["og:video:secure_url"] ?? preview["og:video:url"] ?? preview["og:video"];
+    if (typeof player === "string" && !/\/videos\/embed\//.test(player)) return false;
+    return true;
 }
 
 /**

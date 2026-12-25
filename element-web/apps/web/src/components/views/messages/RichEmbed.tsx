@@ -43,6 +43,7 @@ import {
     EMBED_IFRAME_SANDBOX,
     getRichEmbedTarget,
     hasPreviewText,
+    previewFitsTarget,
     previewImageOnly,
     type RichEmbedTarget,
 } from "../../../utils/richEmbeds";
@@ -199,6 +200,8 @@ export function RichEmbed({
     };
 
     if (mode === "loading") return <>{loading}</>;
+    // A link matched by its path alone whose page turns out to be something else: just its card.
+    if (preview && !previewFitsTarget(target, preview)) return <>{renderPreview(preview)}</>;
 
     if (mode === "embed") {
         // The server's copy of a linked image, so the image's own host never sees the request.
@@ -217,7 +220,10 @@ export function RichEmbed({
                     autoplay={choice === "embed"}
                     pipHandoffRef={pipHandoffRef}
                 />
-                {(target.kind === "youtube" || target.kind === "twitch" || target.kind === "x") && (
+                {(target.kind === "youtube" ||
+                    target.kind === "twitch" ||
+                    target.kind === "peertube" ||
+                    target.kind === "x") && (
                     <div className="mx_RichEmbed_bar">
                         <a
                             className="mx_RichEmbed_open"
@@ -433,7 +439,7 @@ function EmbedFailed({ url }: { url: string }): JSX.Element {
  */
 function pipSourceFor(target: RichEmbedTarget, title: string): PipMediaSource | null {
     if (target.kind === "video") return { kind: "video", src: target.src, title };
-    if (target.kind !== "youtube" && target.kind !== "twitch") return null;
+    if (target.kind !== "youtube" && target.kind !== "twitch" && target.kind !== "peertube") return null;
     const isYouTube = target.kind === "youtube";
     const src = new URL(target.src);
     if (!isYouTube) src.searchParams.set("autoplay", "true");

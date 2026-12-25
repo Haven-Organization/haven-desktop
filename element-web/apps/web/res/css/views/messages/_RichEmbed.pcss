@@ -269,15 +269,18 @@
 .mx_RichEmbed_bar,
 .mx_MAudioBody_pipBar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--cpd-space-4x);
+    gap: var(--cpd-space-1x) var(--cpd-space-4x);
     font: var(--cpd-font-body-sm-regular);
 
+    /* When there's little room, whole links move to the next line, not words within one. */
     a,
     button {
         display: inline-flex;
         align-items: center;
         gap: var(--cpd-space-1x);
+        white-space: nowrap;
         padding: 0;
         border: 0;
         background: none;

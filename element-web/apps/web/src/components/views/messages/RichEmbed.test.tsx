@@ -79,6 +79,28 @@ describe("RichEmbed", () => {
         expect(document.querySelector("iframe")).toBeNull();
     });
 
+    it("embeds a PeerTube video from any instance", async () => {
+        vi.mocked(client.getUrlPreview).mockResolvedValue(
+            previewResponse({ "og:title": "An episode", "og:platform": "PeerTube" }),
+        );
+        renderEmbed("https://tube.example.org/w/ffLMY5TRREcidvmvZjY5sV");
+        fireEvent.click(await screen.findByRole("button", { name: "Embed from tube.example.org" }));
+        expect(document.querySelector("iframe")!.getAttribute("src")).toBe(
+            "https://tube.example.org/videos/embed/ffLMY5TRREcidvmvZjY5sV?autoplay=true",
+        );
+    });
+
+    it("shows just the card when a link that looks like PeerTube's is another site's", async () => {
+        alwaysSites = ["wiki.example.org"];
+        vi.mocked(client.getUrlPreview).mockResolvedValue(
+            previewResponse({ "og:title": "A wiki page", "og:platform": "MediaWiki" }),
+        );
+        renderEmbed("https://wiki.example.org/w/ffLMY5TRREcidvmvZjY5sV");
+        expect(await screen.findByTestId("card")).toHaveTextContent("A wiki page");
+        expect(screen.queryByRole("button", { name: /Embed from/ })).toBeNull();
+        expect(document.querySelector("iframe")).toBeNull();
+    });
+
     it("plays the video in picture in picture or a pop-out window from the preview", async () => {
         const open = vi.spyOn(MediaPipStore.instance, "open").mockResolvedValue(undefined);
         vi.mocked(client.getUrlPreview).mockResolvedValue(previewResponse({ "og:title": "A video" }));
