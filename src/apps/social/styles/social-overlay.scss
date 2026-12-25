@@ -749,8 +749,18 @@ $social-room-bar-height: 64px;
     // The sender's own MXID (e.g. @user:server), shown beneath their display name - same clickable
     // behaviour as the name itself (both call the same onClick), just visually secondary. Clipped
     // with an ellipsis rather than wrapping or overflowing, since server names can run long.
+    // The MXID (or handle) and, after it, their network's icon (ExternalHandleIcon).
+    &_senderIdRow {
+        display: flex;
+        align-items: center;
+        gap: var(--cpd-space-1x);
+        max-width: 100%;
+        min-width: 0;
+    }
+
     &_senderMxid {
         display: block;
+        min-width: 0;
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -2449,12 +2459,6 @@ $social-room-bar-height: 64px;
     }
 }
 
-// The protocol badge (ExternalHandleIcon) sits inline at the end of the name text
-.social_EventTile_senderNameIcon {
-    display: inline-block;
-    vertical-align: -2px;
-    margin-left: var(--cpd-space-1x);
-}
 
 // ---------------------------------------------------------------------------
 // Like button (LikeButton.tsx) — same emoji icon as the composer's EmojiButton, icon-only,
@@ -3141,6 +3145,16 @@ $social-room-bar-height: 64px;
     height: 14px;
     border-radius: 50%;
     flex-shrink: 0;
+}
+
+// The icon as a link to their profile on the other network (ExternalHandleIcon's `linked`).
+.social_ExternalHandleIcon_link {
+    display: flex;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
 }
 
 .social_ExternalHandleBadge_link {

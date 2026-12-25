@@ -15,8 +15,12 @@ What Haven adds on top of Element.
 - **Repost check:** A badge shows whether a repost or quoted post matches the original.
 - **Posting permissions:** Choose who can post on your profile or in your group, and let people ask
   to join.
-- **External handles:** Show a linked non-Matrix account, such as a Fediverse handle, next to a name
-  ([MSC4503](https://github.com/matrix-org/matrix-spec-proposals/pull/4503)).
+- **External handles:** Show a linked non-Matrix account, such as a Fediverse handle, next to a name,
+  from the user's profile connections
+  ([MSC4607](https://github.com/matrix-org/matrix-spec-proposals/pull/4607)). When a bridge vouches
+  for a bridged user's handle, their posts show it in place of their Matrix ID. The older
+  [MSC4503](https://github.com/matrix-org/matrix-spec-proposals/pull/4503) handles are a lab (see
+  [labs.md](labs.md)).
 - **Per-message profiles:** Messages sent with their own name and avatar show them, in chat and in
   Social ([MSC4144](https://github.com/matrix-org/matrix-spec-proposals/pull/4144)).
 

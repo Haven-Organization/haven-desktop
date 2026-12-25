@@ -12,11 +12,14 @@
 import { useEffect, useState } from "react";
 import { type MatrixClient, User } from "matrix-js-sdk/src/matrix";
 
+import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
 import { getRawFormattedDisplayName } from "../../framework/formattedDisplayName/formattedDisplayName";
+import { extractConnectionHandle } from "./profileConnections";
 import { MSC4501_PROFILE_ROOM_ID_KEY_LEGACY, MSC4501_PROFILE_ROOM_KEY } from "./room-classifier";
 
 /**
- * MSC4503 external handle: a linked identity on some other (usually non-Matrix) protocol, e.g. a
+ * An external handle: a linked identity on some other (usually non-Matrix) protocol, from an MSC4607
+ * profile connection (see profileConnections.ts) or, with its lab on, MSC4503's external_handle. E.g. a
  * Fediverse/ActivityPub handle. `protocol` describes which protocol this is - its own
  * `avatar_url`/`displayname` identify the *protocol* (a logo + name like "Fediverse"), not the
  * user - see the RightPanel/profile-room rendering for how this gets shown.
@@ -25,12 +28,16 @@ export interface ExternalHandleProtocol {
     id: string;
     displayname?: string;
     avatar_url?: string;
+    /** Haven's own logo for a platform it knows, shown in place of `avatar_url` (see profileConnections.ts). */
+    builtInIcon?: string;
 }
 
 export interface ExternalHandle {
     handle: string;
     protocol: ExternalHandleProtocol;
     url?: string;
+    /** Where it came from: an MSC4607 profile connection, or MSC4503's external_handle. */
+    source?: "msc4607" | "msc4503";
 }
 
 /** The MSC4501 profile room a user has linked on their profile, with its routing hints. */
@@ -90,6 +97,7 @@ export function extractExternalHandle(info: Record<string, unknown>): ExternalHa
             avatar_url: typeof protocol.avatar_url === "string" ? protocol.avatar_url : undefined,
         },
         url: typeof raw.url === "string" ? raw.url : undefined,
+        source: "msc4503",
     };
 }
 
@@ -103,7 +111,13 @@ export function fetchUserProfile(client: MatrixClient, userId: string): Promise<
                 avatarUrl: info.avatar_url,
                 displayName: info.displayname,
                 formattedDisplayName: getRawFormattedDisplayName(info as Record<string, unknown>),
-                externalHandle: extractExternalHandle(info as Record<string, unknown>),
+                // MSC4607 profile connections, which replace MSC4503's external_handle. That one is
+                // a lab, for bridges that only send it.
+                externalHandle:
+                    extractConnectionHandle(info as Record<string, unknown>) ??
+                    (SettingsStore.getValue("feature_msc4503_external_handles")
+                        ? extractExternalHandle(info as Record<string, unknown>)
+                        : undefined),
                 profileRoom: extractProfileRoom(info as Record<string, unknown>),
             }),
             () => ({}), // deactivated account, unreachable homeserver, etc. — fall back silently

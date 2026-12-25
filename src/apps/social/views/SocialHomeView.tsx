@@ -62,7 +62,6 @@ import { RightPanelPhases } from "../../../../element-web/apps/web/src/stores/ri
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { stampSocialOrigin } from "../utils/socialHistoryOrigin";
-import { usePostGroups } from "../utils/postGroups";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
 import { consumePendingFeedThread } from "../utils/pendingFeedThread";
 import { useDispatcher } from "../../../../element-web/apps/web/src/hooks/useDispatcher";
@@ -1545,8 +1544,7 @@ function FeedPane({
      *  save/restore, not a separate attempt from the parent. */
     initialScrollRestore?: number;
 }): JSX.Element {
-    const allPosts = useMemo(() => aggregatePosts(rooms, myUserId, filter), [rooms, myUserId, filter]);
-    const [posts, postGroups] = usePostGroups(allPosts);
+    const posts = useMemo(() => aggregatePosts(rooms, myUserId, filter), [rooms, myUserId, filter]);
 
     // Haven: Virtuoso remembers each post's measured height by its *position* in `data`, not by
     // post. A new post arriving at the top of the Feed (your own repost, which sends immediately
@@ -2241,7 +2239,6 @@ function FeedPane({
                                 onViewThread={handleViewThread}
                                 onLike={likeHandlers.get(event.getId()!)}
                                 onReply={replyHandlers.get(event.getId()!)}
-                                group={postGroups.get(event.getId()!)}
                             />
                         </div>
                     )}

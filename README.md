@@ -46,7 +46,8 @@ Haven is a fork of [Element Web](https://github.com/element-hq/element-web) buil
 - Old room list re-added as an option
 - Optimized room list rendering for large lists
 
-See [docs/features.md](docs/features.md) for the full list of what Haven adds to Element.
+See [docs/features.md](docs/features.md) for the full list of what Haven adds to Element, and
+[docs/labs.md](docs/labs.md) for its experimental features.
 
 ## Install
 

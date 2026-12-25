@@ -1657,6 +1657,8 @@
         "mjolnir": "New ways to ignore people",
         "msc3531_hide_messages_pending_moderation": "Let moderators hide messages pending moderation.",
         "msc4501_native_post_type": "Send Social posts using the native org.matrix.msc4501.social.post event type instead of m.room.message",
+        "msc4503_external_handles": "External handles (MSC4503)",
+        "msc4503_external_handles_description": "Show the handle a bridged user has on another network, such as the Fediverse, next to their name. MSC4503 is being replaced by MSC4607 profile connections.",
         "multi_account": "Multiple accounts",
         "multi_account_description": "Add more accounts and switch between them from the user menu. Rooms another account is in can also show alongside this account's, and you can choose which account sends in each room.",
         "multi_select_forward": "Select and forward several messages at once",
@@ -3019,6 +3021,8 @@
             "enable_content_protection": "Enable content protection",
             "enable_hardware_acceleration": "Enable hardware acceleration",
             "enable_tray_icon": "Show tray icon and minimise window to it on close",
+            "group_media": "Show pictures and videos sent one after another as a gallery",
+            "group_media_description": "Only when they have no captions. You can still show them as separate messages from each gallery.",
             "keyboard_heading": "Keyboard shortcuts",
             "keyboard_view_shortcuts_button": "To view all keyboard shortcuts, <a>click here</a>.",
             "link_previews_description": "Shows information about links underneath messages",
@@ -3682,7 +3686,6 @@
             "actions": "Gallery actions",
             "collapse": "Collapse to gallery",
             "expand": "Show as separate messages",
-            "expand_posts": "Show as separate posts",
             "files": {
                 "one": "%(count)s file",
                 "other": "%(count)s files"

@@ -226,22 +226,35 @@ To turn translation off for everyone, removing its links and settings:
 
 ```json
 "features": {
-    "feature_msc4501_native_post_type": "enable"
+    "feature_msc4501_native_post_type": true
 }
 ```
 
 Off by default. When on, Social sends new posts as the native `org.matrix.msc4501.social.post`
 event type (see [MSC4501](https://github.com/matrix-org/matrix-spec-proposals/pull/4501)) instead
-of wrapping them in `m.room.message`. Leave this off unless every client your users actually use to
-read Social already understands the native type — a client that doesn't will just show nothing for
-those posts.
+of wrapping them in `m.room.message`. Leave this off unless every client your users read Social
+with understands the native type, since other clients show nothing for those posts. It's a lab, so
+users can also turn it on in Settings > Labs when `show_labs_settings` is on. See
+[labs.md](labs.md) for every Haven lab.
 
-Deliberately host-only: this is left out of the Labs page (Settings > Labs) that Element's own
-`show_labs_settings`/`features` mechanism would otherwise expose it through, since flipping it on
-per-device would silently break reading Social for anyone still on a client that doesn't understand
-the native event type yet - this is meant to be a considered, whole-deployment decision by whoever
-runs the homeserver/build, not a casual per-user toggle. Still fully controlled by the `features`
-block above regardless.
+## Handles of bridged users (homeserver well-known)
+
+Not a `config.json` setting: this goes in your homeserver's `/.well-known/matrix/client`. When a
+bridge vouches for a bridged user's handle (MSC4607 profile connections, with
+`software.haven.verified_connection` state in their profile room), Haven shows the handle in place
+of their Matrix ID on their Social posts. It only trusts a bridge bot that the user's own
+homeserver names here, by platform:
+
+```json
+"software.haven.bridge_bots": {
+    "activitypub": "@fediverse:example.org",
+    "atproto": "@bluesky:example.org",
+    "nostr": "@nostr:example.org"
+}
+```
+
+Each bot must be on that homeserver. Without this key, handles still show next to the Matrix ID, but
+never in place of it.
 
 ## Removing the login/register footer links
 

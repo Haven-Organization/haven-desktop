@@ -154,6 +154,8 @@ export default class PreferencesUserSettingsTab extends React.Component<EmptyObj
         "autoplayVideo",
         // haven patch: see utils/autoPip.ts
         "Haven.autoPipMedia",
+        // haven patch: see src/apps/framework/gallery/MediaGrouper.tsx
+        "Haven.groupMedia",
     ];
 
     private static TIMELINE_SETTINGS: BooleanSettingKey[] = [

@@ -249,6 +249,7 @@ export interface Settings {
     // Haven: MSC4589 formatted display names - see src/apps/framework/formattedDisplayName/.
     "feature_msc4589_formatted_displaynames": IFeature;
     "feature_haven_multi_account": IFeature;
+    "feature_msc4503_external_handles": IFeature;
     "Haven.secondarySyncMethod": IBaseSetting<"sliding" | "legacy">;
     "Haven.dmSoleOwner": IBaseSetting<boolean>;
     "feature_user_status": IFeature;
@@ -413,6 +414,9 @@ export interface Settings {
     "Haven.autoPipMedia": IBaseSetting<boolean>;
     // Haven: short videos with no sound show like GIFs - see VideoBodyViewModel.
     "Haven.silentVideosAsGifs": IBaseSetting<boolean>;
+    // Haven: pictures and videos sent one after another show as one gallery - see
+    // src/apps/framework/gallery/MediaGrouper.tsx.
+    "Haven.groupMedia": IBaseSetting<boolean>;
     // Haven: the user's own blockquote style, overriding the host's "haven.blockquote_style" - see
     // src/apps/framework/config.ts's getBlockquoteStyle. null means "use the host's".
     "Haven.blockquoteStyle": IBaseSetting<"stock" | "greentext" | null>;
@@ -584,6 +588,19 @@ export const SETTINGS: Settings = {
         description: _td("labs|multi_account_description"),
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
         supportedLevelsAreOrdered: true,
+        default: false,
+    },
+    // Haven: reading MSC4503 external handles (a bridged user's handle on another network) from
+    // profiles. MSC4607 profile connections are meant to replace them. Reloads, as profiles are
+    // cached - see src/apps/social/utils/liveUserProfile.ts.
+    "feature_msc4503_external_handles": {
+        isFeature: true,
+        labsGroup: LabGroup.Profile,
+        displayName: _td("labs|msc4503_external_handles"),
+        description: _td("labs|msc4503_external_handles_description"),
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
+        supportedLevelsAreOrdered: true,
+        controller: new ReloadOnChangeController(),
         default: false,
     },
     // Haven: how other accounts' rooms are synced (Settings > Account > Multi-Account). Sliding
@@ -1603,6 +1620,12 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|preferences|silent_videos_as_gifs"),
         description: _td("settings|preferences|silent_videos_as_gifs_description"),
+        default: true,
+    },
+    "Haven.groupMedia": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|preferences|group_media"),
+        description: _td("settings|preferences|group_media_description"),
         default: true,
     },
     // Account-level so it follows the user to every device. Unset until they pick one, so the

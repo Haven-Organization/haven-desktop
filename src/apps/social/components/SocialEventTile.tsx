@@ -115,6 +115,7 @@ import { holdScrollPosition } from "../utils/holdScrollPosition";
 import { calculateRoomVia } from "../../../../element-web/apps/web/src/utils/permalinks/Permalinks";
 import { useProfileRoomLink } from "../utils/useProfileRoomLink";
 import { useLiveUserProfile } from "../utils/liveUserProfile";
+import { useVerifiedHandle } from "../utils/profileConnections";
 import { ExternalHandleIcon } from "./ExternalHandleIcon";
 import { SocialMediaFrame } from "./SocialMediaFrame";
 import { RichEmbed, useRichEmbedTarget } from "../../../../element-web/apps/web/src/components/views/messages/RichEmbed";
@@ -137,8 +138,7 @@ import {
 import { EditPostDialog } from "./EditPostDialog";
 import { canEditPost } from "../utils/postEdit";
 import { _t } from "../../../../element-web/apps/web/src/languageHandler";
-import { type PostGroup } from "../utils/postGroups";
-import { GalleryFiles, MediaGroupGrid, MediaGroupToggle } from "../../framework/gallery/GalleryBody";
+import { GalleryFiles } from "../../framework/gallery/GalleryBody";
 import { getGalleryItems, hasSameGalleryFiles, isGalleryMsgtype, isVisual } from "../../framework/gallery/galleryContent";
 import { GalleryGrid } from "../../framework/gallery/GalleryGrid";
 import { LikeButton } from "./LikeButton";
@@ -212,8 +212,6 @@ interface Props {
     /** Search terms to highlight in the post body - set by the Search section's Posts tab from
      *  the server's own search highlights. */
     highlights?: string[];
-    /** The pictures and videos this post is the first of, when it stands for them all. */
-    group?: PostGroup;
 }
 
 /** The files of a gallery post, or of a reposted or quoted one. Nothing for any other post. */
@@ -1623,7 +1621,6 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     flat,
     isFocused,
     highlights,
-    group,
 }: Props): JSX.Element | null {
     const client = useMatrixClientContext();
 
@@ -2188,6 +2185,8 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // just when sender is null) and used to fill in whichever of avatar/name sender's own room
     // membership didn't actually provide.
     const liveSenderProfile = useLiveUserProfile(client, event.getSender() ?? undefined);
+    // Shown in place of the MXID when the bridge vouched for it (see profileConnections.ts).
+    const senderVerifiedHandle = useVerifiedHandle(client, event.getSender() ?? undefined, liveSenderProfile);
     const senderAvatarMxc = sender?.getMxcAvatarUrl() || liveSenderProfile?.avatarUrl;
     const senderHasRealName = !!sender && sender.rawDisplayName !== sender.userId;
     // Haven: MSC4144 per-message profile - takes priority over everything else below when
@@ -2530,17 +2529,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     }
 
     let fileNode: React.ReactNode = null;
-    if (group && !group.expanded) {
-        fileNode = (
-            <div className="social_EventTile_mediaWrap haven_GalleryBody">
-                <MediaGroupGrid
-                    group={{ events: group.events, onExpand: group.onToggle }}
-                    expandLabel={_t("timeline|m.gallery|expand_posts")}
-                    alwaysVisible
-                />
-            </div>
-        );
-    } else if (isGallery) {
+    if (isGallery) {
         fileNode = <PostGallery event={event} content={content} roomContext={stockMediaRoomContext} />;
     } else if (isPollMessage) {
         // No stopPropagation here (unlike audio/location below) - a poll's only real interactive
@@ -2908,25 +2897,36 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                             ) : (
                                 senderDisplayName
                             )}
-                            {/* Inside the name's own button so it follows the last word when a long
-                                name wraps, instead of sitting beside the whole wrapped block */}
-                            <ExternalHandleIcon
-                                externalHandle={liveSenderProfile?.externalHandle}
-                                className="social_EventTile_senderNameIcon"
-                            />
                         </button>
                     </div>
-                    {/* MXID, e.g. @user:server - acts exactly like the display name above (same
-                        onClick), just visually secondary. Ellipsis-clipped via its own CSS rather
+                    {/* MXID, e.g. @user:server, or the handle the bridge vouched for in its place
+                        (with the MXID as its tooltip) - acts exactly like the display name above
+                        (same onClick), just visually secondary. Ellipsis-clipped via its own CSS rather
                         than shown in full, since a long server name would otherwise push the
-                        edited-marker/timestamp/menu button further right or wrap the header. */}
-                    <button
-                        className="social_EventTile_senderMxid"
-                        onClick={handleSenderClick}
-                        title={event.getSender() ?? undefined}
-                    >
-                        {event.getSender()}
-                    </button>
+                        edited-marker/timestamp/menu button further right or wrap the header. After
+                        it, their network's icon, linking to their profile there. */}
+                    <div className="social_EventTile_senderIdRow">
+                        {senderVerifiedHandle ? (
+                            <Tooltip label={event.getSender() ?? ""}>
+                                <button className="social_EventTile_senderMxid" onClick={handleSenderClick}>
+                                    {senderVerifiedHandle}
+                                </button>
+                            </Tooltip>
+                        ) : (
+                            <button
+                                className="social_EventTile_senderMxid"
+                                onClick={handleSenderClick}
+                                title={event.getSender() ?? undefined}
+                            >
+                                {event.getSender()}
+                            </button>
+                        )}
+                        <ExternalHandleIcon
+                            externalHandle={liveSenderProfile?.externalHandle}
+                            linked
+                            handleShown={!!senderVerifiedHandle}
+                        />
+                    </div>
                 </div>
                 {isEdited && (
                     <button
@@ -3536,11 +3536,6 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 the repost/reply card above (see outerFileDuplicatesEmbedded's own doc) - either
                 way, showing it here too would just be the same image/video rendered twice. */}
             {!isBoost && !repostOf && !replyCrossPostOf && !outerFileDuplicatesEmbedded && fileNode}
-            {group?.expanded && group.onToggle && (
-                <div className="social_EventTile_mediaWrap">
-                    <MediaGroupToggle label={_t("timeline|m.gallery|collapse")} onClick={group.onToggle} pointsUp />
-                </div>
-            )}
 
             {/* Rich URL preview when no file is attached */}
             {!isBoost && !repostOf && !replyCrossPostOf && firstUrl && <UrlPreview url={firstUrl} ts={ts} />}

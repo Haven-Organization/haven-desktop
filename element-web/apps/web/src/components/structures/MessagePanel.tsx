@@ -206,6 +206,8 @@ interface IState {
     ghostReadMarkers: string[];
     showTypingNotifications: boolean;
     hideSender: boolean;
+    // haven patch: whether pictures and videos sent one after another show as a gallery (MediaGrouper)
+    groupMedia: boolean;
 }
 
 /* (almost) stateless UI component which builds the event tiles in the room timeline.
@@ -263,6 +265,8 @@ export default class MessagePanel extends React.Component<IProps, IState> {
     public scrollPanel = createRef<ScrollPanel>();
 
     private showTypingNotificationsWatcherRef?: string;
+    // haven patch: see the groupMedia state
+    private groupMediaWatcherRef?: string;
     private eventTiles: Record<string, UnwrappedEventTile> = {};
     // Haven: for readMarkerAfter, as of the last render
     private lastShownNonLocalEchoIndex = -1;
@@ -279,6 +283,7 @@ export default class MessagePanel extends React.Component<IProps, IState> {
             ghostReadMarkers: [],
             showTypingNotifications: SettingsStore.getValue("showTypingNotifications"),
             hideSender: this.shouldHideSender(),
+            groupMedia: SettingsStore.getValue("Haven.groupMedia"),
         };
 
         // Cache these settings on mount since Settings is expensive to query,
@@ -294,6 +299,10 @@ export default class MessagePanel extends React.Component<IProps, IState> {
             null,
             this.onShowTypingNotificationsChange,
         );
+        // haven patch: regroups the timeline when the setting changes
+        this.groupMediaWatcherRef = SettingsStore.watchSetting("Haven.groupMedia", null, () =>
+            this.setState({ groupMedia: SettingsStore.getValue("Haven.groupMedia") }),
+        );
         this.calculateRoomMembersCount();
         this.props.room?.currentState.on(RoomStateEvent.Update, this.calculateRoomMembersCount);
     }
@@ -302,6 +311,7 @@ export default class MessagePanel extends React.Component<IProps, IState> {
         this.unmounted = true;
         this.props.room?.currentState.off(RoomStateEvent.Update, this.calculateRoomMembersCount);
         SettingsStore.unwatchSetting(this.showTypingNotificationsWatcherRef);
+        if (this.groupMediaWatcherRef) SettingsStore.unwatchSetting(this.groupMediaWatcherRef);
         this.readReceiptMap = {};
         this.resizeObserver.disconnect();
     }

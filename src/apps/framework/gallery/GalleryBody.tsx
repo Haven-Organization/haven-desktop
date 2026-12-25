@@ -105,22 +105,14 @@ export function MediaGroupToggle({
 /** Messages in a row that are each only a picture or video, shown as a gallery. */
 export function MediaGroupGrid({
     group,
-    expandLabel,
     ...props
 }: {
     group: MediaGroup;
-    /** The link under it to the separate messages. Left out where that's elsewhere. */
-    expandLabel?: string;
 } & Omit<React.ComponentProps<typeof GalleryGrid>, "items" | "separateMessages">): JSX.Element {
     const ids = group.events.map((event) => event.getId()).join();
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const items = useMemo(() => getItemsOfMessages(group.events), [ids]);
-    return (
-        <>
-            <GalleryGrid {...props} items={items} separateMessages />
-            {expandLabel && group.onExpand && <MediaGroupToggle label={expandLabel} onClick={group.onExpand} />}
-        </>
-    );
+    return <GalleryGrid {...props} items={items} separateMessages />;
 }
 
 /** A group in the timeline. MediaGroupActionBar has what can be done with it. */

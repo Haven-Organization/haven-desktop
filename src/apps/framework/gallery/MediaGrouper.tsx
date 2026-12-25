@@ -24,6 +24,8 @@ export class MediaGrouper extends BaseGrouper {
     public static canStartGroup = (panel: MessagePanel, { event, shouldShow }: WrappedEvent): boolean => {
         const type = panel.context.timelineRenderingType;
         if (type !== TimelineRenderingType.Room && type !== TimelineRenderingType.Thread) return false;
+        // The Haven.groupMedia setting (Preferences > Media).
+        if (!panel.state.groupMedia) return false;
         return !!shouldShow && isGroupableMedia(event, { inThread: type === TimelineRenderingType.Thread });
     };
 

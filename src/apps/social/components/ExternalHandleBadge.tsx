@@ -26,7 +26,9 @@ export function ExternalHandleBadge({ externalHandle, className }: Props): JSX.E
     const client = useMatrixClientContext();
     const { handle, protocol, url } = externalHandle;
 
-    const avatarHttpUrl = protocol.avatar_url ? client.mxcUrlToHttp(protocol.avatar_url, 16, 16, "crop") : null;
+    const avatarHttpUrl =
+        protocol.builtInIcon ??
+        (protocol.avatar_url ? client.mxcUrlToHttp(protocol.avatar_url, 16, 16, "crop") : null);
 
     return (
         <Text size="sm" weight="semibold" className={className ? `social_ExternalHandleBadge ${className}` : "social_ExternalHandleBadge"}>

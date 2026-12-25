@@ -16,7 +16,6 @@
 import React, { type JSX, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MatrixEvent, type Room, KnownMembership, JoinRule, RelationType, EventType } from "matrix-js-sdk/src/matrix";
 import { M_POLL_START } from "matrix-js-sdk/src/@types/polls";
-import { usePostGroups } from "../utils/postGroups";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
 import { type ICompletion } from "../../../../element-web/apps/web/src/autocomplete/Autocompleter";
 
@@ -563,8 +562,7 @@ export function SocialRoomView({
         };
     }, [room, scrollContainerRef]);
 
-    const allPosts = useMemo(() => buildPostData(allEvents, myUserId, room), [allEvents, myUserId, room]);
-    const [posts, postGroups] = usePostGroups(allPosts);
+    const posts = useMemo(() => buildPostData(allEvents, myUserId, room), [allEvents, myUserId, room]);
 
     // Windowed rendering — same rationale as FeedPane in SocialHomeView.tsx: mount only the first
     // `visibleCount` posts and grow it as the user scrolls near the bottom, rather than mounting
@@ -1336,7 +1334,6 @@ export function SocialRoomView({
                                 }}
                                 onLike={() => handleLike(event.getId()!, myLikeEventId)}
                                 onReply={(body, file) => handleReply(event.getId()!, body, file)}
-                                group={postGroups.get(event.getId()!)}
                             />
                         ))}
                         {/* Purely reveals more of what's already loaded in this room's timeline —
