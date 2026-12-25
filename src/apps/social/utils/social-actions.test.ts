@@ -142,6 +142,68 @@ describe("sendRepost", () => {
             sendRepost(client, "!myProfile:example.org", "check this out", repost(originalRoom.roomId)),
         ).resolves.toEqual({ reactionSent: false });
     });
+
+    function myReaction(key: string, status: EventStatus | null = null): MatrixEvent {
+        const event = new MatrixEvent({
+            type: "m.reaction",
+            sender: "@me:example.org",
+            room_id: "!original:example.org",
+            content: { "m.relates_to": { rel_type: "m.annotation", event_id: "$original", key } },
+        });
+        event.status = status;
+        return event;
+    }
+
+    function joinedRoomWith(client: MatrixClient, mine: MatrixEvent[]): ReturnType<typeof mkStubRoom> {
+        const originalRoom = mkStubRoom("!original:example.org", "Original", client);
+        originalRoom.getMyMembership = vi.fn().mockReturnValue(KnownMembership.Join);
+        (originalRoom as { relations: unknown }).relations = {
+            getChildEventsForEvent: () => ({ getAnnotationsBySender: () => ({ "@me:example.org": new Set(mine) }) }),
+        };
+        client.getRoom = vi.fn().mockReturnValue(originalRoom);
+        client.getSafeUserId = vi.fn().mockReturnValue("@me:example.org");
+        client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
+        return originalRoom;
+    }
+
+    it("doesn't send a second 🔁 when the post already has the user's own", async () => {
+        const client = createTestClient();
+        joinedRoomWith(client, [myReaction("👍"), myReaction("🔁")]);
+
+        const result = await sendRepost(client, "!myProfile:example.org", "so true", repost("!original:example.org"));
+
+        // Counted as sent: the post's count already has it.
+        expect(result).toEqual({ reactionSent: true });
+        expect(reactionCallsOf(client)).toHaveLength(0);
+    });
+
+    it("sends the 🔁 when the user's earlier one never went out", async () => {
+        const client = createTestClient();
+        joinedRoomWith(client, [myReaction("🔁", EventStatus.NOT_SENT)]);
+
+        await sendRepost(client, "!myProfile:example.org", "so true", repost("!original:example.org"));
+
+        expect(reactionCallsOf(client)).toHaveLength(1);
+    });
+
+    it("drops a 🔁 the server refused from the room's unsent messages", async () => {
+        const client = createTestClient();
+        const originalRoom = joinedRoomWith(client, []);
+        const refused = myReaction("🔁", EventStatus.NOT_SENT);
+        const otherUnsent = myReaction("😆", EventStatus.NOT_SENT);
+        originalRoom.getPendingEvents = vi.fn().mockReturnValue([refused, otherUnsent]);
+        client.cancelPendingEvent = vi.fn();
+        client.sendEvent = vi
+            .fn()
+            .mockResolvedValueOnce({ event_id: "$sent" })
+            .mockRejectedValueOnce(new MatrixError({ errcode: "M_DUPLICATE_ANNOTATION" }, 400));
+
+        await expect(
+            sendRepost(client, "!myProfile:example.org", "so true", repost("!original:example.org")),
+        ).resolves.toEqual({ reactionSent: false });
+        expect(client.cancelPendingEvent).toHaveBeenCalledWith(refused);
+        expect(client.cancelPendingEvent).toHaveBeenCalledTimes(1);
+    });
 });
 
 // Haven: following someone joins their profile room, which usually only they can post in, so

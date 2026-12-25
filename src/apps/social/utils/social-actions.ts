@@ -760,14 +760,48 @@ export async function sendRepost(
     ) {
         return { reactionSent: false };
     }
+    // Haven: the server refuses a second identical reaction (M_DUPLICATE_ANNOTATION), so a post
+    // already given a 🔁 (reposted through the bridge, or quoted before) keeps that one. It still
+    // counts as sent: the count already includes it, so the boost button mustn't add one more.
+    if (hasOwnRepostReaction(repostedRoom, client.getSafeUserId(), reposted.event_id)) return { reactionSent: true };
     try {
         await sendRepostReaction(client, reposted.room_id, reposted.event_id);
         return { reactionSent: true };
     } catch {
         // Not joined/no permission to react in the reposted event's own room — the repost
         // itself already sent fine above, and the MSC explicitly allows the count to simply
-        // not increment from this repost in that case.
+        // not increment from this repost in that case. Haven: the failed reaction is dropped
+        // from the room's unsent messages too, or it'd ask the user to retry or delete it.
+        discardUnsentRepostReaction(client, reposted.room_id, reposted.event_id);
         return { reactionSent: false };
+    }
+}
+
+function isRepostReaction(event: MatrixEvent, eventId: string): boolean {
+    const relation = event.getRelation();
+    return (
+        event.getType() === EventType.Reaction &&
+        relation?.rel_type === "m.annotation" &&
+        relation.event_id === eventId &&
+        relation.key?.replace(/\uFE0F/g, "") === "🔁"
+    );
+}
+
+/** Whether `userId` already has a 🔁 reaction on the event (sent, or still being sent). */
+function hasOwnRepostReaction(room: Room, userId: string, eventId: string): boolean {
+    const reactions = room.relations?.getChildEventsForEvent(eventId, "m.annotation", EventType.Reaction);
+    const mine = reactions?.getAnnotationsBySender()?.[userId];
+    return [...(mine ?? [])].some(
+        (event) => !event.isRedacted() && event.status !== EventStatus.NOT_SENT && isRepostReaction(event, eventId),
+    );
+}
+
+function discardUnsentRepostReaction(client: MatrixClient, roomId: string, eventId: string): void {
+    const room = client.getRoom(roomId);
+    for (const event of room?.getPendingEvents() ?? []) {
+        if (event.status === EventStatus.NOT_SENT && isRepostReaction(event, eventId)) {
+            client.cancelPendingEvent(event);
+        }
     }
 }
 
