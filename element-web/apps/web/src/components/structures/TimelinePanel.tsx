@@ -552,7 +552,13 @@ class TimelinePanel extends React.Component<IProps, IState> {
         if (this.props.onPaginationRequest) {
             return this.props.onPaginationRequest(timelineWindow, direction, size);
         } else {
-            return timelineWindow.paginate(direction, size);
+            // haven patch: the SDK gives up after a few requests that add nothing to the timeline, as
+            // happens when hundreds of messages in a row were deleted (redactions of messages that
+            // aren't loaded don't join the timeline). While the server still has more, say so, so the
+            // fill carries on instead of stopping for good.
+            return timelineWindow
+                .paginate(direction, size)
+                .then((more) => more || timelineWindow.canPaginate(direction));
         }
     };
 

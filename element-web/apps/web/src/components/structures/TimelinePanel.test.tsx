@@ -493,6 +493,36 @@ describe("TimelinePanel", () => {
         });
     });
 
+    it("keeps paginating past pages that add nothing to the timeline", async () => {
+        const [client, room, events] = setupTestData();
+        const [timeline, timelineSet] = mkTimeline(room, events.slice(1, 2));
+        timeline.setPaginationToken("start", EventTimeline.BACKWARDS);
+        // More pages that add nothing (such as redactions of messages that aren't loaded) than
+        // the SDK asks for in one go, then the older message.
+        let emptyPages = 12;
+        vi.mocked(client).paginateEventTimeline.mockImplementation(async (tl) => {
+            if (tl !== timeline) return false;
+            if (emptyPages-- > 0) return true;
+            tl.addEvent(events[0], { toStartOfTimeline: true, addToState: true });
+            tl.setPaginationToken(null, EventTimeline.BACKWARDS);
+            return true;
+        });
+
+        await withScrollPanelMountSpy(async (mountSpy) => {
+            const { container } = render(
+                <TimelinePanel {...getProps(room, events)} timelineSet={timelineSet} />,
+                clientAndSDKContextRenderOptions(client, sdkContext),
+            );
+            await waitFor(() => expectEvents(container, [events[1]]));
+
+            const scrollPanel = mountSpy.mock.contexts[0] as ScrollPanel;
+            await expect(scrollPanel.props.onFillRequest!(true)).resolves.toBe(true);
+            await scrollPanel.props.onFillRequest!(true);
+
+            await waitFor(() => expectEvents(container, [events[0], events[1]]));
+        });
+    });
+
     it("unpaginates", async () => {
         const [, room, events] = setupTestData();
 
