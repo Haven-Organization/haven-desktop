@@ -73,6 +73,7 @@ import {
 import { OtherAccountLink } from "../../../../../../../src/apps/framework/multiAccount/OtherAccountLink";
 import { fitUserId, textFits } from "../../../../../../../src/apps/framework/multiAccount/FittedUserId";
 import { getSender } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
+import { shortcutIn } from "../../../../../../../src/apps/framework/multiAccount/shortcuts";
 
 // The prefix used when persisting editor drafts to localstorage.
 export const WYSIWYG_EDITOR_STATE_STORAGE_PREFIX = "mx_wysiwyg_state_";
@@ -130,6 +131,8 @@ interface IState {
     initialComposerContent: string;
     /** Haven: `sendAs`, shortened to fit the placeholder. */
     fittedSendAs?: string;
+    /** Haven: the account whose shortcut ("/q Hello") the message being typed starts with. */
+    shortcutSender?: string;
 }
 
 type WysiwygComposerState = {
@@ -485,6 +488,7 @@ export class MessageComposer extends React.Component<IProps, IState> {
         });
         this.setState({
             isComposerEmpty: model.isEmpty,
+            shortcutSender: shortcutIn(model)?.account.userId,
         });
     };
 
@@ -762,7 +766,13 @@ export class MessageComposer extends React.Component<IProps, IState> {
                     <div className="mx_MessageComposer_row">
                         {/* Haven: which account sends here (multiAccount/). Also while it may not, to
                             choose another. */}
-                        {!this.context.tombstone && <SendAsButton room={this.props.room} menuRef={this.sendAsMenu} />}
+                        {!this.context.tombstone && (
+                            <SendAsButton
+                                room={this.props.room}
+                                menuRef={this.sendAsMenu}
+                                shortcutSender={this.state.shortcutSender}
+                            />
+                        )}
                         {leftIcon}
                         {composer}
                         <div className="mx_MessageComposer_actions">

@@ -88,4 +88,13 @@ describe("getPillTallies", () => {
         const fields = counts({ likes: 12, reposts: 4, reactions: [{ key: "😆", count: 8 }] });
         expect(pills([], fields)).toEqual([["😆", 8, 8]]);
     });
+
+    it("gives likes and reposts only the bridge counted pills too with allLikes", () => {
+        const fields = counts({ likes: 3600, reposts: 4 });
+        const tallies = getPillTallies([], fields, { allLikes: true });
+        expect(tallies.map(({ content, count, tallied }) => [content, count, tallied])).toEqual([
+            ["👍", 3600, 3600],
+            ["🔁", 4, 4],
+        ]);
+    });
 });

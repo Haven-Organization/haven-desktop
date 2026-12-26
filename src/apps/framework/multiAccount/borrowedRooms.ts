@@ -14,6 +14,9 @@
 
 import {
     ClientEvent,
+    EventStatus,
+    MatrixError,
+    type TimelineEvents,
     EventTimeline,
     EventTimelineSet,
     MatrixEvent,
@@ -25,11 +28,12 @@ import {
     type RoomMember,
 } from "matrix-js-sdk/src/matrix";
 import { KnownMembership } from "matrix-js-sdk/src/types";
+import { logger } from "matrix-js-sdk/src/logger";
 import { TypedReEmitter } from "matrix-js-sdk/src/ReEmitter";
 import { RoomState } from "matrix-js-sdk/src/models/room-state";
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
-import { defaultSender, getManager, getOnlyManager, getSender, getSenderFor, isOwnAccount } from "./sendAs";
+import { canPostAs, defaultSender, getManager, getOnlyManager, getSender, getSenderFor, isOwnAccount } from "./sendAs";
 import { getSecondaryClient, requestRoom, waitForSecondaryRoom } from "./secondarySync";
 
 interface Borrowed {
@@ -117,6 +121,13 @@ const SEND_METHODS = [
     "sendStickerMessage",
     "sendTyping",
 ] as const;
+
+/**
+ * The send methods above that put the message in the room straight away, marked as sending
+ * (a local echo). In the primary's own rooms, the primary still does that for another account's
+ * messages, and only the request itself goes through that account (sendWithEchoAs).
+ */
+const ECHO_METHODS: ReadonlySet<string> = new Set(SEND_METHODS.filter((method) => method !== "sendTyping"));
 
 /**
  * Managing a room, as the account chosen in Room Settings while it's open (sendAs.holdManager),
@@ -278,9 +289,19 @@ export function installBorrowedRooms(client: MatrixClient): void {
         originals[method] = original;
         anyClient[method] = function (this: unknown, ...args: unknown[]) {
             const roomId = roomIdOf(args[0]);
-            if (!roomId) return original.apply(client, args);
+            // Already decided, by the send method that called this one (sendMessage calls sendEvent).
+            if (!roomId || echoSender) return original.apply(client, args);
             const userId =
                 editedEventSender(client, roomId, args) ?? getSenderFor(client, roomId, method, args.slice(1));
+            // Another account's message in the primary's own room: shown at once like the primary's.
+            if (userId !== client.getUserId() && ECHO_METHODS.has(method) && primaryHasRoom(client, roomId)) {
+                echoSender = userId;
+                try {
+                    return original.apply(client, args);
+                } finally {
+                    echoSender = undefined;
+                }
+            }
             const ready = clientIfReady(client, userId, roomId);
             if (ready) return call(ready, method, args);
             // Typing isn't worth waiting for.
@@ -288,6 +309,22 @@ export function installBorrowedRooms(client: MatrixClient): void {
             return clientFor(client, userId, roomId).then((target) => call(target, method, args));
         };
     }
+
+    // The request for a local echo (and Retry on a message that failed): through the account it's
+    // from. The SDK made the echo as the primary and added it to the room just before this.
+    const encryptAndSendEvent = anyClient.encryptAndSendEvent;
+    originals.encryptAndSendEvent = encryptAndSendEvent;
+    anyClient.encryptAndSendEvent = function (this: unknown, ...args: unknown[]) {
+        const [room, event, delayOrQuery] = args as [Room | null, MatrixEvent, unknown];
+        // Retry has no sender decided: the echo's, if it's one of the user's other accounts.
+        const sender = event.getSender();
+        const retryAs = sender && sender !== client.getUserId() && canPostAs(client, sender) ? sender : undefined;
+        const userId = echoSender ?? retryAs;
+        // Not for delayed events (a number), which make no echo.
+        if (!room || !userId || typeof delayOrQuery === "number") return encryptAndSendEvent.apply(client, args);
+        return sendWithEchoAs(client, room, event, userId);
+    };
+    patchRemoteEchoMatching();
 
     // Removing an event (a message, a reaction): through whichever of the user's accounts sent
     // it, otherwise (moderation) the first of moderatorsIn that may remove it.
@@ -441,6 +478,79 @@ function clientIfReady(primaryClient: MatrixClient, userId: string, roomId: stri
     if (owner?.getUserId() === userId) return owner;
     const secondary = getSecondaryClient(userId);
     return secondary?.getRoom(roomId)?.getMyMembership() === KnownMembership.Join ? secondary : undefined;
+}
+
+/** The account a send method that makes a local echo is sending as, while it's called. */
+let echoSender: string | undefined;
+
+/**
+ * Sends a local echo the primary made, as `userId`: the echo shows that account as its sender,
+ * and goes from sending to sent (or failed, with Retry) like any of the primary's own.
+ */
+async function sendWithEchoAs(
+    primaryClient: MatrixClient,
+    room: Room,
+    event: MatrixEvent,
+    userId: string,
+): Promise<{ event_id: string }> {
+    if (event.getSender() !== userId) {
+        // Before anything renders it: the room only told its listeners so far.
+        event.event.sender = userId;
+        if ("user_id" in event.event) (event.event as { user_id?: string }).user_id = userId;
+        // Cleared first: the SDK keeps a sender (the primary's member, avatar and all) that's
+        // already in the room.
+        event.sender = null;
+        EventTimeline.setEventMetadata(event, room.getLiveTimeline().getState(EventTimeline.FORWARDS)!, false);
+    }
+    if (event.status === EventStatus.NOT_SENT) room.updatePendingEvent(event, EventStatus.SENDING);
+    try {
+        const target = await clientFor(primaryClient, userId, room.roomId);
+        // The thread relation (and anything else the primary added) is in the content already.
+        const response = await target.sendEvent(
+            room.roomId,
+            null,
+            event.getType() as keyof TimelineEvents,
+            event.getContent() as TimelineEvents[keyof TimelineEvents],
+            event.getTxnId(),
+        );
+        if (event.status !== EventStatus.CANCELLED) room.updatePendingEvent(event, EventStatus.SENT, response.event_id);
+        return response;
+    } catch (e) {
+        logger.warn(`Couldn't send ${event.getType()} as ${userId} in ${room.roomId}`, e);
+        if (event.status !== EventStatus.CANCELLED) {
+            event.error = e instanceof MatrixError ? e : null;
+            room.updatePendingEvent(event, EventStatus.NOT_SENT);
+        }
+        throw e;
+    }
+}
+
+let remoteEchoMatching = false;
+
+/**
+ * Has rooms match the remote echo of a local echo from another account, which arrives without its
+ * transaction ID (only the device that sent it gets that), by its event ID. The SDK only does
+ * this for the primary's own events; without it, the message would show twice.
+ */
+function patchRemoteEchoMatching(): void {
+    if (remoteEchoMatching) return;
+    remoteEchoMatching = true;
+    const proto = Room.prototype as unknown as {
+        processLiveEvent(this: RoomInternals, event: MatrixEvent): void;
+    };
+    // Private in Room's types.
+    type RoomInternals = { txnToEvent: Map<string, MatrixEvent>; myUserId: string };
+    const processLiveEvent = proto.processLiveEvent;
+    proto.processLiveEvent = function (this: RoomInternals, event: MatrixEvent): void {
+        processLiveEvent.call(this, event);
+        if (event.getUnsigned().transaction_id || event.getSender() === this.myUserId) return;
+        for (const [txnId, local] of this.txnToEvent) {
+            if (local.getId() === event.getId() && local.getSender() === event.getSender()) {
+                event.setUnsigned({ ...event.getUnsigned(), transaction_id: txnId });
+                break;
+            }
+        }
+    };
 }
 
 /** The client that acts as `userId` in a room, waiting for its sync to reach the room if needed. */

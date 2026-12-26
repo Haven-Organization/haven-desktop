@@ -3227,6 +3227,8 @@
             "metaspaces_orphans": "Rooms outside of a space",
             "metaspaces_orphans_description": "Group all your rooms that aren't part of a space in one place.",
             "metaspaces_people_description": "Group all your people in one place.",
+            "metaspaces_social": "Social",
+            "metaspaces_social_description": "Group all your Social profiles and groups in one place.",
             "metaspaces_subsection": "Spaces to show",
             "metaspaces_video_rooms": "Video rooms and conferences",
             "metaspaces_video_rooms_description": "Group all private video rooms and conferences.",
@@ -3237,6 +3239,11 @@
         "social": {
             "cross_post_replies": "Cross-post replies to your profile",
             "cross_post_replies_description": "When off, your replies in groups and other profiles will not be shown on your profile",
+            "open_rooms_as_social": "Show profiles and groups as Social pages in the room list",
+            "open_rooms_as_social_description": "Opening a profile or group from the room list shows it as it looks in Social, with its chat in the side panel",
+            "permalink_target": "Open matrix.to and matrix: links to profiles, groups and their posts in:",
+            "permalink_target_room": "The room list",
+            "permalink_target_social": "Social",
             "repost_original_of_repost": "When reposting or quoting a repost, use the original post instead:",
             "repost_original_of_repost_always": "Always",
             "repost_original_of_repost_never": "Never",
@@ -3417,7 +3424,8 @@
             "explore": "Explore rooms",
             "home": "Space home",
             "manage_and_explore": "Manage & explore rooms",
-            "options": "Space options"
+            "options": "Space options",
+            "sidebar_settings": "Sidebar settings"
         },
         "failed_load_rooms": "Failed to load list of rooms.",
         "failed_remove_rooms": "Failed to remove some rooms. Try again later",

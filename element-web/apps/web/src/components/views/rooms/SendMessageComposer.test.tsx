@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // @vitest-environment happy-dom
 
 import React from "react";
-import { describe, it, expect, vi, beforeEach, afterAll, onTestFinished } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll, onTestFinished } from "vitest";
 import { fireEvent, render, waitFor } from "test-utils-rtl";
 import { type MatrixClient, MsgType } from "matrix-js-sdk/src/matrix";
 import userEvent from "@testing-library/user-event";
@@ -33,6 +33,9 @@ import { MessageComposerUrlPreviewViewModel } from "../../../viewmodels/composer
 import { SDKContext } from "../../../contexts/SDKContext.ts";
 import { UrlPreviewApi } from "../../../modules/UrlPreviewApi.ts";
 import { attachUrlPreviews } from "../../../utils/messages";
+import SettingsStore from "../../../settings/SettingsStore";
+import Modal from "../../../Modal";
+import { sendAs } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 
 vi.mock("../../../utils/local-room", () => ({
     doMaybeLocalRoomAction: vi.fn(),
@@ -43,6 +46,16 @@ vi.mock("../../../utils/local-room", () => ({
 vi.mock("../../../utils/messages", async (importOriginal) => {
     const actual = await importOriginal<typeof import("../../../utils/messages")>();
     return { ...actual, attachUrlPreviews: vi.fn(actual.attachUrlPreviews) };
+});
+
+// Haven: account shortcuts send through sendAs; the account checks are covered in its own tests.
+vi.mock("../../../../../../../src/apps/framework/multiAccount/sendAs", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../../../../../src/apps/framework/multiAccount/sendAs")>();
+    return {
+        ...actual,
+        whyCantSendWithShortcut: vi.fn().mockResolvedValue(undefined),
+        sendAs: vi.fn((_roomId: string, _userId: string, send: () => unknown) => send()),
+    };
 });
 
 describe("<SendMessageComposer/>", () => {
@@ -466,6 +479,82 @@ describe("<SendMessageComposer/>", () => {
             );
 
             expect(defaultDispatcher.dispatch).not.toHaveBeenCalledWith({ action: `effects.confetti` });
+        });
+
+        describe("account shortcuts (Haven)", () => {
+            beforeEach(() => {
+                vi.mocked(doMaybeLocalRoomAction).mockImplementation(
+                    <T,>(roomId: string, fn: (actualRoomId: string) => Promise<T>, _client?: MatrixClient) =>
+                        fn(roomId),
+                );
+                mockPlatformPeg({ overrideBrowserShortcuts: vi.fn().mockReturnValue(false) });
+                localStorage.setItem(
+                    "haven_accounts",
+                    JSON.stringify([{ userId: "@q:test", dbPrefix: "haven-1", shortcut: "q" }]),
+                );
+                const getValue = SettingsStore.getValue.bind(SettingsStore);
+                vi.spyOn(SettingsStore, "getValue").mockImplementation(((name: string, ...rest: unknown[]) =>
+                    name === "feature_haven_multi_account"
+                        ? true
+                        : (getValue as (...a: unknown[]) => unknown)(name, ...rest)) as typeof SettingsStore.getValue);
+                vi.mocked(sendAs).mockClear();
+            });
+            afterEach(() => {
+                localStorage.removeItem("haven_accounts");
+                vi.mocked(SettingsStore.getValue).mockRestore();
+            });
+
+            it("sends the message without its shortcut, as the shortcut's account", async () => {
+                const { container } = getComponent();
+                addTextToComposer(container, "/q Hello there");
+                fireEvent.keyDown(container.querySelector(".mx_SendMessageComposer")!, { key: "Enter" });
+
+                await waitFor(() =>
+                    expect(mockClient.sendMessage).toHaveBeenCalledWith("myfakeroom", null, {
+                        "body": "Hello there",
+                        "msgtype": MsgType.Text,
+                        "m.mentions": {},
+                    }),
+                );
+                expect(sendAs).toHaveBeenCalledWith("myfakeroom", "@q:test", expect.any(Function));
+            });
+
+            it("runs a command that makes a message after the shortcut", async () => {
+                const { container } = getComponent();
+                addTextToComposer(container, "/q /tableflip");
+                fireEvent.keyDown(container.querySelector(".mx_SendMessageComposer")!, { key: "Enter" });
+
+                await waitFor(() =>
+                    expect(mockClient.sendMessage).toHaveBeenCalledWith("myfakeroom", null, {
+                        "body": "(╯°□°）╯︵ ┻━┻",
+                        "msgtype": MsgType.Text,
+                        "m.mentions": {},
+                    }),
+                );
+                expect(sendAs).toHaveBeenCalledWith("myfakeroom", "@q:test", expect.any(Function));
+            });
+
+            it("refuses a command that acts by itself after the shortcut, and keeps the message", async () => {
+                // Not really opened: a dialog left open would take the typing of the tests after it.
+                const createDialog = vi
+                    .spyOn(Modal, "createDialog")
+                    .mockReturnValue({ finished: Promise.resolve([]), close: vi.fn() } as unknown as ReturnType<
+                        typeof Modal.createDialog
+                    >);
+                const { container } = getComponent();
+                addTextToComposer(container, "/q /op @bob:test 50");
+                fireEvent.keyDown(container.querySelector(".mx_SendMessageComposer")!, { key: "Enter" });
+
+                await waitFor(() =>
+                    expect(createDialog).toHaveBeenCalledWith(
+                        expect.anything(),
+                        expect.objectContaining({ title: "Can't use /op with a shortcut" }),
+                    ),
+                );
+                expect(sendAs).not.toHaveBeenCalled();
+                expect(container.textContent).toBe("/q /op @bob:test 50");
+                createDialog.mockRestore();
+            });
         });
 
         it("sends a quick reaction to the edited message, not to its edit (Haven)", async () => {

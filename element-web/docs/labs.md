@@ -78,7 +78,7 @@ Only allows starting or joining Element Call calls with a valid slot state event
 
 ## Enable the notifications panel in the room header (`feature_notifications`)
 
-Unreliable in encrypted rooms.
+Unreliable in encrypted rooms. On by default in Haven unless the config's `features` sets it.
 
 ## Knock rooms (`feature_ask_to_join`) [In Development]
 

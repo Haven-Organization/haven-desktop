@@ -43,6 +43,8 @@ export interface StoredAccount {
     secondaryEnabled?: boolean;
     /** Rooms of this account that Secondary Sync shows while another account is primary. */
     secondaryRooms?: string[];
+    /** Typed as "/<shortcut> message" in a composer, sends that message as this account (shortcuts.ts). */
+    shortcut?: string;
 }
 
 /** An account's session: its mx_* localStorage values and its stored (encrypted) tokens. */
@@ -372,6 +374,17 @@ export async function loadAccountCredentials(account: StoredAccount): Promise<Ac
 /** Turns Secondary Sync on or off for an account as a whole. */
 export function setSecondaryEnabled(userId: string, on: boolean): void {
     writeAccounts(listAccounts().map((a) => (a.userId === userId ? { ...a, secondaryEnabled: on } : a)));
+}
+
+/** Sets an account's composer shortcut, or removes it (shortcuts.ts checks it first). */
+export function setAccountShortcut(userId: string, shortcut: string | undefined): void {
+    writeAccounts(
+        listAccounts().map((a) => {
+            if (a.userId !== userId) return a;
+            const { shortcut: _old, ...rest } = a;
+            return shortcut ? { ...rest, shortcut } : rest;
+        }),
+    );
 }
 
 /** Turns Secondary Sync on or off for one of an account's rooms. */

@@ -40,7 +40,7 @@ import {
     getMyReactions,
 } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
 import { type PostCounts } from "../utils/postCounts";
-import { getPillTallies } from "../utils/reactionTallies";
+import { getPillTallies, type ReactionTally } from "../utils/reactionTallies";
 
 interface Props {
     client: MatrixClient;
@@ -63,6 +63,11 @@ function filterActionBarReactions(groups: ReturnType<typeof getReactionGroups>):
     return groups.filter(({ content }) => content !== "👍" && content !== "🔁");
 }
 
+/** The pills, with the likes and reposts only the bridge counted too in developer mode. */
+function pillTallies(groups: ReturnType<typeof getReactionGroups>, counts: PostCounts | undefined): ReactionTally[] {
+    return getPillTallies(groups, counts, { allLikes: SettingsStore.getValue("developerMode") });
+}
+
 export function SocialReactionsRow({
     client,
     mxEvent,
@@ -81,7 +86,7 @@ export function SocialReactionsRow({
         () =>
             new ReactionsRowViewModel({
                 isActionable: isContentActionable(mxEvent),
-                reactionGroupCount: getPillTallies(reactionGroups, externalCounts).length,
+                reactionGroupCount: pillTallies(reactionGroups, externalCounts).length,
                 canReact,
                 addReactionButtonActive: false,
             }),
@@ -100,7 +105,7 @@ export function SocialReactionsRow({
         const nextReactionGroups = filterActionBarReactions(getReactionGroups(reactions));
         setReactionGroups(nextReactionGroups);
         setMyReactions(getMyReactions(reactions, userId));
-        vm.setReactionGroupCount(getPillTallies(nextReactionGroups, externalCounts).length);
+        vm.setReactionGroupCount(pillTallies(nextReactionGroups, externalCounts).length);
     }, [reactions, userId, vm, externalCounts]);
 
     useEffect(() => {
@@ -149,7 +154,7 @@ export function SocialReactionsRow({
     const items = useMemo((): JSX.Element[] | undefined => {
         // Haven: with the reactions the post's bridge counted on its source network. Clicking one
         // that's only been seen there reacts with it on Matrix.
-        const mappedItems = getPillTallies(reactionGroups, externalCounts).map(({ content, events, count }) => {
+        const mappedItems = pillTallies(reactionGroups, externalCounts).map(({ content, events, count }) => {
             const myReactionEvent = myReactions?.find((reactionEvent) => {
                 if (reactionEvent.isRedacted()) {
                     return false;

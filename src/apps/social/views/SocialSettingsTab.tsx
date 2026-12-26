@@ -25,10 +25,16 @@ import { RepostOfRepostExample } from "../components/RepostOfRepostExample";
 // pluggable-app layout).
 export function SocialSettingsTab(): JSX.Element {
     return (
-        <SettingsSubsection heading="Posting" formWrap>
-            <SettingsFlag name="Social.crossPostReplies" level={SettingLevel.ACCOUNT} />
-            <SettingsDropdown settingKey="Social.repostOriginalOfRepost" level={SettingLevel.ACCOUNT} />
-            <RepostOfRepostExample />
-        </SettingsSubsection>
+        <>
+            <SettingsSubsection heading="Posting" formWrap>
+                <SettingsFlag name="Social.crossPostReplies" level={SettingLevel.ACCOUNT} />
+                <SettingsDropdown settingKey="Social.repostOriginalOfRepost" level={SettingLevel.ACCOUNT} />
+                <RepostOfRepostExample />
+            </SettingsSubsection>
+            <SettingsSubsection heading="Rooms" formWrap>
+                <SettingsFlag name="Social.openRoomsAsSocial" level={SettingLevel.ACCOUNT} />
+                <SettingsDropdown settingKey="Social.permalinkTarget" level={SettingLevel.ACCOUNT} />
+            </SettingsSubsection>
+        </>
     );
 }

@@ -64,7 +64,10 @@ import { type ViewRoomPayload } from "../../../dispatcher/payloads/ViewRoomPaylo
 import PosthogTrackers from "../../../PosthogTrackers";
 import { isMessageEvent, renderTile, type EventTileTypeProps } from "../../../events/EventTileFactory";
 import { type ShowThreadPayload } from "../../../dispatcher/payloads/ShowThreadPayload";
-import { tryRouteSocialHashScreen } from "../../../../../../../src/apps/social/utils/permalinkRouting";
+import {
+    tryOpenSocialEvent,
+    tryRouteSocialHashScreen,
+} from "../../../../../../../src/apps/social/utils/permalinkRouting";
 import { getLateEventInfo } from "../../structures/grouper/LateEventGrouper";
 import PinningUtils from "../../../utils/PinningUtils";
 import { ActionBarAdapter } from "./EventTile/ActionBarAdapter";
@@ -546,6 +549,8 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
     }
 
     private readonly onViewInRoomClick = (_anchor: HTMLElement | null): void => {
+        // Haven: a profile or group shown as a Social page opens there, or in Social.
+        if (tryOpenSocialEvent(this.props.mxEvent.getRoomId(), this.props.mxEvent.getId())) return;
         dis.dispatch<ViewRoomPayload>({
             action: Action.ViewRoom,
             event_id: this.props.mxEvent.getId(),
@@ -712,6 +717,13 @@ export class UnwrappedEventTile extends React.Component<EventTileProps, IState> 
         // changed) but Social itself never actually mounted - confirmed live, not a hypothetical.
         if (e.shiftKey) {
             tryRouteSocialHashScreen(`social/room/${this.props.mxEvent.getRoomId()}/${this.props.mxEvent.getId()}`);
+            return;
+        }
+        // Haven: likewise for a notification's timestamp, as for clicking the notification.
+        if (
+            this.context.timelineRenderingType === TimelineRenderingType.Notification &&
+            tryOpenSocialEvent(this.props.mxEvent.getRoomId(), this.props.mxEvent.getId())
+        ) {
             return;
         }
 

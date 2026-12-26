@@ -120,6 +120,15 @@ describe("<ImageView />", () => {
         expect(parseFloat(video.style.width) / parseFloat(video.style.height)).toBeCloseTo(1920 / 1080);
     });
 
+    it("Haven: shows a side panel beside the image and its toolbar", () => {
+        const { container, getByText } = render(
+            <ImageView src="https://example.com/image.png" onFinished={vi.fn()} sidePanel={<p>The thread</p>} />,
+        );
+        expect(container.querySelector(".mx_ImageView_withSidePanel")).not.toBeNull();
+        expect(container.querySelector(".mx_ImageView_main .mx_ImageView_panel")).not.toBeNull();
+        expect(getByText("The thread").closest(".mx_ImageView_sidePanel")).not.toBeNull();
+    });
+
     it("should close on Escape when the lightbox itself has focus", async () => {
         const onFinished = vi.fn();
         const { getByRole } = render(<ImageView src="https://example.com/image.png" onFinished={onFinished} />);

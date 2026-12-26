@@ -4,7 +4,8 @@
  * Makes matrix.to/matrix: links to a Social profile/group room open in Social (at that post, if the
  * link carries an event ID) instead of the regular Element room view, everywhere such a link can be
  * clicked - message bodies, linkified plain-text mentions, room topics. Holding Shift while clicking
- * always forces normal Element-mode navigation, bypassing this entirely.
+ * always forces normal Element-mode navigation, bypassing this entirely, as does choosing "The room
+ * list" for the "Social.permalinkTarget" setting.
  *
  * Two entry points, both used from a permalink click handler *before* it does its own normal
  * navigation for the link:
@@ -26,7 +27,10 @@
  */
 
 import { MatrixClientPeg } from "../../../../element-web/apps/web/src/MatrixClientPeg";
+import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
+import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
+import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
 import {
     parsePermalink,
     tryTransformPermalinkToLocalHref,
@@ -42,6 +46,7 @@ import { setPendingSocialSection } from "./pendingSocialSection";
 import { setPendingPostModal } from "./pendingPostModal";
 import { socialApp } from "../app";
 import { setPendingActiveAppId } from "../../framework/pendingActiveApp";
+import { opensAsSocial } from "./openAsSocial";
 
 // sync: matches SocialProfileButton's own dispatch - beats any other pending navigation dispatched
 // around the same time (e.g. the caller's own event still bubbling). Also bridges into
@@ -79,7 +84,7 @@ export function tryRouteSocialRoom(
     // root cause as resolveAndOpenPost's own via parameter in SocialEventTile.tsx - see its doc.
     via?: string[] | null,
 ): boolean {
-    if (event.shiftKey) return false;
+    if (event.shiftKey || SettingsStore.getValue("Social.permalinkTarget") === "room") return false;
 
     const client = MatrixClientPeg.get();
     if (!client) return false;
@@ -190,4 +195,30 @@ export function tryRouteSocialHashScreen(screen: string, params?: Record<string,
 export function navigateToPermalinkInApp(uri: string): void {
     if (tryRouteSocialPermalink({}, uri)) return;
     navigateToPermalink(uri);
+}
+
+/**
+ * Opens an event picked from Notifications, or a thread picked from the threads list at the bottom
+ * left, when its room is a profile or group shown as a Social page ("Social.openRoomsAsSocial").
+ * "Social.permalinkTarget" decides where, as for a link: in Social, or as the room's Social page in
+ * the room view, with that post's thread open there rather than in the right panel (RoomView.tsx
+ * hands the event to SocialRoomPage). Returns false for any other room, for the caller's stock
+ * handling.
+ */
+export function tryOpenSocialEvent(roomId: string | undefined, eventId: string | undefined): boolean {
+    const room = roomId ? MatrixClientPeg.get()?.getRoom(roomId) : null;
+    if (!room || !opensAsSocial(room)) return false;
+    if (SettingsStore.getValue("Social.permalinkTarget") === "room") {
+        defaultDispatcher.dispatch<ViewRoomPayload>({
+            action: Action.ViewRoom,
+            room_id: room.roomId,
+            event_id: eventId,
+            highlighted: !!eventId,
+            forceTimeline: false,
+            metricsTrigger: undefined,
+        });
+    } else {
+        routeToSocial(room.roomId, eventId ?? null);
+    }
+    return true;
 }

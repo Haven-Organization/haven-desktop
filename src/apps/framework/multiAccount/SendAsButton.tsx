@@ -21,15 +21,7 @@ import { MULTI_ACCOUNT_LAB, type StoredAccount } from "./accounts";
 import { useAccounts } from "./useAccounts";
 import { AccountAvatar, AccountUserId } from "./AccountsMenuItem";
 import { onBorrowedRoomsChanged } from "./borrowedRooms";
-import {
-    getSender,
-    isAccountEnabled,
-    isAccountInRoom,
-    mayAccountSend,
-    onSendAsChanged,
-    refreshJoinedRooms,
-    setSender,
-} from "./sendAs";
+import { getSender, mayAccountSend, onSendAsChanged, refreshJoinedRooms, setSender, whyCantSendAs } from "./sendAs";
 
 function subscribe(listener: () => void): () => void {
     const a = onSendAsChanged(listener);
@@ -70,7 +62,11 @@ interface ChoiceProps {
     onChoose: (userId: string) => void;
 }
 
-type Props = (RoomProps | ChoiceProps) & { menuRef?: RefObject<SendAsMenuHandle | null> };
+type Props = (RoomProps | ChoiceProps) & {
+    menuRef?: RefObject<SendAsMenuHandle | null>;
+    /** The account the message being typed goes out as instead, when it starts with its shortcut. */
+    shortcutSender?: string;
+};
 
 export function SendAsButton({
     room,
@@ -79,6 +75,7 @@ export function SendAsButton({
     value,
     onChoose,
     menuRef,
+    shortcutSender,
 }: Props): JSX.Element | null {
     const client = useMatrixClientContext();
     const enabled = useSettingValue(MULTI_ACCOUNT_LAB);
@@ -86,7 +83,8 @@ export function SendAsButton({
     const [open, setOpen] = useState(false);
     useImperativeHandle(menuRef, () => ({ open: () => setOpen(true) }), []);
     useSendersVersion();
-    const sender = room ? getSender(client, room.roomId) : value;
+    const chosen = room ? getSender(client, room.roomId) : value;
+    const sender = shortcutSender ?? chosen;
 
     useEffect(() => {
         if (!open) return;
@@ -97,15 +95,11 @@ export function SendAsButton({
     const senderAccount = accounts.find((a) => a.userId === sender) ?? { userId: sender, dbPrefix: "" };
 
     /** Why an account can't send here, or undefined if it can. */
-    const unavailable = (account: StoredAccount): string | undefined => {
-        if (!room) return undefined;
-        const isPrimary = account.userId === client.getUserId();
-        if (!isPrimary && !isAccountEnabled(account)) return `Secondary Sync is off for ${account.userId}`;
-        const inRoom = isAccountInRoom(client, account.userId, room.roomId);
-        if (inRoom === false) return `${account.userId} is not in room`;
-        if (inRoom === undefined && !isPrimary) return `Checking whether ${account.userId} is in room…`;
-        return isPrimary || canSend(account.userId) ? undefined : `${account.userId} can't ${action} here`;
-    };
+    const unavailable = (account: StoredAccount): string | undefined =>
+        room ? whyCantSendAs(client, room, account, canSend, action) : undefined;
+    const label = shortcutSender
+        ? `Sending this message as ${sender} (/${senderAccount.shortcut})`
+        : `Sending as ${sender}`;
 
     const choose = (account: StoredAccount): void => {
         if (!room) {
@@ -132,8 +126,8 @@ export function SendAsButton({
                     type="button" // Social's composers are forms, which it mustn't submit
                     className="haven_SendAsButton"
                     size="32px"
-                    tooltip={`Sending as ${sender}`}
-                    aria-label={`Sending as ${sender}`}
+                    tooltip={label}
+                    aria-label={label}
                 >
                     <AccountAvatar account={senderAccount} size="24px" />
                 </IconButton>
@@ -148,7 +142,7 @@ export function SendAsButton({
                         as={reason ? "div" : "button"}
                         className="haven_AccountMenuRow"
                         role="menuitemradio"
-                        aria-checked={account.userId === sender}
+                        aria-checked={account.userId === chosen}
                         disabled={!!reason}
                         Icon={
                             <span className="haven_AccountsMenuItem_avatar">
@@ -164,7 +158,7 @@ export function SendAsButton({
                     >
                         <AccountUserId userId={account.userId} />
                         <span className="haven_AccountMenuRow_end">
-                            {account.userId === sender && <CheckIcon width="20px" height="20px" aria-hidden />}
+                            {account.userId === chosen && <CheckIcon width="20px" height="20px" aria-hidden />}
                         </span>
                     </MenuItem>
                 );

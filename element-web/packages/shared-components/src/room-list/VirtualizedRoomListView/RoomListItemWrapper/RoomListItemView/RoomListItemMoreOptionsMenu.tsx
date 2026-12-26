@@ -203,6 +203,15 @@ export function MoreOptionContent({ vm }: MoreOptionContentProps): JSX.Element {
                     hideChevron={true}
                 />
             )}
+            {snapshot.canOpenTimeline && vm.onOpenTimeline && (
+                <MenuItem
+                    Icon={InlineCodeIcon}
+                    label={_t("room_list|more_options|devtools_open_timeline")}
+                    onSelect={vm.onOpenTimeline}
+                    onClick={(evt) => evt.stopPropagation()}
+                    hideChevron={true}
+                />
+            )}
             <MenuItem
                 kind="critical"
                 Icon={LeaveIcon}

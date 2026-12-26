@@ -31,6 +31,12 @@ Add more accounts and switch between them from the user menu. Each account keeps
 encryption. Rooms that only another account is in can show alongside the current account's, and you
 can choose which account sends in each room. Manage accounts in Settings > Account.
 
+Each account's "..." menu there can give it a shortcut. Typing `/q Hello` sends "Hello" as the
+account with the shortcut `q`, whichever account the room normally sends as, and the account button
+next to the composer shows that account while you type. Commands that make a message can follow
+it, such as `/q /me waves`, `/q /shrug` or `/q /rainbow Hello`; other commands can't. A shortcut
+can't be the name of a slash command or another account's shortcut.
+
 ### Formatted names (`feature_msc4589_formatted_displaynames`)
 
 Show display names and room names with bold, italics and custom emoji when they have them

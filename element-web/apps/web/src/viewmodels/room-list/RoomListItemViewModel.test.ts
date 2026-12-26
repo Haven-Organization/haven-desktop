@@ -43,6 +43,12 @@ import { SDKContextClass } from "../../contexts/SDKContextClass.ts";
 import { EchoChamber } from "../../stores/local-echo/EchoChamber";
 import { RoomEchoChamber } from "../../stores/local-echo/RoomEchoChamber";
 import { RoomEchoContext } from "../../stores/local-echo/RoomEchoContext";
+import { opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
+
+vi.mock("../../../../../../src/apps/social/utils/openAsSocial", () => ({
+    OPEN_AS_SOCIAL_SETTING: "Social.openRoomsAsSocial",
+    opensAsSocial: vi.fn(() => false),
+}));
 
 vi.mock("./utils", () => ({
     hasAccessToOptionsMenu: vi.fn().mockReturnValue(true),
@@ -367,6 +373,36 @@ describe("RoomListItemViewModel", () => {
         developerMode = true;
         watchCallback(null, "account", true);
         expect(viewModel.getSnapshot().canOpenDevtools).toBe(true);
+    });
+
+    it("offers the room's timeline for a room that opens as a Social page in developer mode", () => {
+        let developerMode = true;
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((setting) =>
+            setting === "developerMode" ? developerMode : false,
+        );
+        vi.mocked(opensAsSocial).mockReturnValue(true);
+        const dispatchSpy = vi.spyOn(dispatcher, "dispatch");
+
+        viewModel = new RoomListItemViewModel({
+            room,
+            client: matrixClient,
+            roomListStore: SDKContextClass.instance.roomListStore,
+        });
+        expect(viewModel.getSnapshot().canOpenTimeline).toBe(true);
+        viewModel.onOpenTimeline();
+        expect(dispatchSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ action: Action.ViewRoom, room_id: room.roomId, forceTimeline: true }),
+        );
+        viewModel.dispose();
+
+        developerMode = false;
+        viewModel = new RoomListItemViewModel({
+            room,
+            client: matrixClient,
+            roomListStore: SDKContextClass.instance.roomListStore,
+        });
+        expect(viewModel.getSnapshot().canOpenTimeline).toBe(false);
+        vi.mocked(opensAsSocial).mockReturnValue(false);
     });
 
     describe("Room tags", () => {
@@ -710,6 +746,7 @@ describe("RoomListItemViewModel", () => {
             expect(dispatchSpy).toHaveBeenCalledWith({
                 action: Action.ViewRoom,
                 room_id: "!room:server",
+                forceTimeline: false,
                 metricsTrigger: "RoomList",
             });
         });

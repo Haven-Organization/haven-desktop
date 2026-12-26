@@ -20,6 +20,28 @@ $button-gap: var(--cpd-space-3x);
     flex-direction: column;
 }
 
+/* Haven: the image and its toolbar on the left, and something about it down the right side. */
+.mx_ImageView_withSidePanel {
+    flex-direction: row;
+}
+
+.mx_ImageView_main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+}
+
+.mx_ImageView_sidePanel {
+    flex: 0 0 400px;
+    max-width: 40%;
+    height: 100%;
+    overflow-y: auto;
+    background-color: var(--cpd-color-bg-canvas-default);
+    border-left: 1px solid var(--cpd-color-border-interactive-secondary);
+}
+
 .mx_ImageView_content {
     height: calc(100% - var(--image-view-panel-height));
 

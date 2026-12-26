@@ -43,10 +43,15 @@ function isAnimatedImage(item: GalleryItem): boolean {
     return item.kind === "image" && (getIsAnimated(info) ?? info?.mimetype === "image/gif");
 }
 
-async function loadTile(helper: MediaEventHelper, item: GalleryItem, animate: boolean): Promise<TileMedia> {
+async function loadTile(
+    helper: MediaEventHelper,
+    item: GalleryItem,
+    animate: boolean,
+    playVideos = false,
+): Promise<TileMedia> {
     const { media } = helper;
     if (item.kind === "video") {
-        if (animate && isGifVideoEvent(item.event)) return { video: await helper.sourceUrl.value };
+        if (playVideos || (animate && isGifVideoEvent(item.event))) return { video: await helper.sourceUrl.value };
         if (media.hasThumbnail) return { image: await helper.thumbnailUrl.value };
         // Its first frame, which the browser can get without the rest unless it's encrypted.
         return media.isEncrypted ? {} : { video: media.srcHttp };
@@ -67,13 +72,14 @@ function useTileMedia(
     item: GalleryItem,
     visible: boolean,
     animate: boolean,
+    playVideos = false,
 ): [media: TileMedia | null | undefined, onError: () => void] {
     const [media, setMedia] = useState<TileMedia | null>();
     useEffect(() => {
         if (!visible) return;
         let cancelled = false;
         const helper = new MediaEventHelper(item.event);
-        loadTile(helper, item, animate).then(
+        loadTile(helper, item, animate, playVideos).then(
             (loaded) => !cancelled && setMedia(loaded),
             (e) => {
                 if (cancelled) return;
@@ -85,7 +91,7 @@ function useTileMedia(
             cancelled = true;
             helper.destroy();
         };
-    }, [item, visible, animate]);
+    }, [item, visible, animate, playVideos]);
 
     const onError = (): void => {
         // The server may not be able to make a thumbnail of it, so try the picture itself.
@@ -148,9 +154,14 @@ interface TileProps {
     showReactions?: boolean;
     onOpen: (tile: Element) => void;
     onContextMenu?: (ev: React.MouseEvent) => void;
+    /**
+     * Plays videos and GIFs silently on a loop, whatever the GIF setting says, so they stand out at
+     * a glance without a badge (Social's Media tab).
+     */
+    autoplay?: boolean;
 }
 
-function GalleryTile({
+export function GalleryTile({
     item,
     className,
     style,
@@ -159,11 +170,12 @@ function GalleryTile({
     showReactions,
     onOpen,
     onContextMenu,
+    autoplay,
 }: TileProps): JSX.Element {
     const [shown, setShown] = useMediaVisible(item.event);
     const visible = alwaysVisible || shown;
-    const animate = useSettingValue("autoplayGifs");
-    const [media, onError] = useTileMedia(item, visible, animate);
+    const animate = useSettingValue("autoplayGifs") || !!autoplay;
+    const [media, onError] = useTileMedia(item, visible, animate, autoplay);
     const { body, filename, info } = item.event.getContent();
     const isGif = isAnimatedImage(item) || (item.kind === "video" && isGifVideoEvent(item.event));
     const blurhash = info?.[BLURHASH_FIELD];
@@ -198,8 +210,8 @@ function GalleryTile({
             {media?.video && (
                 <video
                     // Without a time to start at, some browsers show nothing until it plays.
-                    src={isGif && animate ? media.video : `${media.video}#t=0.001`}
-                    autoPlay={isGif && animate}
+                    src={(isGif && animate) || autoplay ? media.video : `${media.video}#t=0.001`}
+                    autoPlay={(isGif && animate) || autoplay}
                     loop
                     muted
                     playsInline
@@ -210,10 +222,10 @@ function GalleryTile({
             )}
             {!more && !visible && <VisibilityOnIcon className="haven_GalleryTile_icon" />}
             {!more && media === null && <ImageErrorIcon className="haven_GalleryTile_icon" />}
-            {!more && visible && item.kind === "video" && !isGif && media !== null && (
+            {!more && visible && item.kind === "video" && !isGif && !autoplay && media !== null && (
                 <PlaySolidIcon className="haven_GalleryTile_icon haven_GalleryTile_play" />
             )}
-            {!more && visible && isGif && <span className="haven_GalleryTile_gif">GIF</span>}
+            {!more && visible && isGif && !autoplay && <span className="haven_GalleryTile_gif">GIF</span>}
             {!more && showReactions && <TileReactions event={item.event} />}
             {!!more && <span className="haven_GalleryTile_more">{label}</span>}
         </button>

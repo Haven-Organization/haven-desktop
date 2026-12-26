@@ -38,6 +38,7 @@ import {
     GroupIcon,
     CloseIcon,
     LinkIcon,
+    PublicIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { isKnockJoinRule } from "../../../../utils/room/isKnockJoinRule";
@@ -160,6 +161,8 @@ function metaspaceToIcon(key: MetaSpace): JSX.Element | undefined {
             return <HomeIcon />;
         case MetaSpace.Orphans:
             return <RoomIcon />;
+        case MetaSpace.Social:
+            return <PublicIcon />;
     }
 }
 

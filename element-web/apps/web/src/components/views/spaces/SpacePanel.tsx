@@ -32,8 +32,10 @@ import {
     UserProfileSolidIcon,
     RoomIcon,
     VideoCallSolidIcon,
+    PublicIcon,
     PlusIcon,
     ChevronRightIcon,
+    SettingsSolidIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 import { useCreateAutoDisposedViewModel, UserMenu } from "@element-hq/web-shared-components";
 
@@ -57,8 +59,10 @@ import { UPDATE_STATUS_INDICATOR } from "../../../stores/notifications/RoomNotif
 import type SpaceContextMenu from "../context_menus/SpaceContextMenu";
 import IconizedContextMenu, {
     IconizedContextMenuCheckbox,
+    IconizedContextMenuOption,
     IconizedContextMenuOptionList,
 } from "../context_menus/IconizedContextMenu";
+import { UserTab } from "../dialogs/UserTab";
 import SettingsStore from "../../../settings/SettingsStore";
 import { SettingLevel } from "../../../settings/SettingLevel";
 import UIStore from "../../../stores/UIStore";
@@ -108,6 +112,40 @@ const useSpaces = (): [Room[], MetaSpace[], Room[], SpaceKey] => {
     return [invites, metaSpaces, actualSpaces, activeSpace];
 };
 
+/** Haven: every meta space's menu ends with this, opening Settings > Sidebar where they're chosen. */
+const SidebarSettingsOption: React.FC<{ onFinished: () => void }> = ({ onFinished }) => (
+    <IconizedContextMenuOption
+        icon={<SettingsSolidIcon />}
+        label={_t("space|context_menu|sidebar_settings")}
+        onClick={() => {
+            onFinished();
+            defaultDispatcher.dispatch({ action: Action.ViewUserSettings, initialTabId: UserTab.Sidebar });
+        }}
+    />
+);
+
+/** Haven: the menu of a meta space with no options of its own, like Home's has. */
+const metaSpaceContextMenu = (spaceKey: MetaSpace): React.FC<ComponentProps<typeof SpaceContextMenu>> => {
+    const MetaSpaceContextMenu: React.FC<ComponentProps<typeof SpaceContextMenu>> = ({
+        onFinished,
+        hideHeader,
+        ...props
+    }) => (
+        <IconizedContextMenu {...props} onFinished={onFinished} className="mx_SpacePanel_contextMenu" compact>
+            {!hideHeader && <div className="mx_SpacePanel_contextMenu_header">{getMetaSpaceName(spaceKey)}</div>}
+            <IconizedContextMenuOptionList first>
+                <SidebarSettingsOption onFinished={onFinished} />
+            </IconizedContextMenuOptionList>
+        </IconizedContextMenu>
+    );
+    return MetaSpaceContextMenu;
+};
+const FavouritesContextMenu = metaSpaceContextMenu(MetaSpace.Favourites);
+const PeopleContextMenu = metaSpaceContextMenu(MetaSpace.People);
+const OrphansContextMenu = metaSpaceContextMenu(MetaSpace.Orphans);
+const VideoRoomsContextMenu = metaSpaceContextMenu(MetaSpace.VideoRooms);
+const SocialContextMenu = metaSpaceContextMenu(MetaSpace.Social);
+
 export const HomeButtonContextMenu: React.FC<ComponentProps<typeof SpaceContextMenu>> = ({
     onFinished,
     hideHeader,
@@ -132,6 +170,7 @@ export const HomeButtonContextMenu: React.FC<ComponentProps<typeof SpaceContextM
                         );
                     }}
                 />
+                <SidebarSettingsOption onFinished={onFinished} />
             </IconizedContextMenuOptionList>
         </IconizedContextMenu>
     );
@@ -202,6 +241,8 @@ const FavouritesButton: React.FC<MetaSpaceButtonProps> = ({ selected, isPanelCol
             isPanelCollapsed={isPanelCollapsed}
             label={getMetaSpaceName(MetaSpace.Favourites)}
             notificationState={sdkContext.spaceStore.getNotificationState(MetaSpace.Favourites)}
+            ContextMenuComponent={FavouritesContextMenu}
+            contextMenuTooltip={_t("common|options")}
             size="32px"
             icon={<FavouriteSolidIcon />}
         />
@@ -218,6 +259,8 @@ const PeopleButton: React.FC<MetaSpaceButtonProps> = ({ selected, isPanelCollaps
             isPanelCollapsed={isPanelCollapsed}
             label={getMetaSpaceName(MetaSpace.People)}
             notificationState={sdkContext.spaceStore.getNotificationState(MetaSpace.People)}
+            ContextMenuComponent={PeopleContextMenu}
+            contextMenuTooltip={_t("common|options")}
             size="32px"
             icon={<UserProfileSolidIcon />}
         />
@@ -233,6 +276,8 @@ const OrphansButton: React.FC<MetaSpaceButtonProps> = ({ selected, isPanelCollap
             isPanelCollapsed={isPanelCollapsed}
             label={getMetaSpaceName(MetaSpace.Orphans)}
             notificationState={sdkContext.spaceStore.getNotificationState(MetaSpace.Orphans)}
+            ContextMenuComponent={OrphansContextMenu}
+            contextMenuTooltip={_t("common|options")}
             size="32px"
             icon={<RoomIcon />}
         />
@@ -248,8 +293,28 @@ const VideoRoomsButton: React.FC<MetaSpaceButtonProps> = ({ selected, isPanelCol
             isPanelCollapsed={isPanelCollapsed}
             label={getMetaSpaceName(MetaSpace.VideoRooms)}
             notificationState={sdkContext.spaceStore.getNotificationState(MetaSpace.VideoRooms)}
+            ContextMenuComponent={VideoRoomsContextMenu}
+            contextMenuTooltip={_t("common|options")}
             size="32px"
             icon={<VideoCallSolidIcon />}
+        />
+    );
+};
+
+// Haven: the Social app's profile and group rooms - see SpaceStore's rebuildMetaSpaces.
+const SocialButton: React.FC<MetaSpaceButtonProps> = ({ selected, isPanelCollapsed }) => {
+    const sdkContext = useContext(SDKContext);
+    return (
+        <MetaSpaceButton
+            spaceKey={MetaSpace.Social}
+            selected={selected}
+            isPanelCollapsed={isPanelCollapsed}
+            label={getMetaSpaceName(MetaSpace.Social)}
+            notificationState={sdkContext.spaceStore.getNotificationState(MetaSpace.Social)}
+            ContextMenuComponent={SocialContextMenu}
+            contextMenuTooltip={_t("common|options")}
+            size="32px"
+            icon={<PublicIcon />}
         />
     );
 };
@@ -310,6 +375,7 @@ const metaSpaceComponentMap: Record<MetaSpace, typeof HomeButton> = {
     [MetaSpace.People]: PeopleButton,
     [MetaSpace.Orphans]: OrphansButton,
     [MetaSpace.VideoRooms]: VideoRoomsButton,
+    [MetaSpace.Social]: SocialButton,
 };
 
 interface IInnerSpacePanelProps extends DroppableProvidedProps {

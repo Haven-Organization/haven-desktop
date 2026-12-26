@@ -16,6 +16,7 @@ import DecoratedRoomAvatar from "../../avatars/DecoratedRoomAvatar";
 import { Action } from "../../../../dispatcher/actions";
 import defaultDispatcher from "../../../../dispatcher/dispatcher";
 import { type ViewRoomPayload } from "../../../../dispatcher/payloads/ViewRoomPayload";
+import { tryOpenSocialEvent } from "../../../../../../../../src/apps/social/utils/permalinkRouting";
 import RightPanelStore from "../../../../stores/right-panel/RightPanelStore";
 import { RightPanelPhases } from "../../../../stores/right-panel/RightPanelStorePhases";
 import { type ThreadData, type UnreadThreadRooms, useUnreadThreadRooms } from "./useUnreadThreadRooms";
@@ -251,6 +252,13 @@ function ThreadsActivityCentreThreadRow({ threadData, onClick }: ThreadsActivity
             Icon={<DecoratedRoomAvatar room={room} size="40px" />}
             onSelect={(event: Event) => {
                 onClick();
+
+                // Haven: a thread in a profile or group shown as a Social page opens there, or in
+                // Social, with its post open in place of the right panel's thread.
+                if (thread.rootEvent && tryOpenSocialEvent(room.roomId, thread.id)) {
+                    PosthogTrackers.trackInteraction("WebThreadsActivityCentreRoomItem", event);
+                    return;
+                }
 
                 // Open the specific thread in that room's right panel. Set a two-card
                 // stack (thread list beneath the thread view) so the thread view gets a

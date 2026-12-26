@@ -17,6 +17,8 @@ import React, {
     type RefObject,
     type JSX,
     type ChangeEventHandler,
+    lazy,
+    Suspense,
     useCallback,
     useEffect,
     useState,
@@ -89,6 +91,7 @@ import ScrollPanel from "./ScrollPanel";
 import TimelinePanel from "./TimelinePanel";
 import { NewTimelinePanel, type NewTimelinePanelHandle } from "./NewTimelinePanel";
 import ErrorBoundary from "../views/elements/ErrorBoundary";
+import Spinner from "../views/elements/Spinner";
 import RoomPreviewBar from "../views/rooms/RoomPreviewBar";
 import RoomPreviewCard from "../views/rooms/RoomPreviewCard";
 import RoomUpgradeWarningBar from "../views/rooms/RoomUpgradeWarningBar";
@@ -158,6 +161,12 @@ import { EventPresentationContextProvider } from "../../utils/EventPresentationC
 import { rejectInvite } from "../../../../../../src/apps/framework/inviteRejection";
 import { getSender, maySenderSend, onSendAsChanged } from "../../../../../../src/apps/framework/multiAccount/sendAs";
 import { mayUserSend } from "../../../../../../src/apps/social/utils/socialChat";
+import { OPEN_AS_SOCIAL_SETTING, opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
+
+// Haven: loaded when first needed, as the Social app pulls in a lot.
+const SocialRoomPage = lazy(() =>
+    import("../../../../../../src/apps/social/views/SocialRoomPage").then((m) => ({ default: m.SocialRoomPage })),
+);
 
 const DEBUG = false;
 const PREVENT_MULTIPLE_JITSI_WITHIN = 30_000;
@@ -247,6 +256,8 @@ export interface IRoomState {
     membersLoaded: boolean;
     // The event to be scrolled to initially
     initialEventId?: string;
+    // Haven: the post a Social page opens its thread at, in place of initialEventId (SocialRoomPage).
+    socialFocusEventId?: string;
     // The offset in pixels from the event with which to scroll vertically
     initialEventPixelOffset?: number;
     // Whether to highlight the event scrolled to
@@ -780,12 +791,14 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
             mainSplitContentType: room ? this.getMainSplitContentType(room) : undefined,
             initialEventId: undefined, // default to clearing this, will get set later in the method if needed
             isInitialEventHighlighted: false, // likewise
+            socialFocusEventId: undefined, // likewise
             showRightPanel: roomId ? this.context.rightPanelStore.isOpenForRoom(roomId) : false,
             promptAskToJoin: promptAskToJoin,
         };
 
         if (
             newState.mainSplitContentType === MainSplitContentType.Timeline &&
+            !this.showsSocialPage(room) &&
             this.context.rightPanelStore.isOpen &&
             this.context.rightPanelStore.currentCard.phase === RightPanelPhases.Timeline &&
             this.context.rightPanelStore.roomPhaseHistory.some((card) => card.phase === RightPanelPhases.Timeline)
@@ -816,9 +829,12 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
             newState.initialEventPixelOffset = this.roomViewStore.getInitialEventPixelOffset() ?? undefined;
 
             const thread = initialEvent?.getThread();
-            // Handle the use case of a link to a thread message
-            // ie: #/room/roomId/eventId (eventId of a thread message)
-            if (thread?.rootEvent && !initialEvent?.isThreadRoot) {
+            if (this.showsSocialPage(room)) {
+                // Haven: a Social page opens the post's thread itself, not the right panel's.
+                newState.socialFocusEventId = initialEventId;
+            } else if (thread?.rootEvent && !initialEvent?.isThreadRoot) {
+                // Handle the use case of a link to a thread message
+                // ie: #/room/roomId/eventId (eventId of a thread message)
                 defaultDispatcher.dispatch<ShowThreadPayload>({
                     action: Action.ShowThread,
                     rootEvent: thread.rootEvent,
@@ -1144,6 +1160,8 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
 
         this.settingWatchers = [
             SettingsStore.watchSetting("layout", null, (...[, , , value]) => this.setState({ layout: value! })),
+            // Haven: profiles and groups switch between their Social page and timeline (see render).
+            SettingsStore.watchSetting(OPEN_AS_SOCIAL_SETTING, null, () => this.forceUpdate()),
             SettingsStore.watchSetting("lowBandwidth", null, (...[, , , value]) =>
                 this.setState({ lowBandwidth: value! }),
             ),
@@ -1214,9 +1232,19 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
      * store, so coming back to the room found it still open, and replying there went to the main
      * composer. Upstream only checks this on a room switch, before the room has loaded.
      */
+    /**
+     * Haven: whether a profile or group shows as its Social page rather than its timeline (see
+     * render), unless its timeline was asked for ("See room timeline (devtools)").
+     */
+    private showsSocialPage(room: Room | undefined): boolean {
+        return !this.props.forceTimeline && !this.state.search && opensAsSocial(room);
+    }
+
     private closeRedundantRightPanelTimeline(): void {
         const { room } = this.state;
         if (!room || this.getMainSplitContentType(room) !== MainSplitContentType.Timeline) return;
+        // Haven: a Social page's chat is the right panel's timeline (SocialRoomPage.tsx).
+        if (this.showsSocialPage(room)) return;
         const store = this.context.rightPanelStore;
         if (!store.isOpenForRoom(room.roomId)) return;
         if (store.currentCardForRoom(room.roomId).phase !== RightPanelPhases.Timeline) return;
@@ -2933,6 +2961,18 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                 );
             }
         }
+        // Haven: a profile or group shows as its Social page, with its own bar in place of the
+        // room header, unless its timeline was asked for ("See room timeline (devtools)").
+        const socialPage =
+            mainSplitContentType === MainSplitContentType.Timeline && this.showsSocialPage(this.state.room);
+        if (socialPage) {
+            mainSplitContentClassName = "mx_MainSplit_socialPage";
+            mainSplitBody = (
+                <Suspense fallback={<Spinner />}>
+                    <SocialRoomPage room={this.state.room} focusEventId={this.state.socialFocusEventId} />
+                </Suspense>
+            );
+        }
         const mainSplitContentClasses = classNames("mx_RoomView_body", mainSplitContentClassName);
 
         let sizeKey: string | undefined;
@@ -2953,7 +2993,12 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         }
 
         return (
-            <ScopedRoomContextProvider {...this.state} roomViewStore={this.roomViewStore}>
+            <ScopedRoomContextProvider
+                {...this.state}
+                roomViewStore={this.roomViewStore}
+                // Haven: what's sent from a Social page's chat panel is chat, not posts (socialChat.ts).
+                socialChat={socialPage || this.state.socialChat}
+            >
                 <div
                     className={mainClasses}
                     ref={this.roomView}
@@ -2976,7 +3021,7 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                                 ref={this.roomViewBody}
                                 data-layout={this.state.layout}
                             >
-                                {!this.props.hideHeader && (
+                                {!this.props.hideHeader && !socialPage && (
                                     <RoomHeader room={this.state.room} extraButtons={<>{extraButtons}</>} />
                                 )}
                                 {mainSplitBody}

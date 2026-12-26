@@ -11,12 +11,16 @@ vi.mock("../app", () => ({ socialApp: { id: "social" } }));
 // Real popstate/history.state plumbing (see socialHistoryOrigin.ts's own doc) isn't worth
 // exercising here either - only its return value, read by tryRouteSocialHashScreen, matters.
 vi.mock("./socialHistoryOrigin", () => ({ getLastPopStateOrigin: vi.fn() }));
+vi.mock("./openAsSocial", () => ({ opensAsSocial: vi.fn() }));
 
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { MatrixClientPeg } from "../../../../element-web/apps/web/src/MatrixClientPeg";
+import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
 import { getLastPopStateOrigin } from "./socialHistoryOrigin";
+import { opensAsSocial } from "./openAsSocial";
 import {
     navigateToPermalinkInApp,
+    tryOpenSocialEvent,
     tryRouteSocialHashScreen,
     tryRouteSocialRoom,
     tryRouteSocialPermalink,
@@ -184,6 +188,23 @@ describe("navigateToPermalinkInApp", () => {
         expect(window.location.hash).toBe("");
     });
 
+    it.each([
+        ["matrix.to", "https://matrix.to/#/!profile:example.org/$post?via=example.org"],
+        ["matrix:", "matrix:roomid/profile:example.org/e/post?via=example.org"],
+    ])("opens a %s link to a Social post in the room list when the setting says so", async (_kind, uri) => {
+        const getValue = vi
+            .spyOn(SettingsStore, "getValue")
+            .mockImplementation((name: string) => (name === "Social.permalinkTarget" ? "room" : undefined) as any);
+        try {
+            getRoomSummary.mockResolvedValue({ room_id: "!profile:example.org", room_type: MSC4501_ROOM_TYPE_PROFILE });
+            expect(tryRouteSocialPermalink({}, uri)).toBe(false);
+            expect(getRoomSummary).not.toHaveBeenCalled();
+            expect(defaultDispatcher.dispatch).not.toHaveBeenCalledWith({ action: SOCIAL_HOME_ACTION }, true);
+        } finally {
+            getValue.mockRestore();
+        }
+    });
+
     it("opens any other room in the regular room view", async () => {
         getRoomSummary.mockResolvedValue({ room_id: "!chat:example.org", room_type: undefined });
         navigateToPermalinkInApp("https://matrix.to/#/!chat:example.org/$event");
@@ -200,5 +221,49 @@ describe("navigateToPermalinkInApp", () => {
 
     it("throws for a link that isn't a permalink", () => {
         expect(() => navigateToPermalinkInApp("https://example.org/")).toThrow();
+    });
+});
+
+// Notifications and the threads list, for a profile or group shown as a Social page.
+describe("tryOpenSocialEvent", () => {
+    const room = { roomId: "!profile:example.org" };
+    let target: "social" | "room";
+
+    beforeEach(() => {
+        vi.spyOn(defaultDispatcher, "dispatch").mockClear().mockImplementation(() => "");
+        consumePendingViewPost();
+        clearPendingActiveAppId();
+        vi.spyOn(MatrixClientPeg, "get").mockReturnValue({ getRoom: () => room } as any);
+        vi.mocked(opensAsSocial).mockReturnValue(true);
+        target = "social";
+        vi.spyOn(SettingsStore, "getValue").mockImplementation(
+            (name: string) => (name === "Social.permalinkTarget" ? target : undefined) as any,
+        );
+    });
+
+    it("leaves a room that doesn't open as a Social page to the caller", () => {
+        vi.mocked(opensAsSocial).mockReturnValue(false);
+        expect(tryOpenSocialEvent(room.roomId, "$post")).toBe(false);
+        expect(defaultDispatcher.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("opens the post in Social by default", () => {
+        expect(tryOpenSocialEvent(room.roomId, "$post")).toBe(true);
+        expect(consumePendingViewPost()).toEqual({ roomId: room.roomId, eventId: "$post" });
+        expect(defaultDispatcher.dispatch).toHaveBeenCalledWith({ action: SOCIAL_HOME_ACTION }, true);
+    });
+
+    it("opens the room's Social page at the post when links go to the room list", () => {
+        target = "room";
+        expect(tryOpenSocialEvent(room.roomId, "$post")).toBe(true);
+        expect(defaultDispatcher.dispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+                action: "view_room",
+                room_id: room.roomId,
+                event_id: "$post",
+                forceTimeline: false,
+            }),
+        );
+        expect(consumePendingViewPost()).toBeNull();
     });
 });

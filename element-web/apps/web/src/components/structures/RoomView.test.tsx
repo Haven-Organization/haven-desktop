@@ -106,6 +106,15 @@ const { newTimelinePanelHandle, newTimelinePanelProps } = vi.hoisted(() => ({
     /** The props the stub was last rendered with. */
     newTimelinePanelProps: { current: {} as Record<string, any> },
 }));
+import { opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
+vi.mock("../../../../../../src/apps/social/utils/openAsSocial", () => ({
+    OPEN_AS_SOCIAL_SETTING: "Social.openRoomsAsSocial",
+    opensAsSocial: vi.fn(() => false),
+}));
+vi.mock("../../../../../../src/apps/social/views/SocialRoomPage", () => ({
+    SocialRoomPage: () => <div data-testid="social-room-page" />,
+}));
+
 vi.mock("./NewTimelinePanel", () => ({
     NewTimelinePanel: (props: { ref?: React.Ref<unknown> }) => {
         newTimelinePanelProps.current = props;
@@ -382,6 +391,27 @@ describe("RoomView", () => {
             // Going to the message again does open its thread again.
             await viewEvent("$reply");
             expect(shownThreads()).toHaveLength(count + 1);
+        });
+
+        // Haven: a Social page opens the post's thread itself (SocialRoomPage).
+        it("hands a thread message to a Social page instead of the right panel", async () => {
+            const rootEvent = new MatrixEvent({ event_id: "$root", room_id: room.roomId });
+            const reply = new MatrixEvent({ event_id: "$reply", room_id: room.roomId, type: "m.room.message" });
+            vi.spyOn(reply, "getThread").mockReturnValue({ rootEvent } as unknown as Thread);
+            vi.spyOn(room, "findEventById").mockImplementation((id) => (id === "$reply" ? reply : undefined));
+            vi.spyOn(room, "getMyMembership").mockReturnValue(KnownMembership.Join);
+            vi.mocked(opensAsSocial).mockReturnValue(true);
+            try {
+                const instance = await getRoomViewInstance();
+                const dispatch = vi.spyOn(defaultDispatcher, "dispatch");
+
+                await viewEvent("$reply");
+                expect(instance.state.socialFocusEventId).toBe("$reply");
+                expect(instance.state.initialEventId).toBeUndefined();
+                expect(dispatch.mock.calls.some(([p]) => p.action === Action.ShowThread)).toBe(false);
+            } finally {
+                vi.mocked(opensAsSocial).mockReturnValue(false);
+            }
         });
     });
 
@@ -832,6 +862,22 @@ describe("RoomView", () => {
         // Opening the right panel again shows the room summary, not the chat
         act(() => stores.rightPanelStore.show(room.roomId));
         expect(stores.rightPanelStore.currentCardForRoom(room.roomId).phase).toEqual(RightPanelPhases.RoomSummary);
+    });
+
+    // Haven: with the room shown as its Social page, that chat card is the only timeline on screen.
+    it("keeps the chat card open next to a Social page", async () => {
+        vi.spyOn(room, "getMyMembership").mockReturnValue(KnownMembership.Join);
+        vi.mocked(opensAsSocial).mockReturnValue(true);
+        try {
+            await mountRoomView();
+            expect(await screen.findByTestId("social-room-page")).toBeInTheDocument();
+            act(() => stores.rightPanelStore.setCard({ phase: RightPanelPhases.Timeline }, true, room.roomId));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            expect(stores.rightPanelStore.isOpenForRoom(room.roomId)).toEqual(true);
+            expect(stores.rightPanelStore.currentCardForRoom(room.roomId).phase).toEqual(RightPanelPhases.Timeline);
+        } finally {
+            vi.mocked(opensAsSocial).mockReturnValue(false);
+        }
     });
 
     describe("group calls", () => {

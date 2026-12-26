@@ -6,7 +6,17 @@
 
 import { EventEmitter } from "events";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ClientEvent, MatrixEvent, RoomEvent, type MatrixClient, type Room } from "matrix-js-sdk/src/matrix";
+import {
+    ClientEvent,
+    EventStatus,
+    MatrixEvent,
+    PendingEventOrdering,
+    Room as SdkRoom,
+    RoomEvent,
+    type MatrixClient,
+    type Room,
+} from "matrix-js-sdk/src/matrix";
+import { stubClient } from "test-utils";
 import { RoomState } from "matrix-js-sdk/src/models/room-state";
 
 const dispatched: Array<{ action: string; membership?: string; oldMembership?: string; room?: unknown }> = [];
@@ -56,9 +66,13 @@ function fakeRoom(roomId: string, membership = "join", senders: Record<string, s
         currentState: { getMembers: () => [] },
         getMember: () => null,
         findEventById: (id: string) => (senders[id] ? { getSender: () => senders[id] } : undefined),
+        getLiveTimeline: () => ({ getState: () => ({ getSentinelMember: () => null }) }),
+        updatePendingEvent: vi.fn(),
     });
     return room;
 }
+
+let txnCount = 0;
 
 function fakeClient(rooms: Room[] = [], userId = "@primary:example.org"): MatrixClient & EventEmitter {
     const store = new Map(rooms.map((r) => [r.roomId, r]));
@@ -69,7 +83,21 @@ function fakeClient(rooms: Room[] = [], userId = "@primary:example.org"): Matrix
         getRoom: (id: string) => store.get(id) ?? null,
         getRooms: () => [...store.values()],
         getVisibleRooms: () => [...store.values()],
-        sendEvent: vi.fn(async () => userId),
+        // Like the SDK's: makes the local echo (adding it to a real room), then sends it.
+        sendEvent: vi.fn((roomId: string, ...rest: unknown[]) => {
+            const type = rest.find((arg) => typeof arg === "string" && !arg.startsWith("$")) as string;
+            const content = (rest.find((arg) => typeof arg === "object" && arg !== null) ?? {}) as object;
+            const event = new MatrixEvent({ type, content, room_id: roomId, sender: userId, event_id: "~local" });
+            event.setTxnId(`txn${++txnCount}`);
+            event.setStatus(EventStatus.SENDING);
+            const room = store.get(roomId) ?? null;
+            if (room instanceof SdkRoom) room.addPendingEvent(event, event.getTxnId()!);
+            return (client as unknown as { encryptAndSendEvent: (...a: unknown[]) => unknown }).encryptAndSendEvent(
+                room,
+                event,
+            );
+        }),
+        encryptAndSendEvent: vi.fn(async () => userId),
         sendTyping: vi.fn(async () => userId),
         redactEvent: vi.fn(async () => userId),
         sendStateEvent: vi.fn(async () => userId),
@@ -428,8 +456,131 @@ describe("sending as one of the user's accounts", () => {
         const edit = { "m.relates_to": { rel_type: "m.replace", event_id: "$theirs" } };
         expect(await primary.sendEvent(SHARED, "m.room.message" as any, edit as any)).toBe("@other:example.org");
         expect(requestRoom).toHaveBeenCalledWith("@other:example.org", SHARED);
-        expect(unsynced.sendEvent).toHaveBeenCalledWith(SHARED, "m.room.message", edit);
+        // Through its local echo, which the primary made.
+        expect(unsynced.sendEvent).toHaveBeenCalledWith(SHARED, null, "m.room.message", edit, expect.any(String));
         expect(await primary.redactEvent(SHARED, "$theirs")).toBe("@other:example.org");
+    });
+});
+
+describe("another account's messages in the primary's rooms", () => {
+    const SHARED = "!shared:example.org";
+    const OTHER = "@other:example.org";
+    let primary: ReturnType<typeof fakeClient>;
+    let other: ReturnType<typeof fakeClient>;
+    let room: SdkRoom;
+    /** The primary's own send, from before installBorrowedRooms wrapped it. */
+    let primarySend: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+        settings.lab = true;
+        localStorage.setItem(
+            "haven_accounts",
+            JSON.stringify([
+                { userId: "@primary:example.org", dbPrefix: "" },
+                { userId: OTHER, dbPrefix: "haven-2", secondaryEnabled: true },
+            ]),
+        );
+        room = new SdkRoom(SHARED, stubClient(), "@primary:example.org", {
+            pendingEventOrdering: PendingEventOrdering.Detached,
+        });
+        vi.spyOn(room, "getMyMembership").mockReturnValue("join");
+        // Both in the room, so their members have avatars of their own.
+        room.currentState.setStateEvents(
+            ["@primary:example.org", OTHER].map(
+                (userId) =>
+                    new MatrixEvent({
+                        type: "m.room.member",
+                        state_key: userId,
+                        sender: userId,
+                        room_id: SHARED,
+                        event_id: `$member_${userId}`,
+                        content: { membership: "join", displayname: userId, avatar_url: `mxc://example.org/${userId}` },
+                    }),
+            ),
+        );
+        primary = fakeClient([room]);
+        primarySend = (primary as unknown as { encryptAndSendEvent: ReturnType<typeof vi.fn> }).encryptAndSendEvent;
+        other = fakeClient([fakeRoom(SHARED)], OTHER);
+        secondaries.clear();
+        secondaries.set(OTHER, other);
+        installBorrowedRooms(primary);
+    });
+
+    it("shows the message at once as sending, from that account, and sends it through that account", async () => {
+        let resolveSend!: (response: { event_id: string }) => void;
+        vi.mocked(other.sendEvent).mockImplementationOnce(
+            () => new Promise((resolve) => (resolveSend = resolve)) as never,
+        );
+        const release = holdSender(SHARED, OTHER);
+        const sent = primary.sendEvent(SHARED, "m.room.message" as any, { body: "Hello" } as any);
+        release();
+
+        const [echo] = room.getPendingEvents();
+        expect(echo.getSender()).toBe(OTHER);
+        // Its member too, which the avatar and name are from.
+        expect(echo.sender?.userId).toBe(OTHER);
+        expect(echo.status).toBe(EventStatus.SENDING);
+        // The primary didn't send it itself.
+        expect(primarySend).not.toHaveBeenCalled();
+        await vi.waitFor(() =>
+            expect(other.sendEvent).toHaveBeenCalledWith(
+                SHARED,
+                null,
+                "m.room.message",
+                { body: "Hello" },
+                echo.getTxnId(),
+            ),
+        );
+
+        resolveSend({ event_id: "$real" });
+        expect(await sent).toEqual({ event_id: "$real" });
+        expect(echo.status).toBe(EventStatus.SENT);
+        expect(echo.getId()).toBe("$real");
+    });
+
+    it("swaps in the synced copy, which has no transaction ID, without showing the message twice", async () => {
+        vi.mocked(other.sendEvent).mockResolvedValueOnce({ event_id: "$real" } as never);
+        const release = holdSender(SHARED, OTHER);
+        await primary.sendEvent(SHARED, "m.room.message" as any, { body: "Hello" } as any);
+        release();
+
+        const synced = new MatrixEvent({
+            type: "m.room.message",
+            content: { body: "Hello" },
+            room_id: SHARED,
+            sender: OTHER,
+            event_id: "$real",
+            origin_server_ts: Date.now(),
+        });
+        await room.addLiveEvents([synced], { addToState: false });
+        expect(room.getPendingEvents()).toHaveLength(0);
+        expect(
+            room
+                .getLiveTimeline()
+                .getEvents()
+                .map((e) => e.getId()),
+        ).toEqual(["$real"]);
+        expect(room.getLiveTimeline().getEvents()[0].sender?.userId).toBe(OTHER);
+    });
+
+    it("marks the message as failed, and retries it through the same account", async () => {
+        vi.mocked(other.sendEvent).mockRejectedValueOnce(new Error("offline"));
+        const release = holdSender(SHARED, OTHER);
+        await expect(primary.sendEvent(SHARED, "m.room.message" as any, { body: "Hello" } as any)).rejects.toThrow(
+            "offline",
+        );
+        release();
+        const [echo] = room.getPendingEvents();
+        expect(echo.status).toBe(EventStatus.NOT_SENT);
+
+        // Retry, as the SDK does it: back to sending, then send.
+        vi.mocked(other.sendEvent).mockResolvedValueOnce({ event_id: "$real" } as never);
+        room.updatePendingEvent(echo, EventStatus.SENDING);
+        await (
+            primary as unknown as { encryptAndSendEvent: (...a: unknown[]) => Promise<unknown> }
+        ).encryptAndSendEvent(room, echo);
+        expect(echo.status).toBe(EventStatus.SENT);
+        expect(primarySend).not.toHaveBeenCalled();
     });
 });
 

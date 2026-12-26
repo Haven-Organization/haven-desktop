@@ -1898,3 +1898,12 @@ button.haven_ProfileNote {
     color: var(--cpd-color-text-critical-primary);
     font: var(--cpd-font-body-sm-regular);
 }
+
+// An account's shortcut, after its user ID on the Manage Accounts screen.
+.haven_ManageAccounts_shortcut {
+    margin-inline-start: var(--cpd-space-2x);
+    padding: 0 var(--cpd-space-1x);
+    border-radius: 4px;
+    background: var(--cpd-color-bg-subtle-secondary);
+    font-family: var(--cpd-font-family-mono);
+}

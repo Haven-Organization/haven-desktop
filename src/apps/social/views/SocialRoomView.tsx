@@ -14,8 +14,15 @@
  */
 
 import React, { type JSX, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { MatrixEvent, type Room, KnownMembership, JoinRule, RelationType, EventType } from "matrix-js-sdk/src/matrix";
-import { M_POLL_START } from "matrix-js-sdk/src/@types/polls";
+import {
+    MatrixEvent,
+    type Room,
+    KnownMembership,
+    JoinRule,
+    RelationType,
+    EventType,
+    RoomEvent,
+} from "matrix-js-sdk/src/matrix";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
 import { type ICompletion } from "../../../../element-web/apps/web/src/autocomplete/Autocompleter";
 
@@ -53,6 +60,8 @@ import { handleComposerPaste } from "../utils/pasteFile";
 import { roomComposerDraftKey, useComposerDraft } from "../utils/composerDrafts";
 import { writeSocialScreen } from "../utils/socialScreen";
 import { SocialEventTile } from "../components/SocialEventTile";
+import { openSocialMediaLightbox } from "../components/SocialMediaLightbox";
+import { GalleryTile } from "../../framework/gallery/GalleryGrid";
 import { ProfileImageEditButton } from "../components/ProfileImageEditButton";
 import { ExternalHandleBadge } from "../components/ExternalHandleBadge";
 import { SocialScrollToTopButton } from "../components/SocialScrollToTopButton";
@@ -64,13 +73,12 @@ import { ComposerAutocomplete, type ComposerAutocompleteHandle } from "../compon
 import { EmojiRenderingTextarea } from "../components/EmojiRenderingTextarea";
 import { SocialPostView } from "./SocialPostView";
 import {
-    isSocialPostEventType,
     ROOM_BANNER_EVENT_TYPE,
     isProfileRoom,
     getVerifiedProfileUserId,
     getProfileOwnerUserId,
 } from "../utils/room-classifier";
-import { isSocialChatMessage } from "../utils/socialChat";
+import { isListedEvent, isShownReply, isThreadReply, getMediaItems, hasUnread, type RoomTab } from "../utils/roomTabs";
 import { SocialRoomBar } from "../components/SocialRoomBar";
 
 import { useLoadMoreSentinel } from "../utils/useLoadMoreSentinel";
@@ -157,7 +165,16 @@ interface Props {
      *  seeding the same ref this component already trusts is the only restore that reliably
      *  survives that, since every subsequent live-sync refresh naturally preserves it forward too. */
     initialScrollRestore?: number;
+    /** Told which tab shows (Posts, Posts & Replies or Media): when it opens, and on each change.
+     *  SocialRoomPage marks only what the tab shows as read. */
+    onTabChange?: (tab: RoomTab) => void;
 }
+
+const TABS: { id: RoomTab; label: string }[] = [
+    { id: "posts", label: "Posts" },
+    { id: "replies", label: "Posts & Replies" },
+    { id: "media", label: "Media" },
+];
 
 // ---------------------------------------------------------------------------
 // Event helpers
@@ -170,7 +187,16 @@ interface PostData {
     replyCount: number;
 }
 
-function buildPostData(events: MatrixEvent[], myUserId: string, room: Room): PostData[] {
+/**
+ * The posts to list, newest first, with replies too when `showReply` is given: those it accepts
+ * (Posts & Replies, see roomTabs.ts).
+ */
+function buildPostData(
+    events: MatrixEvent[],
+    myUserId: string,
+    room: Room,
+    showReply?: (event: MatrixEvent) => boolean,
+): PostData[] {
     // `events` (from gatherRoomEvents) is already in the room's own true timeline/DAG order,
     // independent of each event's own claimed origin_server_ts - used below as a tiebreaker when
     // getTs() is equal (e.g. a bridge backfilling several posts with the same batch timestamp -
@@ -186,46 +212,40 @@ function buildPostData(events: MatrixEvent[], myUserId: string, room: Room): Pos
     // has pulled real history into this room's event pool.
     const directReplyCounts = buildDirectReplyCounts([events]);
 
-    return events
-        .filter((e): boolean => {
-            const relates = e.getWireContent()?.["m.relates_to"];
-            if (relates?.rel_type === "m.thread" || relates?.rel_type === "m.annotation") return false;
+    return (
+        events
             // An edit (m.replace) is never its own post - MatrixEvent.getContent() already
-            // transparently substitutes the target event's displayed body with the latest edit,
-            // so showing the raw edit event too would just duplicate that same content.
-            if (e.isRelation(RelationType.Replace)) return false;
-            // The room's chat shows in its chat sidebar instead (socialChat.ts).
-            if (isSocialChatMessage(room, e)) return false;
-            const type = e.getType();
-            return (
-                isSocialPostEventType(type) ||
-                type === "m.room.message" ||
-                type === EventType.Sticker ||
-                M_POLL_START.matches(type)
-            );
-        })
-        .map((event) => {
-            const eid = event.getId()!;
-            // Read my own like/repost state via the room's own relations aggregation
-            // (room.relations.getChildEventsForEvent), not by scanning `events` for annotations -
-            // see SocialHomeView's aggregatePosts for why that scan is unreliable for reactions
-            // specifically (the reaction pill's own count, built from this same aggregation, stays
-            // correct either way - only the "is this mine" check was affected).
-            const reactions = room.relations.getChildEventsForEvent(eid, RelationType.Annotation, EventType.Reaction);
-            const myReactions = getMyReactions(reactions, myUserId) ?? [];
-            return {
-                event,
-                myLikeEventId: myReactions.find((r) => r.getContent()?.["m.relates_to"]?.key === "👍")?.getId(),
-                myRepostEventId: myReactions.find((r) => r.getContent()?.["m.relates_to"]?.key === "🔁")?.getId(),
-                // Direct replies only - see SocialHomeView's aggregatePosts.
-                replyCount: replyCountFor(event, [events], directReplyCounts),
-            };
-        })
-        .sort((a, b) => {
-            const tsDiff = b.event.getTs() - a.event.getTs();
-            if (tsDiff !== 0) return tsDiff;
-            return (timelineIndex.get(b.event.getId()!) ?? 0) - (timelineIndex.get(a.event.getId()!) ?? 0);
-        });
+            // transparently substitutes the target event's displayed body with the latest edit, so
+            // showing the raw edit event too would just duplicate that same content. isListedEvent
+            // leaves those out, along with reactions and the room's chat.
+            .filter((e) => isListedEvent(room, e) && (!isThreadReply(e) || !!showReply?.(e)))
+            .map((event) => {
+                const eid = event.getId()!;
+                // Read my own like/repost state via the room's own relations aggregation
+                // (room.relations.getChildEventsForEvent), not by scanning `events` for annotations -
+                // see SocialHomeView's aggregatePosts for why that scan is unreliable for reactions
+                // specifically (the reaction pill's own count, built from this same aggregation, stays
+                // correct either way - only the "is this mine" check was affected).
+                const reactions = room.relations.getChildEventsForEvent(
+                    eid,
+                    RelationType.Annotation,
+                    EventType.Reaction,
+                );
+                const myReactions = getMyReactions(reactions, myUserId) ?? [];
+                return {
+                    event,
+                    myLikeEventId: myReactions.find((r) => r.getContent()?.["m.relates_to"]?.key === "👍")?.getId(),
+                    myRepostEventId: myReactions.find((r) => r.getContent()?.["m.relates_to"]?.key === "🔁")?.getId(),
+                    // Direct replies only - see SocialHomeView's aggregatePosts.
+                    replyCount: replyCountFor(event, [events], directReplyCounts),
+                };
+            })
+            .sort((a, b) => {
+                const tsDiff = b.event.getTs() - a.event.getTs();
+                if (tsDiff !== 0) return tsDiff;
+                return (timelineIndex.get(b.event.getId()!) ?? 0) - (timelineIndex.get(a.event.getId()!) ?? 0);
+            })
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -249,6 +269,7 @@ export function SocialRoomView({
     closeThreadToken,
     focusEventToken,
     initialScrollRestore,
+    onTabChange,
 }: Props): JSX.Element {
     const client = useMatrixClientContext();
     const myUserId = client.getUserId() ?? "";
@@ -562,13 +583,65 @@ export function SocialRoomView({
         };
     }, [room, scrollContainerRef]);
 
+    const [tab, setTab] = useState<RoomTab>("posts");
+    useEffect(() => onTabChange?.(tab), [tab, onTabChange]);
+    // Whose replies Posts & Replies and Media show: a profile's owner's ("" while unknown, matching
+    // no one), or anyone's in a group (undefined).
+    const replyOwner = isProfileRoom(room) ? (getProfileOwnerUserId(room) ?? "") : undefined;
     const posts = useMemo(() => buildPostData(allEvents, myUserId, room), [allEvents, myUserId, room]);
+    const postsAndReplies = useMemo(
+        () => (tab === "posts" ? [] : buildPostData(allEvents, myUserId, room, (e) => isShownReply(e, replyOwner))),
+        [tab, allEvents, myUserId, room, replyOwner],
+    );
+    const mediaItems = useMemo(
+        () =>
+            tab === "media"
+                ? getMediaItems(
+                      postsAndReplies.map((p) => p.event),
+                      replyOwner,
+                  )
+                : [],
+        [tab, postsAndReplies, replyOwner],
+    );
+    const listedPosts = tab === "posts" ? posts : postsAndReplies;
+    const listedCount = tab === "media" ? mediaItems.length : listedPosts.length;
+
+    // The tabs' unread dots, which change as receipts come in.
+    const [receiptsChanged, setReceiptsChanged] = useState(0);
+    useEffect(() => {
+        const update = (): void => setReceiptsChanged((n) => n + 1);
+        room.on(RoomEvent.Receipt, update);
+        return () => {
+            room.off(RoomEvent.Receipt, update);
+        };
+    }, [room]);
+    const postsUnread = useMemo(
+        () =>
+            hasUnread(
+                room,
+                posts.map((p) => p.event),
+                myUserId,
+            ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [room, posts, myUserId, receiptsChanged],
+    );
+    const repliesUnread = useMemo(
+        () =>
+            postsUnread ||
+            hasUnread(
+                room,
+                allEvents.filter((e) => isThreadReply(e) && isListedEvent(room, e) && isShownReply(e, replyOwner)),
+                myUserId,
+            ),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [room, allEvents, postsUnread, replyOwner, myUserId, receiptsChanged],
+    );
 
     // Windowed rendering — same rationale as FeedPane in SocialHomeView.tsx: mount only the first
     // `visibleCount` posts and grow it as the user scrolls near the bottom, rather than mounting
     // every post already loaded into this room's timeline at once.
     const [visibleCount, setVisibleCount] = useState(ROOM_FEED_WINDOW_SIZE);
-    const visiblePosts = posts.slice(0, visibleCount);
+    const visiblePosts = listedPosts.slice(0, visibleCount);
 
     // Once the visible window catches up to every post already loaded locally (whatever came in
     // via the initial /sync), growing visibleCount alone has nothing further to reveal - scrolling
@@ -579,7 +652,7 @@ export function SocialRoomView({
     const [paginating, setPaginating] = useState(false);
     const [canPaginateMore, setCanPaginateMore] = useState(true);
     const handleLoadMore = useCallback(() => {
-        if (visibleCount < posts.length) {
+        if (visibleCount < listedCount) {
             setVisibleCount((n) => n + ROOM_FEED_WINDOW_SIZE);
             return;
         }
@@ -595,8 +668,8 @@ export function SocialRoomView({
                 if (gotMore) setVisibleCount((n) => n + ROOM_FEED_WINDOW_SIZE);
             })
             .finally(() => setPaginating(false));
-    }, [client, room, visibleCount, posts.length, paginating, canPaginateMore]);
-    const hasMoreToShow = visibleCount < posts.length || canPaginateMore;
+    }, [client, room, visibleCount, listedCount, paginating, canPaginateMore]);
+    const hasMoreToShow = visibleCount < listedCount || canPaginateMore;
     const sentinelRef = useLoadMoreSentinel(handleLoadMore, hasMoreToShow && !paginating);
 
     // Derived room state. useTopic (plus the bridged-HTML fallback baked into its own getTopic -
@@ -1307,9 +1380,65 @@ export function SocialRoomView({
                 </form>
             )}
 
+            <div className="social_RoomView_tabs" role="tablist">
+                {TABS.map(({ id, label }) => {
+                    const unread = id === "posts" ? postsUnread : id === "replies" ? repliesUnread : false;
+                    return (
+                        <button
+                            key={id}
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === id}
+                            aria-label={unread ? `${label}, unread` : label}
+                            className={`social_RoomView_tab${tab === id ? " social_RoomView_tab--active" : ""}`}
+                            onClick={() => {
+                                if (id === tab) return;
+                                setTab(id);
+                                setVisibleCount(ROOM_FEED_WINDOW_SIZE);
+                            }}
+                        >
+                            {label}
+                            {unread && <span className="social_RoomView_tabDot" aria-hidden />}
+                        </button>
+                    );
+                })}
+            </div>
+
             {/* Post feed */}
             <div className="social_RoomView_feed">
-                {posts.length === 0 ? (
+                {tab === "media" ? (
+                    mediaItems.length === 0 ? (
+                        !hasMoreToShow && <p className="social_ContentEmpty">No media yet.</p>
+                    ) : (
+                        <div className="social_RoomView_media">
+                            {mediaItems.slice(0, visibleCount).map((item, i) => (
+                                <GalleryTile
+                                    key={item.key}
+                                    item={item}
+                                    className="social_RoomView_mediaTile"
+                                    alwaysVisible
+                                    autoplay
+                                    onOpen={(tile) =>
+                                        openSocialMediaLightbox(
+                                            {
+                                                client,
+                                                room,
+                                                items: mediaItems,
+                                                pillsGeneration,
+                                                onViewUser,
+                                                onOpenUserPanel,
+                                                onNavigateToProfile,
+                                                onRoomClick,
+                                            },
+                                            i,
+                                            tile,
+                                        )
+                                    }
+                                />
+                            ))}
+                        </div>
+                    )
+                ) : listedPosts.length === 0 ? (
                     <p className="social_ContentEmpty">No posts yet.</p>
                 ) : (
                     <>
@@ -1341,6 +1470,7 @@ export function SocialRoomView({
                         {hasMoreToShow && <div ref={sentinelRef} className="social_Feed_loadMore" />}
                     </>
                 )}
+                {tab === "media" && hasMoreToShow && <div ref={sentinelRef} className="social_Feed_loadMore" />}
             </div>
         </div>
     );

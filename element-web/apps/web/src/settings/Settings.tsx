@@ -449,6 +449,8 @@ export interface Settings {
     "Social.crossPostReplies": IBaseSetting<boolean>;
     // Haven: what reposting a plain repost sends - the post it reposted, or the repost itself.
     "Social.repostOriginalOfRepost": IBaseSetting<"always" | "verified" | "never">;
+    "Social.openRoomsAsSocial": IBaseSetting<boolean>;
+    "Social.permalinkTarget": IBaseSetting<"social" | "room">;
     // Haven: user-customized keyboard shortcuts, keyed by KeyBindingAction's own string value -
     // see customKeyboardShortcuts.ts's own doc for why the key type is loosened to `string` here
     // rather than importing KeyBindingAction itself (would create a circular import).
@@ -915,7 +917,8 @@ export const SETTINGS: Settings = {
         description: _td("labs|unrealiable_e2e"),
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
         supportedLevelsAreOrdered: true,
-        default: false,
+        // Haven: on unless the config's "features" says otherwise.
+        default: true,
     },
     "feature_user_status": {
         isFeature: true,
@@ -1717,6 +1720,25 @@ export const SETTINGS: Settings = {
             { value: "never", label: _td("settings|social|repost_original_of_repost_never") },
         ],
         default: "verified",
+    },
+    // Haven: profile and group rooms opened from the room list show as their Social page
+    // (SocialRoomPage.tsx) instead of the room's timeline.
+    "Social.openRoomsAsSocial": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|social|open_rooms_as_social"),
+        description: _td("settings|social|open_rooms_as_social_description"),
+        default: false,
+    },
+    // Haven: where a matrix.to or matrix: link to a profile, group or one of their posts opens - see
+    // permalinkRouting.ts's tryRouteSocialRoom.
+    "Social.permalinkTarget": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|social|permalink_target"),
+        options: [
+            { value: "social", label: _td("settings|social|permalink_target_social") },
+            { value: "room", label: _td("settings|social|permalink_target_room") },
+        ],
+        default: "social",
     },
     // Haven: see customKeyboardShortcuts.ts's own doc. No displayName/description - never shown
     // as a plain toggle, only read/written through that module's own accessors.

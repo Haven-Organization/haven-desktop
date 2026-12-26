@@ -12,6 +12,7 @@ import {
     HomeSolidIcon,
     FavouriteSolidIcon,
     UserProfileSolidIcon,
+    PublicIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { _t } from "../../../../../languageHandler";
@@ -47,6 +48,7 @@ export const onMetaSpaceChangeFactory =
                 MetaSpace.People,
                 MetaSpace.Orphans,
                 MetaSpace.VideoRooms,
+                MetaSpace.Social,
             ].indexOf(metaSpace),
         );
     };
@@ -58,6 +60,7 @@ const SidebarUserSettingsTab: React.FC = () => {
         [MetaSpace.People]: peopleEnabled,
         [MetaSpace.Orphans]: orphansEnabled,
         [MetaSpace.VideoRooms]: videoRoomsEnabled,
+        [MetaSpace.Social]: socialEnabled,
     } = useSettingValue("Spaces.enabledMetaSpaces");
     const allRoomsInHome = useSettingValue("Spaces.allRoomsInHome");
     // "Favourites" and "People" meta spaces are not available in the new room list
@@ -140,6 +143,15 @@ const SidebarUserSettingsTab: React.FC = () => {
                         description={_t("settings|sidebar|metaspaces_orphans_description")}
                     >
                         {_t("settings|sidebar|metaspaces_orphans")}
+                    </StyledCheckbox>
+                    <StyledCheckbox
+                        checked={!!socialEnabled}
+                        onChange={onMetaSpaceChangeFactory(MetaSpace.Social, "WebSettingsSidebarTabSpacesCheckbox")}
+                        className="mx_SidebarUserSettingsTab_checkbox"
+                        description={_t("settings|sidebar|metaspaces_social_description")}
+                    >
+                        <PublicIcon className="mx_SidebarUserSettingsTab_icon" />
+                        {_t("settings|sidebar|metaspaces_social")}
                     </StyledCheckbox>
                     {SettingsStore.getValue("feature_video_rooms") && (
                         <StyledCheckbox

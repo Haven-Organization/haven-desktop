@@ -4,6 +4,8 @@
  */
 
 import React, { type JSX, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { IconButton, Menu, MenuItem } from "@vector-im/compound-web";
+import { OverflowHorizontalIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 import { KnownMembership } from "matrix-js-sdk/src/types";
 import { logger } from "matrix-js-sdk/src/logger";
 
@@ -24,6 +26,7 @@ import Spinner from "../../../../element-web/apps/web/src/components/views/eleme
 import {
     beginAddAccount,
     removeAccount,
+    setAccountShortcut,
     setSecondaryEnabled,
     setSecondaryRoom,
     switchPrimary,
@@ -36,6 +39,9 @@ import { noteSignedInAccount, useAccounts } from "./useAccounts";
 import { AccountAvatar } from "./AccountsMenuItem";
 import { isAccountVerified, verifyAccount } from "./verifyAccount";
 import ErrorDialog from "../../../../element-web/apps/web/src/components/views/dialogs/ErrorDialog";
+import TextInputDialog from "../../../../element-web/apps/web/src/components/views/dialogs/TextInputDialog";
+import withValidation from "../../../../element-web/apps/web/src/components/views/elements/Validation";
+import { normalizeShortcut, shortcutProblem } from "./shortcuts";
 
 /** Settings > Account's Multi-Account section. */
 export function MultiAccountSection({ onManage }: { onManage: () => void }): JSX.Element {
@@ -303,6 +309,33 @@ function AccountRow({ account, isPrimary }: { account: StoredAccount; isPrimary:
         setBusy(false);
     };
 
+    const onSetShortcut = async (): Promise<void> => {
+        const validator = withValidation<void, string | undefined>({
+            deriveData: async ({ value }) =>
+                value?.trim() ? shortcutProblem(normalizeShortcut(value), account.userId) : undefined,
+            rules: [{ key: "shortcut", test: (_, problem) => !problem, invalid: (problem) => problem ?? null }],
+        });
+        const { finished } = Modal.createDialog(TextInputDialog, {
+            title: `Shortcut for ${name}`,
+            description: (
+                <p>
+                    Type a slash and the shortcut before a message, such as <code>/q Hello</code>, to send that message
+                    as {account.userId}. Leave it empty to remove the shortcut.
+                </p>
+            ),
+            value: account.shortcut ? `/${account.shortcut}` : "",
+            placeholder: "/q",
+            button: "Save",
+            validator,
+        });
+        const [ok, text] = await finished;
+        if (!ok) return;
+        const shortcut = normalizeShortcut(text ?? "");
+        // The dialog checked it; checked again in case another account took it meanwhile.
+        if (shortcut && shortcutProblem(shortcut, account.userId)) return;
+        setAccountShortcut(account.userId, shortcut || undefined);
+    };
+
     return (
         <div className="haven_ManageAccounts_account">
             <div className="haven_ManageAccounts_row">
@@ -317,24 +350,71 @@ function AccountRow({ account, isPrimary }: { account: StoredAccount; isPrimary:
                             </span>
                         )}
                     </span>
-                    <span className="haven_ManageAccounts_userId">{account.userId}</span>
+                    <span className="haven_ManageAccounts_userId">
+                        {account.userId}
+                        {account.shortcut && (
+                            <span className="haven_ManageAccounts_shortcut" title="Shortcut">
+                                /{account.shortcut}
+                            </span>
+                        )}
+                    </span>
                 </div>
                 {verified === false && (
                     <AccessibleButton kind="primary" onClick={() => void onVerify()} disabled={busy}>
                         Verify
                     </AccessibleButton>
                 )}
-                {!isPrimary && (
-                    <AccessibleButton kind="primary_outline" onClick={onMakePrimary} disabled={busy}>
-                        Make primary
-                    </AccessibleButton>
-                )}
-                <AccessibleButton kind="danger_outline" onClick={() => void onRemove()} disabled={busy}>
-                    {isPrimary ? "Sign out" : "Remove"}
-                </AccessibleButton>
+                <AccountOptions
+                    name={name}
+                    busy={busy}
+                    isPrimary={isPrimary}
+                    hasShortcut={!!account.shortcut}
+                    onMakePrimary={onMakePrimary}
+                    onSetShortcut={() => void onSetShortcut()}
+                    onRemove={() => void onRemove()}
+                />
             </div>
             {!isPrimary && <SecondaryRooms account={account} />}
         </div>
+    );
+}
+
+/** An account's "..." menu on the Manage Accounts screen. */
+function AccountOptions({
+    name,
+    busy,
+    isPrimary,
+    hasShortcut,
+    onMakePrimary,
+    onSetShortcut,
+    onRemove,
+}: {
+    name: string;
+    busy: boolean;
+    isPrimary: boolean;
+    hasShortcut: boolean;
+    onMakePrimary: () => void;
+    onSetShortcut: () => void;
+    onRemove: () => void;
+}): JSX.Element {
+    const [open, setOpen] = useState(false);
+    return (
+        <Menu
+            open={open}
+            onOpenChange={setOpen}
+            title={`Options for ${name}`}
+            side="bottom"
+            align="end"
+            trigger={
+                <IconButton size="32px" tooltip="Options" aria-label={`Options for ${name}`} disabled={busy}>
+                    <OverflowHorizontalIcon />
+                </IconButton>
+            }
+        >
+            {!isPrimary && <MenuItem label="Make primary" onSelect={onMakePrimary} hideChevron />}
+            <MenuItem label={hasShortcut ? "Change shortcut" : "Set shortcut"} onSelect={onSetShortcut} hideChevron />
+            <MenuItem label={isPrimary ? "Sign out" : "Remove"} kind="critical" onSelect={onRemove} hideChevron />
+        </Menu>
     );
 }
 

@@ -155,6 +155,46 @@ export async function setSender(primary: MatrixClient, roomId: string, userId: s
 // Who may send
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Why `account` can't be chosen to send in a room, or undefined if it can (the composer's account
+ * button greys it out). The primary can always be chosen in a room it's in, to go back to it.
+ */
+export function whyCantSendAs(
+    primary: MatrixClient,
+    room: Room,
+    account: StoredAccount,
+    canSend: (userId: string) => boolean = (userId) => mayAccountSend(room, userId),
+    action = "send messages",
+): string | undefined {
+    const isPrimary = account.userId === primary.getUserId();
+    if (!isPrimary && !isAccountEnabled(account)) return `Secondary Sync is off for ${account.userId}`;
+    const inRoom = isAccountInRoom(primary, account.userId, room.roomId);
+    if (inRoom === false) return `${account.userId} is not in room`;
+    if (inRoom === undefined && !isPrimary) return `Checking whether ${account.userId} is in room…`;
+    return isPrimary || canSend(account.userId) ? undefined : `${account.userId} can't ${action} here`;
+}
+
+/**
+ * Why a message typed with `account`'s shortcut can't be sent in a room, or undefined if it can.
+ * Unlike choosing from the menu, it waits to find out whether the account is in the room, and
+ * the primary must also be allowed to send.
+ */
+export async function whyCantSendWithShortcut(
+    primary: MatrixClient,
+    room: Room,
+    account: StoredAccount,
+): Promise<string | undefined> {
+    if (account.userId !== primary.getUserId() && isAccountInRoom(primary, account.userId, room.roomId) === undefined) {
+        await refreshJoinedRooms(account, true);
+    }
+    const reason = whyCantSendAs(primary, room, account);
+    if (reason) return reason.endsWith("…") ? `Couldn't find out whether ${account.userId} is in room` : reason;
+    if (account.userId === primary.getUserId() && !mayAccountSend(room, account.userId)) {
+        return `${account.userId} can't send messages here`;
+    }
+    return undefined;
+}
+
 /** Whether an account that's in a room may send messages there. */
 export function mayAccountSend(room: Room, userId: string): boolean {
     const type = room.hasEncryptionStateEvent() ? EventType.RoomMessageEncrypted : EventType.RoomMessage;
@@ -228,8 +268,36 @@ function isPost(method: string, args: unknown[]): boolean {
     return !content?.["m.relates_to"] && content?.[SOCIAL_CHAT_KEY] !== true;
 }
 
+const messageHolds: Array<{ roomId: string; userId: string }> = [];
+
+/**
+ * Has every send in a room go out as `userId` until the returned function is called: a message
+ * typed with an account's shortcut (shortcuts.ts). Sends read their account when they start, so
+ * the hold only needs to last while the send is called.
+ */
+export function holdMessageSender(roomId: string, userId: string): () => void {
+    const hold = { roomId, userId };
+    messageHolds.push(hold);
+    return () => {
+        const i = messageHolds.indexOf(hold);
+        if (i !== -1) messageHolds.splice(i, 1);
+    };
+}
+
+/** Calls `send`, with every send it starts in a room going out as `userId` (holdMessageSender). */
+export function sendAs<T>(roomId: string, userId: string, send: () => T): T {
+    const release = holdMessageSender(roomId, userId);
+    try {
+        return send();
+    } finally {
+        release();
+    }
+}
+
 /** The account a send goes out as. `args` are the send method's arguments after the room ID. */
 export function getSenderFor(primary: MatrixClient, roomId: string, method: string, args: unknown[]): string {
+    const held = messageHolds.filter((h) => h.roomId === roomId).at(-1);
+    if (held) return held.userId;
     return isPost(method, args) ? getPostSender(primary, roomId) : getSender(primary, roomId);
 }
 

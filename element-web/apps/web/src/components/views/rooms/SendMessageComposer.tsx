@@ -16,6 +16,7 @@ import React, {
 import {
     type MatrixEvent,
     type IEventRelation,
+    type ISendEventResponse,
     type Room,
     EventType,
     MsgType,
@@ -43,10 +44,13 @@ import { CommandPartCreator, type Part, type PartCreator, type SerializedPart } 
 import { findEditableEvent } from "../../../utils/EventUtils";
 import SendHistoryManager from "../../../SendHistoryManager";
 import { CommandCategories } from "../../../slash-commands/SlashCommands";
+import { type Command } from "../../../slash-commands/command";
 import { useMatrixClientContext, type MatrixClientProps } from "../../../contexts/MatrixClientContext";
 import { Action } from "../../../dispatcher/actions";
 import { containsEmoji } from "../../../effects/utils";
 import { CHAT_EFFECTS } from "../../../effects";
+import Modal from "../../../Modal";
+import ErrorDialog from "../dialogs/ErrorDialog";
 import { MatrixClientPeg } from "../../../MatrixClientPeg";
 import { getKeyBindingsManager } from "../../../KeyBindingsManager";
 import SettingsStore from "../../../settings/SettingsStore";
@@ -71,11 +75,18 @@ import { type MessageComposerUrlPreviewViewModel } from "../../../viewmodels/com
 import { linksIn } from "../../../utils/UrlUtils";
 import { type MessageComposerUrlPreviewSnapshot } from "@element-hq/web-shared-components";
 import { withSocialChatMarker } from "../../../../../../../src/apps/social/utils/socialChat";
+import { shortcutIn, stripShortcut } from "../../../../../../../src/apps/framework/multiAccount/shortcuts";
+import { sendAs, whyCantSendWithShortcut } from "../../../../../../../src/apps/framework/multiAccount/sendAs";
 
 // The prefix used when persisting editor drafts to localstorage.
 export const EDITOR_STATE_STORAGE_PREFIX = "mx_cider_state_";
 
 // exported for tests
+/** Whether a command makes a message for the composer to send, rather than acting by itself. */
+function isMessageCommand(cmd: Command): boolean {
+    return [CommandCategories.messages as string, CommandCategories.effects as string].includes(cmd.category);
+}
+
 export function createMessageContent(
     sender: string,
     model: EditorModel,
@@ -382,6 +393,22 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
             return;
         }
 
+        // Haven: "/q Hello" sends "Hello" as the account with the shortcut "q" (Manage Accounts).
+        const shortcut = shortcutIn(model);
+        let sendModel = model;
+        if (shortcut) {
+            const reason = await whyCantSendWithShortcut(this.props.mxClient, this.props.room, shortcut.account);
+            if (reason) {
+                Modal.createDialog(ErrorDialog, {
+                    title: `Can't send as ${shortcut.account.userId}`,
+                    description: `${reason}.`,
+                });
+                return;
+            }
+            sendModel = stripShortcut(model, shortcut);
+            if (sendModel.isEmpty) return;
+        }
+
         const posthogEvent: ComposerEvent = {
             eventName: "Composer",
             isEditing: false,
@@ -409,8 +436,18 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
         let shouldSend = true;
         let content: RoomMessageEventContent | null = null;
 
-        if (!containsEmote(model) && isSlashCommand(this.model)) {
-            const [cmd, args, commandText] = getSlashCommand(this.props.room.roomId, this.model);
+        // Haven: after a shortcut ("/q /shrug"), the command that follows it.
+        if (!containsEmote(sendModel) && isSlashCommand(sendModel)) {
+            const [cmd, args, commandText] = getSlashCommand(this.props.room.roomId, sendModel);
+            // Haven: only commands that make the message, which then goes out as the shortcut's
+            // account. The others act by themselves, as the primary.
+            if (cmd && shortcut && !isMessageCommand(cmd)) {
+                Modal.createDialog(ErrorDialog, {
+                    title: `Can't use /${cmd.command} with a shortcut`,
+                    description: `Only commands that make a message, such as /shrug or /rainbow, can follow /${shortcut.account.shortcut}.`,
+                });
+                return;
+            }
             if (cmd) {
                 const threadId =
                     this.props.relation?.rel_type === THREAD_RELATION_TYPE.name ? this.props.relation?.event_id : null;
@@ -427,12 +464,9 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
                     return; // errored
                 }
 
-                if (
-                    content &&
-                    [CommandCategories.messages as string, CommandCategories.effects as string].includes(cmd.category)
-                ) {
+                if (content && isMessageCommand(cmd)) {
                     // Attach any mentions which might be contained in the command content.
-                    attachMentions(this.props.mxClient.getSafeUserId(), content, model, replyToEvent);
+                    attachMentions(this.props.mxClient.getSafeUserId(), content, sendModel, replyToEvent);
                     attachRelation(content, this.props.relation);
                     if (replyToEvent) {
                         addReplyToMessageContent(content, replyToEvent);
@@ -477,7 +511,7 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
             if (!content) {
                 content = createMessageContent(
                     this.props.mxClient.getSafeUserId(),
-                    model,
+                    sendModel,
                     replyToEvent,
                     this.props.relation,
                     this.props.room,
@@ -513,11 +547,14 @@ export class SendMessageComposer extends React.Component<ISendMessageComposerPro
 
             // Haven: a message from a profile or group's chat is chat, not a post.
             content = withSocialChatMarker(this.props.room, content, this.context.socialChat);
-            const prom = doMaybeLocalRoomAction(
-                roomId,
-                (actualRoomId: string) => this.props.mxClient.sendMessage(actualRoomId, threadId ?? null, content!),
-                this.props.mxClient,
-            );
+            const send = (): Promise<ISendEventResponse> =>
+                doMaybeLocalRoomAction(
+                    roomId,
+                    (actualRoomId: string) => this.props.mxClient.sendMessage(actualRoomId, threadId ?? null, content!),
+                    this.props.mxClient,
+                );
+            // Haven: as the account whose shortcut the message started with.
+            const prom = shortcut ? sendAs(roomId, shortcut.account.userId, send) : send();
             if (replyToEvent) {
                 // Clear reply_to_event as we put the message into the queue
                 // if the send fails, retry will handle resending.

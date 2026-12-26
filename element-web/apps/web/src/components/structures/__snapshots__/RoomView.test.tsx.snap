@@ -1634,8 +1634,47 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
             </span>
           </span>
           <button
-            aria-label="Room info"
+            aria-label="Notifications"
             aria-labelledby="react-use-id-4"
+            class="_icon-button"
+            data-kind="primary"
+            role="button"
+            style="--cpd-icon-button-size: 32px;"
+            tabindex="0"
+          >
+            <div
+              class="_indicator-icon"
+              style="--cpd-icon-button-size: 100%;"
+            >
+              <svg
+                class=""
+                fill="currentColor"
+                height="1em"
+                viewBox="0 0 24 24"
+                width="1em"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M20.293 17.293c.63.63.184 1.707-.707 1.707H4.414c-.89 0-1.337-1.077-.707-1.707L5 16v-6s0-7 7-7 7 7 7 7v6zM12 22a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2"
+                />
+              </svg>
+            </div>
+          </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-4"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Notifications
+            </span>
+          </span>
+          <button
+            aria-label="Room info"
+            aria-labelledby="react-use-id-5"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -1666,7 +1705,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           >
             <span
               class="_clamp"
-              id="react-use-id-4"
+              id="react-use-id-5"
               style="--cpd-tooltip-max-lines: 2;"
             >
               Room info
@@ -1677,7 +1716,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
           >
             <div
               aria-label="0 members"
-              aria-labelledby="react-use-id-5"
+              aria-labelledby="react-use-id-6"
               class="mx_AccessibleButton mx_FacePile"
               role="button"
               tabindex="0"
@@ -1693,7 +1732,7 @@ exports[`RoomView > should hide the composer when hideComposer=true 1`] = `
             >
               <span
                 class="_clamp"
-                id="react-use-id-5"
+                id="react-use-id-6"
                 style="--cpd-tooltip-max-lines: 2;"
               >
                 People
@@ -2272,8 +2311,47 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
             </span>
           </span>
           <button
-            aria-label="Room info"
+            aria-label="Notifications"
             aria-labelledby="react-use-id-4"
+            class="_icon-button"
+            data-kind="primary"
+            role="button"
+            style="--cpd-icon-button-size: 32px;"
+            tabindex="0"
+          >
+            <div
+              class="_indicator-icon"
+              style="--cpd-icon-button-size: 100%;"
+            >
+              <svg
+                class=""
+                fill="currentColor"
+                height="1em"
+                viewBox="0 0 24 24"
+                width="1em"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M20.293 17.293c.63.63.184 1.707-.707 1.707H4.414c-.89 0-1.337-1.077-.707-1.707L5 16v-6s0-7 7-7 7 7 7 7v6zM12 22a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2"
+                />
+              </svg>
+            </div>
+          </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-4"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Notifications
+            </span>
+          </span>
+          <button
+            aria-label="Room info"
+            aria-labelledby="react-use-id-5"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -2304,7 +2382,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           >
             <span
               class="_clamp"
-              id="react-use-id-4"
+              id="react-use-id-5"
               style="--cpd-tooltip-max-lines: 2;"
             >
               Room info
@@ -2315,7 +2393,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
           >
             <div
               aria-label="0 members"
-              aria-labelledby="react-use-id-5"
+              aria-labelledby="react-use-id-6"
               class="mx_AccessibleButton mx_FacePile"
               role="button"
               tabindex="0"
@@ -2331,7 +2409,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
             >
               <span
                 class="_clamp"
-                id="react-use-id-5"
+                id="react-use-id-6"
                 style="--cpd-tooltip-max-lines: 2;"
               >
                 People
@@ -2394,7 +2472,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
               >
                 <svg
                   aria-label="Messages in this room are not end-to-end encrypted"
-                  aria-labelledby="react-use-id-6"
+                  aria-labelledby="react-use-id-7"
                   class="mx_E2EIcon mx_MessageComposer_e2eIcon"
                   color="var(--cpd-color-icon-info-primary)"
                   fill="currentColor"
@@ -2413,7 +2491,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                 >
                   <span
                     class="_clamp"
-                    id="react-use-id-6"
+                    id="react-use-id-7"
                     style="--cpd-tooltip-max-lines: 2;"
                   >
                     Messages in this room are not end-to-end encrypted
@@ -2593,7 +2671,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                 </div>
                 <button
                   aria-label="Attachment"
-                  aria-labelledby="react-use-id-7"
+                  aria-labelledby="react-use-id-8"
                   class="_icon-button"
                   data-kind="primary"
                   role="button"
@@ -2624,7 +2702,7 @@ exports[`RoomView > should hide the pinned message banner when hidePinnedMessage
                 >
                   <span
                     class="_clamp"
-                    id="react-use-id-7"
+                    id="react-use-id-8"
                     style="--cpd-tooltip-max-lines: 2;"
                   >
                     Attachment
@@ -2840,8 +2918,47 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
             </span>
           </span>
           <button
-            aria-label="Room info"
+            aria-label="Notifications"
             aria-labelledby="react-use-id-4"
+            class="_icon-button"
+            data-kind="primary"
+            role="button"
+            style="--cpd-icon-button-size: 32px;"
+            tabindex="0"
+          >
+            <div
+              class="_indicator-icon"
+              style="--cpd-icon-button-size: 100%;"
+            >
+              <svg
+                class=""
+                fill="currentColor"
+                height="1em"
+                viewBox="0 0 24 24"
+                width="1em"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M20.293 17.293c.63.63.184 1.707-.707 1.707H4.414c-.89 0-1.337-1.077-.707-1.707L5 16v-6s0-7 7-7 7 7 7 7v6zM12 22a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2"
+                />
+              </svg>
+            </div>
+          </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-4"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Notifications
+            </span>
+          </span>
+          <button
+            aria-label="Room info"
+            aria-labelledby="react-use-id-5"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -2872,7 +2989,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           >
             <span
               class="_clamp"
-              id="react-use-id-4"
+              id="react-use-id-5"
               style="--cpd-tooltip-max-lines: 2;"
             >
               Room info
@@ -2883,7 +3000,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
           >
             <div
               aria-label="0 members"
-              aria-labelledby="react-use-id-5"
+              aria-labelledby="react-use-id-6"
               class="mx_AccessibleButton mx_FacePile mx_FacePile_toggled"
               role="button"
               tabindex="0"
@@ -2899,7 +3016,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
             >
               <span
                 class="_clamp"
-                id="react-use-id-5"
+                id="react-use-id-6"
                 style="--cpd-tooltip-max-lines: 2;"
               >
                 People
@@ -2962,7 +3079,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
               >
                 <svg
                   aria-label="Messages in this room are not end-to-end encrypted"
-                  aria-labelledby="react-use-id-6"
+                  aria-labelledby="react-use-id-7"
                   class="mx_E2EIcon mx_MessageComposer_e2eIcon"
                   color="var(--cpd-color-icon-info-primary)"
                   fill="currentColor"
@@ -2981,7 +3098,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                 >
                   <span
                     class="_clamp"
-                    id="react-use-id-6"
+                    id="react-use-id-7"
                     style="--cpd-tooltip-max-lines: 2;"
                   >
                     Messages in this room are not end-to-end encrypted
@@ -3161,7 +3278,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                 </div>
                 <button
                   aria-label="Attachment"
-                  aria-labelledby="react-use-id-7"
+                  aria-labelledby="react-use-id-8"
                   class="_icon-button"
                   data-kind="primary"
                   role="button"
@@ -3192,7 +3309,7 @@ exports[`RoomView > should hide the right panel when hideRightPanel=true 1`] = `
                 >
                   <span
                     class="_clamp"
-                    id="react-use-id-7"
+                    id="react-use-id-8"
                     style="--cpd-tooltip-max-lines: 2;"
                   >
                     Attachment
@@ -3408,8 +3525,47 @@ exports[`RoomView > should not display the timeline when the room encryption is 
             </span>
           </span>
           <button
-            aria-label="Room info"
+            aria-label="Notifications"
             aria-labelledby="react-use-id-4"
+            class="_icon-button"
+            data-kind="primary"
+            role="button"
+            style="--cpd-icon-button-size: 32px;"
+            tabindex="0"
+          >
+            <div
+              class="_indicator-icon"
+              style="--cpd-icon-button-size: 100%;"
+            >
+              <svg
+                class=""
+                fill="currentColor"
+                height="1em"
+                viewBox="0 0 24 24"
+                width="1em"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M20.293 17.293c.63.63.184 1.707-.707 1.707H4.414c-.89 0-1.337-1.077-.707-1.707L5 16v-6s0-7 7-7 7 7 7 7v6zM12 22a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2"
+                />
+              </svg>
+            </div>
+          </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-4"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Notifications
+            </span>
+          </span>
+          <button
+            aria-label="Room info"
+            aria-labelledby="react-use-id-5"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -3440,7 +3596,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           >
             <span
               class="_clamp"
-              id="react-use-id-4"
+              id="react-use-id-5"
               style="--cpd-tooltip-max-lines: 2;"
             >
               Room info
@@ -3451,7 +3607,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           >
             <div
               aria-label="0 members"
-              aria-labelledby="react-use-id-5"
+              aria-labelledby="react-use-id-6"
               class="mx_AccessibleButton mx_FacePile"
               role="button"
               tabindex="0"
@@ -3467,7 +3623,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
             >
               <span
                 class="_clamp"
-                id="react-use-id-5"
+                id="react-use-id-6"
                 style="--cpd-tooltip-max-lines: 2;"
               >
                 People
@@ -3717,8 +3873,47 @@ exports[`RoomView > should not display the timeline when the room encryption is 
             </span>
           </span>
           <button
-            aria-label="Room info"
+            aria-label="Notifications"
             aria-labelledby="react-use-id-5"
+            class="_icon-button"
+            data-kind="primary"
+            role="button"
+            style="--cpd-icon-button-size: 32px;"
+            tabindex="0"
+          >
+            <div
+              class="_indicator-icon"
+              style="--cpd-icon-button-size: 100%;"
+            >
+              <svg
+                class=""
+                fill="currentColor"
+                height="1em"
+                viewBox="0 0 24 24"
+                width="1em"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M20.293 17.293c.63.63.184 1.707-.707 1.707H4.414c-.89 0-1.337-1.077-.707-1.707L5 16v-6s0-7 7-7 7 7 7 7v6zM12 22a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2"
+                />
+              </svg>
+            </div>
+          </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-5"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Notifications
+            </span>
+          </span>
+          <button
+            aria-label="Room info"
+            aria-labelledby="react-use-id-6"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -3749,7 +3944,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           >
             <span
               class="_clamp"
-              id="react-use-id-5"
+              id="react-use-id-6"
               style="--cpd-tooltip-max-lines: 2;"
             >
               Room info
@@ -3760,7 +3955,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
           >
             <div
               aria-label="0 members"
-              aria-labelledby="react-use-id-6"
+              aria-labelledby="react-use-id-7"
               class="mx_AccessibleButton mx_FacePile"
               role="button"
               tabindex="0"
@@ -3776,7 +3971,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
             >
               <span
                 class="_clamp"
-                id="react-use-id-6"
+                id="react-use-id-7"
                 style="--cpd-tooltip-max-lines: 2;"
               >
                 People
@@ -3841,7 +4036,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                   tabindex="0"
                 >
                   <div
-                    aria-labelledby="react-use-id-7"
+                    aria-labelledby="react-use-id-8"
                     class="mx_E2EIcon mx_MessageComposer_e2eIcon"
                     data-testid="e2e-icon"
                     style="width: 12px; height: 12px;"
@@ -3868,7 +4063,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 >
                   <span
                     class="_clamp"
-                    id="react-use-id-7"
+                    id="react-use-id-8"
                     style="--cpd-tooltip-max-lines: 2;"
                   >
                     Everyone in this room is verified
@@ -4048,7 +4243,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 </div>
                 <button
                   aria-label="Attachment"
-                  aria-labelledby="react-use-id-8"
+                  aria-labelledby="react-use-id-9"
                   class="_icon-button"
                   data-kind="primary"
                   role="button"
@@ -4079,7 +4274,7 @@ exports[`RoomView > should not display the timeline when the room encryption is 
                 >
                   <span
                     class="_clamp"
-                    id="react-use-id-8"
+                    id="react-use-id-9"
                     style="--cpd-tooltip-max-lines: 2;"
                   >
                     Attachment
@@ -4288,8 +4483,47 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
             </span>
           </span>
           <button
-            aria-label="Room info"
+            aria-label="Notifications"
             aria-labelledby="react-use-id-3"
+            class="_icon-button"
+            data-kind="primary"
+            role="button"
+            style="--cpd-icon-button-size: 32px;"
+            tabindex="0"
+          >
+            <div
+              class="_indicator-icon"
+              style="--cpd-icon-button-size: 100%;"
+            >
+              <svg
+                class=""
+                fill="currentColor"
+                height="1em"
+                viewBox="0 0 24 24"
+                width="1em"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M20.293 17.293c.63.63.184 1.707-.707 1.707H4.414c-.89 0-1.337-1.077-.707-1.707L5 16v-6s0-7 7-7 7 7 7 7v6zM12 22a2 2 0 0 1-2-2h4a2 2 0 0 1-2 2"
+                />
+              </svg>
+            </div>
+          </button>
+          <span
+            class="_tooltip _invisible"
+            style="position: absolute; top: 0px; left: 0px; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;"
+          >
+            <span
+              class="_clamp"
+              id="react-use-id-3"
+              style="--cpd-tooltip-max-lines: 2;"
+            >
+              Notifications
+            </span>
+          </span>
+          <button
+            aria-label="Room info"
+            aria-labelledby="react-use-id-4"
             class="_icon-button"
             data-kind="primary"
             role="button"
@@ -4320,7 +4554,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
           >
             <span
               class="_clamp"
-              id="react-use-id-3"
+              id="react-use-id-4"
               style="--cpd-tooltip-max-lines: 2;"
             >
               Room info
@@ -4331,7 +4565,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
           >
             <div
               aria-label="0 members"
-              aria-labelledby="react-use-id-4"
+              aria-labelledby="react-use-id-5"
               class="mx_AccessibleButton mx_FacePile"
               role="button"
               tabindex="0"
@@ -4347,7 +4581,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
             >
               <span
                 class="_clamp"
-                id="react-use-id-4"
+                id="react-use-id-5"
                 style="--cpd-tooltip-max-lines: 2;"
               >
                 People
@@ -4429,7 +4663,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                 </p>
               </div>
               <button
-                aria-labelledby="react-use-id-5"
+                aria-labelledby="react-use-id-6"
                 class="_icon-button"
                 data-kind="secondary"
                 data-testid="base-card-close-button"
@@ -4460,7 +4694,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
               >
                 <span
                   class="_clamp"
-                  id="react-use-id-5"
+                  id="react-use-id-6"
                   style="--cpd-tooltip-max-lines: 2;"
                 >
                   Close
@@ -4501,7 +4735,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                   >
                     <svg
                       aria-label="Messages in this room are not end-to-end encrypted"
-                      aria-labelledby="react-use-id-6"
+                      aria-labelledby="react-use-id-7"
                       class="mx_E2EIcon mx_MessageComposer_e2eIcon"
                       color="var(--cpd-color-icon-info-primary)"
                       fill="currentColor"
@@ -4520,7 +4754,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                     >
                       <span
                         class="_clamp"
-                        id="react-use-id-6"
+                        id="react-use-id-7"
                         style="--cpd-tooltip-max-lines: 2;"
                       >
                         Messages in this room are not end-to-end encrypted
@@ -4700,7 +4934,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                     </div>
                     <button
                       aria-label="Attachment"
-                      aria-labelledby="react-use-id-7"
+                      aria-labelledby="react-use-id-8"
                       class="_icon-button"
                       data-kind="primary"
                       role="button"
@@ -4731,7 +4965,7 @@ exports[`RoomView > video rooms > should render joined video room view 1`] = `
                     >
                       <span
                         class="_clamp"
-                        id="react-use-id-7"
+                        id="react-use-id-8"
                         style="--cpd-tooltip-max-lines: 2;"
                       >
                         Attachment

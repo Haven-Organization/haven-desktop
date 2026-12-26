@@ -8,7 +8,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { type JSX, createRef, type CSSProperties, useEffect } from "react";
+import React, { type JSX, createRef, type CSSProperties, type ReactNode, useEffect } from "react";
 import FocusLock from "react-focus-lock";
 import { type MatrixEvent, MsgType } from "matrix-js-sdk/src/matrix";
 import {
@@ -98,6 +98,9 @@ interface IProps {
 
     /** Haven: for a video that isn't shown as a GIF: it has its controls and sound, and plays once. */
     videoControls?: boolean;
+
+    /** Haven: shown down the right side, beside the image and its toolbar (Social's Media tab puts the post's thread there). */
+    sidePanel?: ReactNode;
 }
 
 interface IState {
@@ -691,9 +694,26 @@ export default class ImageView extends React.Component<IProps, IState> {
                     "tabIndex": -1,
                     "aria-label": _t("lightbox|title"),
                 }}
-                className="mx_ImageView"
+                className={this.props.sidePanel ? "mx_ImageView mx_ImageView_withSidePanel" : "mx_ImageView"}
                 ref={this.focusLock}
             >
+                {this.props.sidePanel ? (
+                    <>
+                        <div className="mx_ImageView_main">
+                            {this.renderMain(info, title, image, contextMenuButton)}
+                        </div>
+                        <aside className="mx_ImageView_sidePanel">{this.props.sidePanel}</aside>
+                    </>
+                ) : (
+                    this.renderMain(info, title, image, contextMenuButton)
+                )}
+            </FocusLock>
+        );
+    }
+
+    private renderMain(info: ReactNode, title: ReactNode, image: ReactNode, contextMenuButton: ReactNode): ReactNode {
+        return (
+            <>
                 <div className="mx_ImageView_panel">
                     {info}
                     {title}
@@ -750,7 +770,7 @@ export default class ImageView extends React.Component<IProps, IState> {
                 ) : (
                     <div className="mx_ImageView_content">{image}</div>
                 )}
-            </FocusLock>
+            </>
         );
     }
 }

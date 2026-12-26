@@ -115,6 +115,8 @@ export interface RoomListItemViewSnapshot {
     /** Haven: whether the "Dev Tools" more-options item should be shown - gated on the
      *  "developerMode" setting, matching the legacy room list's own context menu. */
     canOpenDevtools: boolean;
+    /** Haven: whether "See room timeline (devtools)" shows, for a room that opens as a Social page. */
+    canOpenTimeline?: boolean;
     /**
      * Whether the room can be moved to another section, by dragging it or through the menu entries
      * that assign a section (Favourited, Low priority and "Move to").
@@ -147,6 +149,8 @@ export interface RoomListItemViewActions {
     onOpenSettings: () => void;
     /** Haven: called when opening this room's Dev Tools dialog - see canOpenDevtools's own doc. */
     onOpenDevtools: () => void;
+    /** Haven: opens the room's timeline in place of its Social page - see canOpenTimeline. */
+    onOpenTimeline?: () => void;
     /** Called when leaving the room */
     onLeaveRoom: () => void;
     /** Called when setting the room notification state */

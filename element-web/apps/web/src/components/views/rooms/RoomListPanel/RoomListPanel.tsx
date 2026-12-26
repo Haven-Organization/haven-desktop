@@ -12,6 +12,7 @@ import {
     UserProfileSolidIcon,
     RoomIcon,
     VideoCallSolidIcon,
+    PublicIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 import { Flex, RoomListHeaderView, useCreateAutoDisposedViewModel } from "@element-hq/web-shared-components";
 
@@ -40,6 +41,7 @@ const metaSpaceIcons: Record<MetaSpace, ReactElement> = {
     [MetaSpace.People]: <UserProfileSolidIcon />,
     [MetaSpace.Orphans]: <RoomIcon />,
     [MetaSpace.VideoRooms]: <VideoCallSolidIcon />,
+    [MetaSpace.Social]: <PublicIcon />,
 };
 
 type RoomListPanelProps = {

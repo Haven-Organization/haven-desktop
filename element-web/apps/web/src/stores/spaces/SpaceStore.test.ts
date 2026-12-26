@@ -45,6 +45,7 @@ import { RoomNotificationStateStore } from "../notifications/RoomNotificationSta
 import { type SummarizedNotificationState } from "../notifications/SummarizedNotificationState";
 import { NotificationLevel } from "../notifications/NotificationLevel";
 import { storeRoomAliasInCache } from "../../RoomAliasCache.ts";
+import { MSC4501_ROOM_TYPE_PROFILE } from "../../../../../../src/apps/social/utils/room-classifier";
 
 vi.useFakeTimers();
 
@@ -477,6 +478,30 @@ describe("SpaceStore", () => {
                         null,
                     );
                     expect(store.isRoomInSpace(MetaSpace.VideoRooms, videoRoomPublic)).toBeFalsy();
+                });
+
+                it("social space contains profile and group rooms", async () => {
+                    vi.mocked(client.getRoom(room2)!.currentState).getStateEvents.mockImplementation(
+                        testUtils.mockStateEventImplementation([
+                            testUtils.mkRoomCreateEvent("@me:server", room2, { type: MSC4501_ROOM_TYPE_PROFILE }),
+                        ]),
+                    );
+                    vi.mocked(client.getRoom(room3)!.currentState).getStateEvents.mockImplementation(
+                        testUtils.mockStateEventImplementation([
+                            testUtils.mkRoomCreateEvent("@me:server", room3, {
+                                type: "org.matrix.msc3639.social.group",
+                            }),
+                        ]),
+                    );
+                    await SettingsStore.setValue("Spaces.enabledMetaSpaces", null, SettingLevel.DEVICE, {
+                        [MetaSpace.Home]: true,
+                        [MetaSpace.Social]: true,
+                    });
+                    vi.runOnlyPendingTimers();
+                    expect(store.enabledMetaSpaces).toContain(MetaSpace.Social);
+                    expect(store.isRoomInSpace(MetaSpace.Social, room2)).toBeTruthy();
+                    expect(store.isRoomInSpace(MetaSpace.Social, room3)).toBeTruthy();
+                    expect(store.isRoomInSpace(MetaSpace.Social, room1)).toBeFalsy();
                 });
 
                 it("space contains child rooms", () => {

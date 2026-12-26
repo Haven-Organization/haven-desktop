@@ -63,6 +63,7 @@ import { type AfterLeaveRoomPayload } from "../../dispatcher/payloads/AfterLeave
 import { type SDKContextClass } from "../../contexts/SDKContextClass";
 import { ModuleApi } from "../../modules/Api.ts";
 import { LEGACY_ROOM_LIST_AVAILABLE } from "legacy-room-list";
+import { isSocialRoom } from "../../../../../../src/apps/social/utils/room-classifier";
 
 const ACTIVE_SPACE_LS_KEY = "mx_active_space";
 
@@ -71,6 +72,7 @@ const metaSpaceOrder: MetaSpace[] = [
     MetaSpace.Favourites,
     MetaSpace.People,
     MetaSpace.Orphans,
+    MetaSpace.Social,
     MetaSpace.VideoRooms,
 ];
 
@@ -693,6 +695,14 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
                 return !this.parentMap.get(r.roomId)?.size && !DMRoomMap.shared().getUserIdForRoomId(r.roomId);
             });
             this.roomIdsBySpace.set(MetaSpace.Orphans, new Set(orphans.map((r) => r.roomId)));
+        }
+
+        // Haven: the rooms the Social app's "Social Rooms" feed filter counts, profiles and groups.
+        if (enabledMetaSpaces.has(MetaSpace.Social)) {
+            const social = visibleRooms.filter((r) => isSocialRoom(r));
+            this.roomIdsBySpace.set(MetaSpace.Social, new Set(social.map((r) => r.roomId)));
+        } else {
+            this.roomIdsBySpace.delete(MetaSpace.Social);
         }
 
         if (isMetaSpace(this.activeSpace)) {

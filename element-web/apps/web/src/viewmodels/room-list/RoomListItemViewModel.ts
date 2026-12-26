@@ -57,6 +57,7 @@ import {
 } from "../../../../../../src/apps/framework/roomNotifications/roomNotificationPrefs";
 import { FORMATTED_NAMES_LAB } from "../../../../../../src/apps/framework/formattedDisplayName/formattedDisplayName";
 import { getRoomFormattedNameHtml } from "../../../../../../src/apps/framework/formattedDisplayName/formattedRoomName";
+import { OPEN_AS_SOCIAL_SETTING, opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
 
 /**
  * View section type without `isSelected` field
@@ -165,6 +166,8 @@ export class RoomListItemViewModel
         // Haven: Dev Tools shows in the room's menus as soon as developer mode is turned on (canOpenDevtools).
         const developerModeRef = SettingsStore.watchSetting("developerMode", null, () => this.updateItem());
         this.disposables.track(() => SettingsStore.unwatchSetting(developerModeRef));
+        const openAsSocialRef = SettingsStore.watchSetting(OPEN_AS_SOCIAL_SETTING, null, () => this.updateItem());
+        this.disposables.track(() => SettingsStore.unwatchSetting(openAsSocialRef));
         const dragRoomsRef = SettingsStore.watchSetting("Haven.dragRoomsBetweenSections", null, () => this.updateItem());
         this.disposables.track(() => SettingsStore.unwatchSetting(dragRoomsRef));
 
@@ -448,6 +451,8 @@ export class RoomListItemViewModel
         // DeveloperToolsOption.tsx / RoomGeneralContextMenu.tsx) - the new room list's context menu
         // never had this item at all.
         const canOpenDevtools = SettingsStore.getValue("developerMode");
+        // Haven: as a space has, for a profile or group that opens as its Social page.
+        const canOpenTimeline = canOpenDevtools && opensAsSocial(room);
 
         // A room with a pending invitation always sits in the Invites section, so it can't be moved
         // to another one, by dragging it or through the menu entries that assign a section.
@@ -490,6 +495,7 @@ export class RoomListItemViewModel
             sections,
             areSectionsEnabled,
             canOpenDevtools,
+            canOpenTimeline,
             canChangeSection,
             canDragToSection,
         };
@@ -499,7 +505,19 @@ export class RoomListItemViewModel
         dispatcher.dispatch<ViewRoomPayload>({
             action: Action.ViewRoom,
             room_id: this.props.room.roomId,
+            // Haven: explicit, or re-opening the room keeps a timeline asked for by onOpenTimeline
+            // (MatrixChat reuses forceTimeline when the same room is viewed again).
+            forceTimeline: false,
             metricsTrigger: "RoomList",
+        });
+    };
+
+    public onOpenTimeline = (): void => {
+        dispatcher.dispatch<ViewRoomPayload>({
+            action: Action.ViewRoom,
+            room_id: this.props.room.roomId,
+            forceTimeline: true,
+            metricsTrigger: undefined,
         });
     };
 
