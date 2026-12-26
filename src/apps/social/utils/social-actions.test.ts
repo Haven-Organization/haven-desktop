@@ -17,6 +17,8 @@ import {
     type RepostContent,
 } from "./social-actions";
 import { MSC4501_PROFILE_ROOM_KEY, MSC4501_PROFILE_ROOM_ID_KEY_LEGACY } from "./room-classifier";
+import { isStagedSticker, stagedStickerContent, stickerFromPack, type StagedSticker } from "./stagedSticker";
+import { STICKER_SHORTCODE_KEY } from "../../../../element-web/apps/web/src/utils/ImagePacks";
 
 function fakeClient(profile: Record<string, unknown>): MatrixClient {
     return { getProfileInfo: vi.fn().mockResolvedValue(profile) } as unknown as MatrixClient;
@@ -268,6 +270,63 @@ describe("sendPost when the server refuses it", () => {
         client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
         await sendPost(client, "!profile:example.org", "hi");
         expect(client.cancelPendingEvent).not.toHaveBeenCalled();
+    });
+});
+
+// A sticker on the composer's shelf goes out with the post as an m.sticker event (stagedSticker.ts).
+describe("posting a sticker", () => {
+    const widgetSticker: StagedSticker = {
+        kind: "sticker",
+        url: "mxc://example.org/cat",
+        info: { w: 128, h: 128, mimetype: "image/png" },
+        name: "A cat",
+    };
+
+    it("sends it as an m.sticker event", async () => {
+        const client = createTestClient();
+        client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
+        await sendPost(client, "!profile:example.org", "", undefined, widgetSticker);
+        expect(client.sendEvent).toHaveBeenCalledWith(
+            "!profile:example.org",
+            "m.sticker",
+            expect.objectContaining({ body: "A cat", url: "mxc://example.org/cat", info: widgetSticker.info }),
+            expect.any(String),
+        );
+    });
+
+    it("makes typed text its caption, keeping its own name as the filename", async () => {
+        const client = createTestClient();
+        client.sendEvent = vi.fn().mockResolvedValue({ event_id: "$sent" });
+        await sendPost(client, "!profile:example.org", "  look  ", undefined, widgetSticker);
+        const content = vi.mocked(client.sendEvent).mock.calls[0][2] as unknown as Record<string, unknown>;
+        expect(content).toMatchObject({ body: "look", filename: "A cat", url: "mxc://example.org/cat" });
+    });
+
+    it("keeps a pack sticker's shortcode for Add to Pack when a caption takes its body", () => {
+        const client = createTestClient();
+        const sticker = stickerFromPack({
+            shortcode: "cat",
+            mxcUrl: "mxc://example.org/cat",
+            packName: "Cats",
+            roomId: "!pack:example.org",
+            stateKey: "",
+            description: "A cat",
+        });
+        expect(stagedStickerContent(client, "!profile:example.org", sticker, "")).toMatchObject({
+            body: "A cat",
+            [STICKER_SHORTCODE_KEY]: "cat",
+        });
+        expect(stagedStickerContent(client, "!profile:example.org", sticker, "hi")).toMatchObject({
+            body: "hi",
+            filename: "A cat",
+            [STICKER_SHORTCODE_KEY]: "cat",
+        });
+    });
+
+    it("tells a sticker from a file", () => {
+        expect(isStagedSticker(widgetSticker)).toBe(true);
+        expect(isStagedSticker(new File(["x"], "x.png", { type: "image/png" }))).toBe(false);
+        expect(isStagedSticker(undefined)).toBe(false);
     });
 });
 

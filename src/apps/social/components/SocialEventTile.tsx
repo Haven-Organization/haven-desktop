@@ -142,11 +142,13 @@ import { GalleryFiles } from "../../framework/gallery/GalleryBody";
 import { getGalleryItems, hasSameGalleryFiles, isGalleryMsgtype, isVisual } from "../../framework/gallery/galleryContent";
 import { GalleryGrid } from "../../framework/gallery/GalleryGrid";
 import { LikeButton } from "./LikeButton";
+import { ReactButton } from "./ReactButton";
 import { ReplyComposerDialog } from "./ReplyComposerDialog";
 import { postAuthorName } from "../utils/postAuthorName";
 import { RepostDialog } from "./RepostDialog";
 import { SocialReactionsRow, getPostReactions } from "./SocialReactionsRow";
 import { getReactionGroups } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 
 interface Props {
     event: MatrixEvent;
@@ -169,7 +171,7 @@ interface Props {
      *  same distinction stock Element draws between clicking a name vs. an avatar. */
     onOpenUserPanel?: (userId: string, room: Room) => void;
     onLike?: () => Promise<void>;
-    onReply?: (body: string, file?: File) => Promise<void>;
+    onReply?: (body: string, file?: PostAttachmentFile) => Promise<void>;
     /** Navigates to the Social app's own Profile tab — used by the Boost button's "you don't have
      *  a profile room yet" warning. */
     onNavigateToProfile?: () => void;
@@ -1796,7 +1798,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         }
     }, [onLike, likeBusy, client, room, event]);
 
-    // Any emoji reaction sent via the hover picker (not just the 👍 shortcut above, which already
+    // Any emoji reaction sent via the React button's picker (not just the 👍 shortcut above, which already
     // gets its own receipt from sendLike) still counts as reading this post.
     const handleReact = useCallback(() => {
         void sendPostReadReceipt(client, room.roomId, event.getId()!);
@@ -2667,17 +2669,21 @@ export const SocialEventTile = React.memo(function SocialEventTile({
     // stays in Social, same as clicking the article body itself (handleArticleClick above), since
     // this room is already known to be a Social one. Shift forces stock Element room mode instead,
     // matching the same convention every other matrix.to link in Haven follows (see
-    // permalinkRouting.ts) - a plain Action.ViewRoom dispatch here rather than that module's own
+    // permalinkRouting.ts). That's the timeline even from a Social page in the room view, where the
+    // timeline's own Shift+Click then goes to Social (EventTile.tsx) - a plain Action.ViewRoom dispatch here rather than that module's own
     // tryRouteSocialRoom, since there's no "is this a social room?" to resolve: it's this one.
     function handleTimestampClick(e: React.MouseEvent): void {
         e.stopPropagation();
         e.preventDefault();
         if (e.shiftKey) {
+            // forceTimeline: the room's timeline, even where profiles and groups show as their
+            // Social page in the room view (openAsSocial.ts).
             defaultDispatcher.dispatch<ViewRoomPayload>({
                 action: Action.ViewRoom,
                 room_id: room.roomId,
                 event_id: eventId,
                 highlighted: true,
+                forceTimeline: true,
                 metricsTrigger: undefined,
             });
             return;
@@ -2798,6 +2804,8 @@ export const SocialEventTile = React.memo(function SocialEventTile({
         <PipOriginContext.Provider value={pipOriginOf(event)}>
         <article
             className={`social_EventTile${onViewThread && !isFocused ? " social_EventTile--clickable" : ""}${isHighlighted ? " social_EventTile--highlighted" : ""}${flat ? " social_EventTile--flat" : ""}${isFocused ? " social_EventTile--focused" : ""}`}
+            // For scrolling to it, as a profile's jump to its first unread post does (SocialRoomView).
+            data-event-id={event.getId()}
             onClick={handleArticleClick}
             onContextMenu={handleArticleContextMenu}
         >
@@ -2839,6 +2847,7 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                                         room_id: room.roomId,
                                         event_id: eventId,
                                         highlighted: true,
+                                        forceTimeline: true,
                                         metricsTrigger: undefined,
                                     });
                                     return;
@@ -3598,17 +3607,20 @@ export const SocialEventTile = React.memo(function SocialEventTile({
                 </button>
 
                 <LikeButton
-                    event={event}
                     isLiked={isLiked}
                     count={displayLikeCount}
                     onLike={handleLike}
-                    onReact={handleReact}
                     disabled={likeBusy || !onLike}
-                    // Haven: no onPickerBlocked - hovering while peeking a room we're not in just
-                    // quietly doesn't open the picker, no modal. Unlike Reply/Repost/Like's own
-                    // deliberate clicks, this is triggered by a passive hover, which isn't where a
-                    // "you need to follow this profile" interruption belongs.
-                    canOpenPicker={room.getMyMembership() === KnownMembership.Join}
+                />
+
+                {/* Any other emoji, as on Haven Android. Like Reply, a room the user isn't in
+                    explains why it can't be done instead. */}
+                <ReactButton
+                    event={event}
+                    onReact={handleReact}
+                    canReact={room.getMyMembership() === KnownMembership.Join}
+                    onBlocked={() => showActionRequiresFollowModal(client, room, event, "react to")}
+                    disabled={!onLike}
                 />
             </div>
         </article>

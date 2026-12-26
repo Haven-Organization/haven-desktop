@@ -16,6 +16,8 @@
 
 import { type Dispatch, type SetStateAction, useCallback, useState } from "react";
 
+import { type PostAttachmentFile } from "./stagedSticker";
+
 const drafts = new Map<string, string>();
 
 /** The Feed's own composer. */
@@ -26,13 +28,13 @@ export function roomComposerDraftKey(roomId: string): string {
     return `room:${roomId}`;
 }
 
-const draftFiles = new Map<string, File>();
+const draftFiles = new Map<string, PostAttachmentFile>();
 
-export function peekComposerDraftFile(key: string): File | null {
+export function peekComposerDraftFile(key: string): PostAttachmentFile | null {
     return draftFiles.get(key) ?? null;
 }
 
-export function setComposerDraftFile(key: string, file: File | null): void {
+export function setComposerDraftFile(key: string, file: PostAttachmentFile | null): void {
     if (file) draftFiles.set(key, file);
     else draftFiles.delete(key);
 }

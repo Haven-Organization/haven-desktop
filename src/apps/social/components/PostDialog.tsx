@@ -12,6 +12,7 @@ import { type MatrixClient } from "matrix-js-sdk/src/matrix";
 import { sendPost } from "../utils/social-actions";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { PostComposerDialog } from "./PostComposerDialog";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 
 interface Props {
     client: MatrixClient;
@@ -37,7 +38,7 @@ export function PostDialog({
     initialAccount,
 }: Props): JSX.Element {
     const handleSubmit = useCallback(
-        async (client: MatrixClient, body: string, targetRoomId: string, file?: File): Promise<void> => {
+        async (client: MatrixClient, body: string, targetRoomId: string, file?: PostAttachmentFile): Promise<void> => {
             // Same media-skips-slash-commands reasoning as the inline composers (SocialHomeView.tsx/
             // SocialRoomView.tsx) - a caption isn't a command, but buildMediaMessageContent still runs
             // it through markdown/greentext formatting on its own.

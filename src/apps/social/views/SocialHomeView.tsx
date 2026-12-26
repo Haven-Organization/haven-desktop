@@ -142,6 +142,7 @@ import { SocialProfilePreview } from "./SocialProfilePreview";
 import { SOCIAL_HOME_ACTION } from "../homeAction";
 import RoomContext from "../../../../element-web/apps/web/src/contexts/RoomContext";
 import { ScopedRoomContextProvider } from "../../../../element-web/apps/web/src/contexts/ScopedRoomContext";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 export { SOCIAL_HOME_ACTION } from "../homeAction";
 
 // ---------------------------------------------------------------------------
@@ -1872,7 +1873,7 @@ function FeedPane({
     );
 
     const handleReply = useCallback(
-        async (roomId: string, eventId: string, body: string, file?: File): Promise<void> => {
+        async (roomId: string, eventId: string, body: string, file?: PostAttachmentFile): Promise<void> => {
             // Same media-skips-slash-commands reasoning as handleFeedPost above.
             if (file) {
                 await sendComment(client, roomId, body, eventId, file);
@@ -1905,11 +1906,11 @@ function FeedPane({
     // once, that forced a full re-render storm of expensive tiles (media, pills, reaction state) on
     // every such refresh, and was the dominant cause of "scrolling the feed feels slow".
     const likeHandlerCache = useRef(new Map<string, () => Promise<void>>());
-    const replyHandlerCache = useRef(new Map<string, (body: string, file?: File) => Promise<void>>());
+    const replyHandlerCache = useRef(new Map<string, (body: string, file?: PostAttachmentFile) => Promise<void>>());
     const { likeHandlers, replyHandlers } = useMemo(() => {
         const nextLikeByCompositeKey = new Map<string, () => Promise<void>>();
         const nextLikeById = new Map<string, () => Promise<void>>();
-        const nextReplyById = new Map<string, (body: string, file?: File) => Promise<void>>();
+        const nextReplyById = new Map<string, (body: string, file?: PostAttachmentFile) => Promise<void>>();
         for (const { event, room, myLikeEventId } of posts) {
             const id = event.getId()!;
             const compositeKey = `${id}:${myLikeEventId ?? ""}`;
@@ -1919,7 +1920,7 @@ function FeedPane({
             nextLikeById.set(id, likeFn);
             const replyFn =
                 replyHandlerCache.current.get(id) ??
-                ((body: string, file?: File) => handleReply(room.roomId, id, body, file));
+                ((body: string, file?: PostAttachmentFile) => handleReply(room.roomId, id, body, file));
             nextReplyById.set(id, replyFn);
         }
         likeHandlerCache.current = nextLikeByCompositeKey;
@@ -2195,6 +2196,7 @@ function FeedPane({
                                 sendButtonTitle="Post"
                                 recorderSlot={recorderSlot}
                                 onFileSelected={handleFeedFileSelected}
+                                onStickerSelected={setFeedPendingFile}
                             />
                         )}
                     </div>

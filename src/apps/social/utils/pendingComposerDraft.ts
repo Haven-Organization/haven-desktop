@@ -25,9 +25,11 @@
  * would make one of those two invocations find nothing.
  */
 
+import { type PostAttachmentFile } from "./stagedSticker";
+
 export interface PendingComposerDraft {
     body: string;
-    file: File | null;
+    file: PostAttachmentFile | null;
     /** The account chosen to post as, and the room picked (postTarget.ts). */
     account: string;
     roomId: string;

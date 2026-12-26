@@ -16,6 +16,7 @@ import { sendRepost, type RepostContent } from "../utils/social-actions";
 import { applyMarkdownAndEmote } from "../utils/socialSlashCommands";
 import { PostComposerDialog } from "./PostComposerDialog";
 import { RepostPreview } from "./RepostPreview";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 
 interface Props {
     client: MatrixClient;
@@ -30,7 +31,7 @@ interface Props {
 
 export function RepostDialog({ client, reposted, permalink, previewEvent, onFinished }: Props): JSX.Element {
     const handleSubmit = useCallback(
-        async (poster: MatrixClient, body: string, targetRoomId: string, file?: File): Promise<void> => {
+        async (poster: MatrixClient, body: string, targetRoomId: string, file?: PostAttachmentFile): Promise<void> => {
             // Sent blank, it's a plain repost: its body is a link to the post, as the Repost button's is.
             if (!body.trim() && !file) {
                 await sendRepost(poster, targetRoomId, permalink, reposted, undefined, undefined, client);

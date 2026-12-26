@@ -18,6 +18,7 @@ import { type MatrixEvent, type MatrixClient, type Room } from "matrix-js-sdk/sr
 import BaseDialog from "../../../../element-web/apps/web/src/components/views/dialogs/BaseDialog";
 import MatrixClientContext from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import { usePendingAttachment } from "../utils/postAttachment";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 import { handleComposerPaste } from "../utils/pasteFile";
 import { PostComposerButtons } from "./PostComposerButtons";
 import { CannotPostNotice, PostSendAsButton } from "./PostSendAsButton";
@@ -39,7 +40,7 @@ interface Props {
     room: Room;
     /** The post being replied to, shown in a preview above the compose box. */
     replyTargetEvent: MatrixEvent;
-    onReply: (body: string, file?: File) => Promise<void>;
+    onReply: (body: string, file?: PostAttachmentFile) => Promise<void>;
     onFinished: (sent?: boolean) => void;
 }
 
@@ -195,6 +196,7 @@ export function ReplyComposerDialog({
                                 sendButtonTitle="Reply"
                                 recorderSlot={recorderSlot}
                                 onFileSelected={setFile}
+                                onStickerSelected={setFile}
                             />
                         )}
                     </div>

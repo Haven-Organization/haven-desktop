@@ -24,6 +24,7 @@ import { FittedUserId } from "../../framework/multiAccount/FittedUserId";
 import { peekPendingRoomPick, clearPendingRoomPick } from "../utils/pendingRoomPick";
 import { peekPendingComposerDraft, setPendingComposerDraft, clearPendingComposerDraft } from "../utils/pendingComposerDraft";
 import { usePendingAttachment } from "../utils/postAttachment";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 import { handleComposerPaste } from "../utils/pasteFile";
 import { PostComposerButtons } from "./PostComposerButtons";
 import { PostAccountButton } from "./PostSendAsButton";
@@ -71,7 +72,7 @@ interface Props {
      *  repost), with this as the send button's title while it's blank. */
     blankSendButtonTitle?: string;
     /** `poster` is the client to send with: the account chosen. `media` is the shelf's already-uploaded media (only ever when editing), when there's no new `file`. */
-    onSubmit: (poster: MatrixClient, body: string, targetRoomId: string, file?: File, media?: StagedMedia) => Promise<void>;
+    onSubmit: (poster: MatrixClient, body: string, targetRoomId: string, file?: PostAttachmentFile, media?: StagedMedia) => Promise<void>;
     onFinished: (sent?: boolean) => void;
 }
 
@@ -132,7 +133,7 @@ export function PostComposerDialog({
     // The shelf holds one thing: a newly picked file, or media that's already uploaded.
     const [media, setMedia] = useState<StagedMedia | null>(initialMedia ?? null);
     const setFile = useCallback(
-        (file: File) => {
+        (file: PostAttachmentFile) => {
             setMedia(null);
             setAttachmentFile(file);
         },
@@ -357,6 +358,7 @@ export function PostComposerDialog({
                                 sendButtonTitle={(isBlank && blankSendButtonTitle) || sendButtonTitle}
                                 recorderSlot={recorderSlot}
                                 onFileSelected={setFile}
+                                onStickerSelected={editing ? undefined : setFile}
                             />
                         )}
                     </div>

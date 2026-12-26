@@ -18,7 +18,9 @@
  *   contained (take `room` as a plain prop, no context needed) — rendered/wired exactly the way
  *   MessageComposer.tsx does: a ref for imperative start/stop/send, `VoiceRecordingStore`'s
  *   UPDATE_EVENT to track whether a recording is in progress so other buttons disable themselves.
- * - Sticker uses stock `Stickerpicker` directly (also has no context dependency).
+ * - Sticker uses stock `Stickerpicker` directly (also has no context dependency). With
+ *   onStickerSelected, a picked sticker (from it or the emoji picker's Stickers tab) goes to the
+ *   caller's attachment shelf instead of being sent at once.
  */
 
 import React, { type JSX, useCallback, useEffect, useRef, useState } from "react";
@@ -45,6 +47,8 @@ import { aboveLeftOf } from "../../../../element-web/apps/web/src/components/str
 import { SendButton } from "../../../../element-web/apps/web/src/components/views/rooms/MessageComposer";
 import SettingsStore from "../../../../element-web/apps/web/src/settings/SettingsStore";
 import { UIFeature } from "../../../../element-web/apps/web/src/settings/UIFeature";
+import { StickerStagingContext } from "../../../../element-web/apps/web/src/contexts/StickerStagingContext";
+import { type StagedSticker, stickerFromPack, stickerFromWidget } from "../utils/stagedSticker";
 
 interface Props {
     room: Room;
@@ -69,6 +73,10 @@ interface Props {
     /** Editing a post: polls and stickers are their own kinds of event, which an edit can't
      *  change a post into, so their buttons are hidden. */
     editing?: boolean;
+    /** Called with a sticker picked from the emoji picker's Stickers tab or the sticker picker
+     *  widget, for the caller's attachment shelf (stagedSticker.ts), instead of it being sent
+     *  straight away - to the room view's room, for the widget's. */
+    onStickerSelected?: (sticker: StagedSticker) => void;
 }
 
 export function PostComposerButtons({
@@ -81,6 +89,7 @@ export function PostComposerButtons({
     recorderSlot,
     onFileSelected,
     editing = false,
+    onStickerSelected,
 }: Props): JSX.Element {
     const rootRef = useRef<HTMLDivElement>(null);
     const voiceRef = useRef<VoiceRecordComposerTile>(null);
@@ -211,36 +220,41 @@ export function PostComposerButtons({
                 isRoomEncrypted={null}
                 roomViewStore={undefined as any}
             >
-                <RoomUploadContextProvider threadRelation={relation} createViewModel={createViewModel}>
-                    {recorderSlot ? (
-                        createPortal(<VoiceRecordComposerTile ref={voiceRef} room={room} relation={relation} />, recorderSlot)
-                    ) : (
-                        <VoiceRecordComposerTile ref={voiceRef} room={room} relation={relation} />
-                    )}
-                    <Stickerpicker
-                        room={room}
-                        threadId={threadId}
-                        isStickerPickerOpen={isStickerPickerOpen}
-                        setStickerPickerOpen={setStickerPickerOpen}
-                        menuPosition={menuPosition}
-                    />
-                    <MessageComposerButtons
-                        addEmoji={addEmoji}
-                        haveRecording={haveRecording}
-                        isMenuOpen={isMenuOpen}
-                        isStickerPickerOpen={isStickerPickerOpen}
-                        menuPosition={menuPosition}
-                        relation={relation}
-                        onRecordStartEndClick={() => void voiceRef.current?.onRecordStartEndClick()}
-                        setStickerPickerOpen={setStickerPickerOpen}
-                        showLocationButton={showLocationButton}
-                        showPollsButton={showPollsButton}
-                        showStickersButton={showStickersButton}
-                        isRichTextEnabled={false}
-                        onComposerModeClick={() => {}}
-                        toggleButtonMenu={() => setMenuOpen((v) => !v)}
-                    />
-                </RoomUploadContextProvider>
+                <StickerStagingContext.Provider
+                    value={onStickerSelected ? (choice) => onStickerSelected(stickerFromPack(choice)) : null}
+                >
+                    <RoomUploadContextProvider threadRelation={relation} createViewModel={createViewModel}>
+                        {recorderSlot ? (
+                            createPortal(<VoiceRecordComposerTile ref={voiceRef} room={room} relation={relation} />, recorderSlot)
+                        ) : (
+                            <VoiceRecordComposerTile ref={voiceRef} room={room} relation={relation} />
+                        )}
+                        <Stickerpicker
+                            room={room}
+                            threadId={threadId}
+                            isStickerPickerOpen={isStickerPickerOpen}
+                            setStickerPickerOpen={setStickerPickerOpen}
+                            menuPosition={menuPosition}
+                            onSticker={onStickerSelected && ((sticker) => onStickerSelected(stickerFromWidget(sticker)))}
+                        />
+                        <MessageComposerButtons
+                            addEmoji={addEmoji}
+                            haveRecording={haveRecording}
+                            isMenuOpen={isMenuOpen}
+                            isStickerPickerOpen={isStickerPickerOpen}
+                            menuPosition={menuPosition}
+                            relation={relation}
+                            onRecordStartEndClick={() => void voiceRef.current?.onRecordStartEndClick()}
+                            setStickerPickerOpen={setStickerPickerOpen}
+                            showLocationButton={showLocationButton}
+                            showPollsButton={showPollsButton}
+                            showStickersButton={showStickersButton}
+                            isRichTextEnabled={false}
+                            onComposerModeClick={() => {}}
+                            toggleButtonMenu={() => setMenuOpen((v) => !v)}
+                        />
+                    </RoomUploadContextProvider>
+                </StickerStagingContext.Provider>
             </ScopedRoomContextProvider>
             {showSendButton && (
                 <SendButton

@@ -68,8 +68,23 @@ export function getMediaItems(events: MatrixEvent[], ownerId: string | undefined
 
 /** Whether someone else's post or reply among them is one the user hasn't read. */
 export function hasUnread(room: Room, events: MatrixEvent[], myUserId: string): boolean {
-    return events.some((event) => {
-        const id = event.getId();
-        return !!id && event.getSender() !== myUserId && !room.hasUserReadEvent(myUserId, id);
-    });
+    return events.some((event) => isUnread(room, event, myUserId));
+}
+
+/** Whether someone else's `event` is unread by the user. */
+export function isUnread(room: Room, event: MatrixEvent, myUserId: string): boolean {
+    const id = event.getId();
+    return !!id && event.getSender() !== myUserId && !room.hasUserReadEvent(myUserId, id);
+}
+
+/**
+ * Which of `listed` (newest first) to jump to for the first unread post: the oldest of those
+ * that were unread, -1 when none were.
+ */
+export function firstUnreadIndex(listed: MatrixEvent[], unreadIds: ReadonlySet<string>): number {
+    if (unreadIds.size === 0) return -1;
+    for (let i = listed.length - 1; i >= 0; i--) {
+        if (unreadIds.has(listed[i].getId() ?? "")) return i;
+    }
+    return -1;
 }

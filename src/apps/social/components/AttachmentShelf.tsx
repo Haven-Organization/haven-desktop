@@ -5,7 +5,7 @@
  * has been picked/pasted/dropped, but before the post is actually sent (see
  * src/apps/social/utils/postAttachment.ts for the state this renders, and social-actions.ts's
  * buildMediaMessageContent for the deferred upload that happens on send). One tile for now - the
- * shelf only ever holds a single pending file.
+ * shelf only ever holds a single pending file, or a sticker (stagedSticker.ts).
  */
 
 import React, { type JSX } from "react";
@@ -16,6 +16,7 @@ import MicOnIcon from "@vector-im/compound-design-tokens/assets/web/icons/mic-on
 
 import Spinner from "../../../../element-web/apps/web/src/components/views/elements/Spinner";
 import { type PendingAttachment } from "../utils/postAttachment";
+import { isStagedSticker } from "../utils/stagedSticker";
 import { type StagedMedia } from "../utils/postEdit";
 import { useMediaPreviewUrl } from "../utils/mediaPreview";
 
@@ -40,9 +41,11 @@ function isStagedMedia(attachment: PendingAttachment | StagedMedia): attachment 
 export function AttachmentShelf({ attachment, uploading, onRemove }: Props): JSX.Element {
     const staged = isStagedMedia(attachment) ? attachment : null;
     const stagedPreviewUrl = useStagedMediaPreview(staged);
-    const name = staged ? staged.name : (attachment as PendingAttachment).file.name;
+    const file = staged ? null : (attachment as PendingAttachment).file;
+    const sticker = isStagedSticker(file) ? file : null;
+    const name = staged ? staged.name : (sticker?.name ?? (file as File).name);
     const previewUrl = staged ? stagedPreviewUrl : (attachment as PendingAttachment).previewUrl;
-    const isVideo = staged ? false : (attachment as PendingAttachment).file.type.startsWith("video/");
+    const isVideo = !!file && !sticker && (file as File).type.startsWith("video/");
     const FallbackIcon =
         staged?.kind === "location" ? LocationPinIcon : staged?.kind === "voice" ? MicOnIcon : DocumentIcon;
 

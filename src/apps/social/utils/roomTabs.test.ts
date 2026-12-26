@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
 
-import { getMediaItems, hasUnread, isListedEvent, isShownReply, isThreadReply } from "./roomTabs";
+import { firstUnreadIndex, getMediaItems, hasUnread, isListedEvent, isShownReply, isThreadReply } from "./roomTabs";
 import { MSC4501_REL_TYPE_REPOST, MSC4501_RELATES_TO_KEY } from "./room-classifier";
 
 const owner = "@owner:example.org";
@@ -86,5 +86,14 @@ describe("roomTabs", () => {
         expect(hasUnread(readRoom, [read, unread], "@me:example.org")).toBe(true);
         const allRead = { hasUserReadEvent: () => false } as unknown as Room;
         expect(hasUnread(allRead, [mine], "@me:example.org")).toBe(false);
+    });
+
+    it("jumps to the oldest post that was unread, newest first, of those still listed", () => {
+        const [newest, middle, oldest] = [text(other), text(other), text(other)];
+        const listed = [newest, middle, oldest];
+        expect(firstUnreadIndex(listed, new Set([newest.getId()!, middle.getId()!]))).toBe(1);
+        // A hidden repost that was unread isn't jumped to.
+        expect(firstUnreadIndex([newest, oldest], new Set([middle.getId()!]))).toBe(-1);
+        expect(firstUnreadIndex(listed, new Set())).toBe(-1);
     });
 });

@@ -40,6 +40,8 @@ $button-gap: var(--cpd-space-3x);
     overflow-y: auto;
     background-color: var(--cpd-color-bg-canvas-default);
     border-left: 1px solid var(--cpd-color-border-interactive-secondary);
+    /* The lightbox lets clicks through to its backdrop (_common.pcss); the panel takes its own. */
+    pointer-events: initial;
 }
 
 .mx_ImageView_content {

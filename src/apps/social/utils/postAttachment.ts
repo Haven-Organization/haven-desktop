@@ -6,25 +6,34 @@
  * social-actions.ts's buildMediaMessageContent for the deferred-upload step this feeds into).
  * Picking a new file while one is already staged replaces it - the shelf only ever holds one file
  * for now; a future m.gallery multi-file shelf would generalize this same hook rather than replace
- * it, per the one-attachment-for-now design.
+ * it, per the one-attachment-for-now design. A sticker (stagedSticker.ts) takes the same one place,
+ * so a sticker replaces a file and a file replaces a sticker.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { mediaFromMxc } from "../../../../element-web/apps/web/src/customisations/Media";
 import { peekComposerDraftFile, setComposerDraftFile } from "./composerDrafts";
+import { isStagedSticker, type PostAttachmentFile } from "./stagedSticker";
 
 export interface PendingAttachment {
-    file: File;
+    file: PostAttachmentFile;
     /** Object URL for an image/video preview - null for anything else (the shelf tile falls back
      *  to a file icon + filename in that case). Revoked automatically when replaced/cleared. */
     previewUrl: string | null;
 }
 
-function createPreviewUrl(file: File): string | null {
+function createPreviewUrl(file: PostAttachmentFile): string | null {
+    if (isStagedSticker(file)) return mediaFromMxc(file.url).srcHttp;
     if (file.type.startsWith("image/") || file.type.startsWith("video/")) {
         return URL.createObjectURL(file);
     }
     return null;
+}
+
+/** Only a file's preview is an object URL of its own to let go of; a sticker's is the server's. */
+function revokePreviewUrl(url: string | null): void {
+    if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
 }
 
 /**
@@ -34,7 +43,7 @@ function createPreviewUrl(file: File): string | null {
  */
 export function usePendingAttachment(draftKey?: string): {
     attachment: PendingAttachment | null;
-    setFile: (file: File) => void;
+    setFile: (file: PostAttachmentFile) => void;
     clear: () => void;
 } {
     const [attachment, setAttachment] = useState<PendingAttachment | null>(() => {
@@ -46,8 +55,8 @@ export function usePendingAttachment(draftKey?: string): {
     const previewUrlRef = useRef<string | null>(attachment?.previewUrl ?? null);
 
     const setFile = useCallback(
-        (file: File) => {
-            if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+        (file: PostAttachmentFile) => {
+            revokePreviewUrl(previewUrlRef.current);
             const previewUrl = createPreviewUrl(file);
             previewUrlRef.current = previewUrl;
             setAttachment({ file, previewUrl });
@@ -57,7 +66,7 @@ export function usePendingAttachment(draftKey?: string): {
     );
 
     const clear = useCallback(() => {
-        if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+        revokePreviewUrl(previewUrlRef.current);
         previewUrlRef.current = null;
         setAttachment(null);
         if (draftKey) setComposerDraftFile(draftKey, null);
@@ -65,7 +74,7 @@ export function usePendingAttachment(draftKey?: string): {
 
     useEffect(() => {
         return () => {
-            if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+            revokePreviewUrl(previewUrlRef.current);
         };
     }, []);
 

@@ -52,6 +52,7 @@ import { canPostAtRoot, mayUserSend } from "./socialChat";
 import { getPostSender, getSender, isAccountInRoom } from "../../framework/multiAccount/sendAs";
 import { getSecondaryClient } from "../../framework/multiAccount/secondarySync";
 import { getPerMessageProfile } from "../../../../element-web/apps/web/src/utils/PerMessageProfile";
+import { isStagedSticker, STICKER_EVENT_TYPE, stagedStickerContent, type PostAttachmentFile } from "./stagedSticker";
 
 /** Dispatched whenever the user's MSC4501 profile_room_id link is set or cleared, so any mounted
  *  component with its own cached copy (e.g. useProfileRoomLink) knows to re-fetch it — needed
@@ -477,10 +478,11 @@ async function sendPostEvent(
     client: MatrixClient,
     roomId: string,
     content: Record<string, unknown>,
+    eventType: string = currentPostEventType(),
 ): Promise<ISendEventResponse> {
     const txnId = client.makeTxnId();
     try {
-        return await client.sendEvent(roomId, currentPostEventType() as any, content, txnId);
+        return await client.sendEvent(roomId, eventType as any, content, txnId);
     } catch (err) {
         discardUnsentEvent(client, roomId, txnId, err);
         throw err;
@@ -514,17 +516,20 @@ export async function sendPost(
     roomId: string,
     body: string,
     formattedBody?: string,
-    file?: File,
+    file?: PostAttachmentFile,
     isEmote?: boolean,
 ): Promise<void> {
     const msgtype = isEmote ? "m.emote" : "m.text";
-    const content: Record<string, unknown> = file
-        ? await buildMediaMessageContent(client, roomId, file, body)
-        : formattedBody
-          ? { body, msgtype, format: "org.matrix.custom.html", formatted_body: formattedBody }
-          : { body, msgtype, format: "plain" };
+    // A sticker from the shelf goes out as an m.sticker event, its caption the typed text.
+    const content: Record<string, unknown> = isStagedSticker(file)
+        ? stagedStickerContent(client, roomId, file, body)
+        : file
+          ? await buildMediaMessageContent(client, roomId, file, body)
+          : formattedBody
+            ? { body, msgtype, format: "org.matrix.custom.html", formatted_body: formattedBody }
+            : { body, msgtype, format: "plain" };
     attachMentions(content, getPostSender(client, roomId));
-    await sendPostEvent(client, roomId, content);
+    await sendPostEvent(client, roomId, content, isStagedSticker(file) ? STICKER_EVENT_TYPE : undefined);
 }
 
 /**
@@ -542,7 +547,7 @@ export async function sendComment(
     roomId: string,
     body: string,
     parentEventId: string,
-    file?: File,
+    file?: PostAttachmentFile,
     formattedBody?: string,
     isEmote?: boolean,
 ): Promise<void> {
@@ -568,11 +573,13 @@ export async function sendComment(
     }
 
     const msgtype = isEmote ? "m.emote" : "m.text";
-    const content: Record<string, unknown> = file
-        ? await buildMediaMessageContent(client, roomId, file, body)
-        : formattedBody
-          ? { body, msgtype, format: "org.matrix.custom.html", formatted_body: formattedBody }
-          : { body, msgtype };
+    const content: Record<string, unknown> = isStagedSticker(file)
+        ? stagedStickerContent(client, roomId, file, body)
+        : file
+          ? await buildMediaMessageContent(client, roomId, file, body)
+          : formattedBody
+            ? { body, msgtype, format: "org.matrix.custom.html", formatted_body: formattedBody }
+            : { body, msgtype };
     // Only here, not on the profile cross-post below, so a mentioned user is notified once.
     attachMentions(content, getSender(client, roomId));
     content["m.relates_to"] = {
@@ -583,7 +590,7 @@ export async function sendComment(
             event_id: parentEventId,
         },
     };
-    await sendPostEvent(client, roomId, content);
+    await sendPostEvent(client, roomId, content, isStagedSticker(file) ? STICKER_EVENT_TYPE : undefined);
     void sendPostReadReceipt(client, roomId, parentEventId);
 
     // Best-effort cross-post into the replier's own profile feed, per MSC4501's "Cross-posting a
@@ -698,7 +705,7 @@ export async function sendRepost(
     targetRoomId: string,
     body: string,
     reposted: RepostContent,
-    file?: File,
+    file?: PostAttachmentFile,
     formatted?: { formattedBody?: string; isEmote?: boolean },
     viewer: MatrixClient = client,
 ): Promise<{ reactionSent: boolean }> {
@@ -724,6 +731,11 @@ export async function sendRepost(
         content[MSC4501_RELATES_TO_KEY] = inline
             ? { ...relation, content_inline: true }
             : { ...relation, content: reposted.content };
+    } else if (isStagedSticker(file)) {
+        // A sticker quoting the post. Clients that show stickers show only the picture, so there's
+        // no header line for them.
+        content = stagedStickerContent(client, targetRoomId, file, body);
+        content[MSC4501_RELATES_TO_KEY] = { ...relation, content: reposted.content };
     } else {
         content = file
             ? await buildMediaMessageContent(client, targetRoomId, file, body)
@@ -737,7 +749,7 @@ export async function sendRepost(
         content[MSC4501_RELATES_TO_KEY] = { ...relation, content: reposted.content };
         if (!isPlainRepost && postsAreRoomMessages()) addQuoteFallback(content, related);
     }
-    await sendPostEvent(client, targetRoomId, content);
+    await sendPostEvent(client, targetRoomId, content, isStagedSticker(file) ? STICKER_EVENT_TYPE : undefined);
     void sendPostReadReceipt(viewer, reposted.room_id, reposted.event_id);
 
     // Haven: skip the attempt outright when we already know it can't succeed - a repost/quote-post

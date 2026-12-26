@@ -40,6 +40,19 @@ interface IProps {
     isStickerPickerOpen: boolean;
     menuPosition?: any;
     setStickerPickerOpen: (isStickerPickerOpen: boolean) => void;
+    /**
+     * Haven: takes the sticker picked while this picker was the one last opened, instead of the
+     * room view sending it (RoomView's post_sticker_message): Social's composers put it on their
+     * attachment shelf to send with the post.
+     */
+    onSticker?: (sticker: WidgetSticker) => void;
+}
+
+/** Haven: a sticker as the sticker picker widget sends it (AppTile's post_sticker_message). */
+export interface WidgetSticker {
+    name?: string;
+    description?: string;
+    content: { url: string; info?: Record<string, unknown> };
 }
 
 interface IState {
@@ -57,6 +70,14 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
     };
 
     public static currentWidget?: UserWidget;
+
+    /** Haven: the picker opened last, whose onSticker (if it has one) takes the next sticker. */
+    private static lastOpened: Stickerpicker | null = null;
+
+    /** Haven: whether a picked sticker goes to a picker's onSticker rather than to the room view. */
+    public static takesSticker(): boolean {
+        return !!Stickerpicker.lastOpened?.props.onSticker;
+    }
 
     private dispatcherRef?: string;
 
@@ -144,10 +165,12 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
         this.context.rightPanelStore.off(UPDATE_EVENT, this.onRightPanelStoreUpdate);
         window.removeEventListener("resize", this.onResize);
         dis.unregister(this.dispatcherRef);
+        if (Stickerpicker.lastOpened === this) Stickerpicker.lastOpened = null;
     }
 
-    public componentDidUpdate(): void {
+    public componentDidUpdate(prevProps: IProps): void {
         this.sendVisibilityToWidget(this.props.isStickerPickerOpen);
+        if (this.props.isStickerPickerOpen && !prevProps.isStickerPickerOpen) Stickerpicker.lastOpened = this;
     }
 
     private imError(errorMsg: TranslationKey, e: Error): void {
@@ -189,6 +212,9 @@ export default class Stickerpicker extends React.PureComponent<IProps, IState> {
                 break;
             case "stickerpicker_close":
                 this.props.setStickerPickerOpen(false);
+                break;
+            case "post_sticker_message":
+                if (Stickerpicker.lastOpened === this) this.props.onSticker?.(payload.data as WidgetSticker);
                 break;
             case "show_left_panel":
             case "hide_left_panel":

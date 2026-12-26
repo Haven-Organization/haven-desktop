@@ -892,7 +892,8 @@ $social-room-bar-height: 64px;
             height: 20px;
         }
 
-        &:hover:not(:disabled) {
+        &:hover:not(:disabled),
+        &--active {
             background: $system;
             color: $primary-content;
         }
@@ -3300,6 +3301,39 @@ $social-room-bar-height: 64px;
     &--active {
         color: $primary-content;
         border-bottom-color: $accent;
+    }
+}
+
+.social_RoomView_tabCaret {
+    display: flex;
+}
+
+/* The room timeline's jump to its read marker (_TopUnreadMessagesBar.pcss), upside down: held at
+   the bottom of the view while the list goes on below. */
+.social_RoomView_unreadJumpAnchor {
+    position: sticky;
+    bottom: 24px;
+    height: 0;
+    z-index: 10;
+}
+
+.social_RoomView_unreadJump {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 38px;
+
+    &::after {
+        content: "";
+        position: absolute;
+        bottom: -8px;
+        left: 11px;
+        width: 4px;
+        height: 4px;
+        border-radius: 16px;
+        background-color: var(--cpd-color-bg-canvas-default);
+        border: 6px solid var(--cpd-color-icon-accent-tertiary);
+        pointer-events: none;
     }
 }
 

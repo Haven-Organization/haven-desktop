@@ -78,7 +78,23 @@ import {
     getVerifiedProfileUserId,
     getProfileOwnerUserId,
 } from "../utils/room-classifier";
-import { isListedEvent, isShownReply, isThreadReply, getMediaItems, hasUnread, type RoomTab } from "../utils/roomTabs";
+import {
+    firstUnreadIndex,
+    isListedEvent,
+    isShownReply,
+    isThreadReply,
+    isUnread,
+    getMediaItems,
+    hasUnread,
+    type RoomTab,
+} from "../utils/roomTabs";
+import { isPureRepostOf } from "../utils/nestedRepost";
+import { ChevronDownIcon, CloseIcon, RestartIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
+import { aboveLeftOf, useContextMenu } from "../../../../element-web/apps/web/src/components/structures/ContextMenu";
+import IconizedContextMenu, {
+    IconizedContextMenuCheckbox,
+    IconizedContextMenuOptionList,
+} from "../../../../element-web/apps/web/src/components/views/context_menus/IconizedContextMenu";
 import { SocialRoomBar } from "../components/SocialRoomBar";
 
 import { useLoadMoreSentinel } from "../utils/useLoadMoreSentinel";
@@ -104,6 +120,7 @@ import {
 import { useComposerPermission } from "../utils/postSender";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { peekPendingFocusEvent } from "../utils/pendingFocusEvent";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 
 /** The bar's height (.mx_RoomHeader), which the page's header scrolls under. */
 const SOCIAL_ROOM_BAR_HEIGHT = 64;
@@ -603,8 +620,40 @@ export function SocialRoomView({
                 : [],
         [tab, postsAndReplies, replyOwner],
     );
-    const listedPosts = tab === "posts" ? posts : postsAndReplies;
+    // Whether Posts and Posts & Replies list plain reposts (quote posts always show): one choice for
+    // both tabs, which lasts only for this visit to the profile or group.
+    const [showReposts, setShowReposts] = useState(true);
+    const tabPosts = tab === "posts" ? posts : postsAndReplies;
+    const listedPosts = useMemo(
+        () => (showReposts ? tabPosts : tabPosts.filter((p) => !isPureRepostOf(p.event.getContent()))),
+        [showReposts, tabPosts],
+    );
     const listedCount = tab === "media" ? mediaItems.length : listedPosts.length;
+    const [tabMenuOpen, tabMenuHandle, openTabMenu, closeTabMenu] = useContextMenu<HTMLButtonElement>();
+    const tabMenuCaretRef = useRef<HTMLSpanElement>(null);
+
+    // The posts that were unread when this tab opened, for its jump to the first of them. Opening a
+    // tab marks what it shows as read (SocialRoomPage), so they're noted here first, during the
+    // render that shows it, as the room timeline keeps its read marker where it was. Noted again
+    // while the tab still has nothing loaded to note.
+    const unreadAtOpen = useRef<{ tab: RoomTab; ids: Set<string>; noted: boolean } | null>(null);
+    if (tab !== "media" && (unreadAtOpen.current?.tab !== tab || !unreadAtOpen.current.noted)) {
+        unreadAtOpen.current = {
+            tab,
+            noted: tabPosts.length > 0,
+            ids: new Set(tabPosts.filter((p) => isUnread(room, p.event, myUserId)).map((p) => p.event.getId()!)),
+        };
+    }
+    // Set once the jump is used or dismissed, or its post has been seen; for the tab it was on.
+    const [jumpDone, setJumpDone] = useState<RoomTab | null>(null);
+    const jumpIndex =
+        tab === "media" || jumpDone === tab || unreadAtOpen.current?.tab !== tab
+            ? -1
+            : firstUnreadIndex(
+                  listedPosts.map((p) => p.event),
+                  unreadAtOpen.current.ids,
+              );
+    const jumpEventId = jumpIndex >= 0 ? listedPosts[jumpIndex].event.getId()! : null;
 
     // The tabs' unread dots, which change as receipts come in.
     const [receiptsChanged, setReceiptsChanged] = useState(0);
@@ -642,6 +691,50 @@ export function SocialRoomView({
     // every post already loaded into this room's timeline at once.
     const [visibleCount, setVisibleCount] = useState(ROOM_FEED_WINDOW_SIZE);
     const visiblePosts = listedPosts.slice(0, visibleCount);
+
+    // Jumping to the first unread post: show enough of the list to include it, then scroll to it
+    // once it's there and play the same highlight a linked-to post gets.
+    const feedRef = useRef<HTMLDivElement>(null);
+    const pendingJump = useRef<string | null>(null);
+    const [jumpRequest, setJumpRequest] = useState(0);
+    const [highlightedEventId, setHighlightedEventId] = useState<string | null>(null);
+    const jumpToFirstUnread = (): void => {
+        if (!jumpEventId) return;
+        if (jumpIndex >= visibleCount) {
+            setVisibleCount(Math.ceil((jumpIndex + 1) / ROOM_FEED_WINDOW_SIZE) * ROOM_FEED_WINDOW_SIZE);
+        }
+        pendingJump.current = jumpEventId;
+        setJumpRequest((n) => n + 1);
+    };
+    const tileOf = (eventId: string): HTMLElement | null =>
+        feedRef.current?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(eventId)}"]`) ?? null;
+    useEffect(() => {
+        const eventId = pendingJump.current;
+        const tile = eventId ? tileOf(eventId) : null;
+        if (!eventId || !tile) return;
+        pendingJump.current = null;
+        tile.scrollIntoView({ block: "center" });
+        setHighlightedEventId(eventId);
+        setJumpDone(tab);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [jumpRequest, visibleCount, tab]);
+    useEffect(() => {
+        if (!highlightedEventId) return;
+        // As long as the highlight's fade (social-event-tile-highlight-fade), so it can play again.
+        const timer = window.setTimeout(() => setHighlightedEventId(null), 2000);
+        return () => window.clearTimeout(timer);
+    }, [highlightedEventId]);
+    // Like the room timeline's jump to its read marker, it goes once that post has been seen.
+    useEffect(() => {
+        const tile = jumpEventId ? tileOf(jumpEventId) : null;
+        if (!tile) return;
+        const observer = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) setJumpDone(tab);
+        });
+        observer.observe(tile);
+        return () => observer.disconnect();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [jumpEventId, visibleCount, tab]);
 
     // Once the visible window catches up to every post already loaded locally (whatever came in
     // via the initial /sync), growing visibleCount alone has nothing further to reveal - scrolling
@@ -837,7 +930,7 @@ export function SocialRoomView({
     );
 
     const handleReply = useCallback(
-        async (eventId: string, body: string, file?: File): Promise<void> => {
+        async (eventId: string, body: string, file?: PostAttachmentFile): Promise<void> => {
             // Same media-skips-slash-commands reasoning as handlePost above.
             if (file) {
                 await sendComment(client, room.roomId, body, eventId, file);
@@ -1220,6 +1313,8 @@ export function SocialRoomView({
                                     defaultDispatcher.dispatch<ViewRoomPayload>({
                                         action: Action.ViewRoom,
                                         room_id: room.roomId,
+                                        // Its timeline, even where it would show as this page.
+                                        forceTimeline: true,
                                         metricsTrigger: undefined,
                                     });
                                     return;
@@ -1374,6 +1469,7 @@ export function SocialRoomView({
                                 sendButtonTitle="Post"
                                 recorderSlot={recorderSlot}
                                 onFileSelected={handleRoomFileSelected}
+                                onStickerSelected={setPendingFile}
                             />
                         )}
                     </div>
@@ -1383,29 +1479,63 @@ export function SocialRoomView({
             <div className="social_RoomView_tabs" role="tablist">
                 {TABS.map(({ id, label }) => {
                     const unread = id === "posts" ? postsUnread : id === "replies" ? repliesUnread : false;
+                    // The open Posts or Posts & Replies tab opens its menu.
+                    const hasMenu = tab === id && id !== "media";
                     return (
                         <button
                             key={id}
+                            ref={hasMenu ? tabMenuHandle : undefined}
                             type="button"
                             role="tab"
                             aria-selected={tab === id}
                             aria-label={unread ? `${label}, unread` : label}
+                            aria-haspopup={hasMenu ? "menu" : undefined}
+                            aria-expanded={hasMenu ? tabMenuOpen : undefined}
                             className={`social_RoomView_tab${tab === id ? " social_RoomView_tab--active" : ""}`}
                             onClick={() => {
+                                if (hasMenu) {
+                                    openTabMenu();
+                                    return;
+                                }
                                 if (id === tab) return;
                                 setTab(id);
                                 setVisibleCount(ROOM_FEED_WINDOW_SIZE);
+                                setJumpDone(null);
                             }}
                         >
                             {label}
+                            {hasMenu && (
+                                <span ref={tabMenuCaretRef} className="social_RoomView_tabCaret" aria-hidden>
+                                    <ChevronDownIcon width="16px" height="16px" />
+                                </span>
+                            )}
                             {unread && <span className="social_RoomView_tabDot" aria-hidden />}
                         </button>
                     );
                 })}
             </div>
+            {tabMenuOpen && tabMenuCaretRef.current && (
+                <IconizedContextMenu
+                    {...aboveLeftOf(tabMenuCaretRef.current.getBoundingClientRect())}
+                    onFinished={closeTabMenu}
+                    compact
+                >
+                    <IconizedContextMenuOptionList first>
+                        <IconizedContextMenuCheckbox
+                            label="Show reposts"
+                            icon={<RestartIcon />}
+                            active={showReposts}
+                            onClick={() => {
+                                closeTabMenu();
+                                setShowReposts((shown) => !shown);
+                            }}
+                        />
+                    </IconizedContextMenuOptionList>
+                </IconizedContextMenu>
+            )}
 
             {/* Post feed */}
-            <div className="social_RoomView_feed">
+            <div className="social_RoomView_feed" ref={feedRef}>
                 {tab === "media" ? (
                     mediaItems.length === 0 ? (
                         !hasMoreToShow && <p className="social_ContentEmpty">No media yet.</p>
@@ -1450,6 +1580,7 @@ export function SocialRoomView({
                                 isLiked={!!myLikeEventId}
                                 isReposted={!!myRepostEventId}
                                 replyCount={replyCount}
+                                isHighlighted={event.getId() === highlightedEventId}
                                 hideRoomName={hideRoomName}
                                 pillsGeneration={pillsGeneration}
                                 onViewUser={onViewUser}
@@ -1471,6 +1602,27 @@ export function SocialRoomView({
                     </>
                 )}
                 {tab === "media" && hasMoreToShow && <div ref={sentinelRef} className="social_Feed_loadMore" />}
+                {/* The room timeline's jump to its read marker, pointing down: this list is newest first. */}
+                {jumpEventId && (
+                    <div className="social_RoomView_unreadJumpAnchor">
+                        <div className="social_RoomView_unreadJump">
+                            <AccessibleButton
+                                className="mx_TopUnreadMessagesBar_markAsRead"
+                                title="Dismiss"
+                                onClick={() => setJumpDone(tab)}
+                            >
+                                <CloseIcon />
+                            </AccessibleButton>
+                            <AccessibleButton
+                                className="mx_TopUnreadMessagesBar_scrollUp"
+                                title="Jump to first unread post."
+                                onClick={jumpToFirstUnread}
+                            >
+                                <ChevronDownIcon />
+                            </AccessibleButton>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );

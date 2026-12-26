@@ -44,6 +44,7 @@ import { ensurePostReactionsLoaded } from "../utils/postReactions";
 import { getMyReactions } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
 import { SocialBackButton } from "../components/SocialRoomBar";
 import { NotificationsButton } from "../components/NotificationsButton";
+import { type PostAttachmentFile } from "../utils/stagedSticker";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -579,7 +580,7 @@ export function SocialPostView({
     // reply to is always whichever tile's own Reply button was clicked, forwarded through
     // SocialEventTile's onReply prop, not always the focused post itself.
     const handleReplyTo = useCallback(
-        async (parentEventId: string, body: string, file?: File) => {
+        async (parentEventId: string, body: string, file?: PostAttachmentFile) => {
             // Same media-skips-slash-commands reasoning as the top-level post composers.
             if (file) {
                 await sendComment(client, room.roomId, body, parentEventId, file);

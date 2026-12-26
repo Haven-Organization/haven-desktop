@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 import classNames from "classnames";
 import React, { type JSX, useCallback, useContext, useEffect, useState } from "react";
 import { ReactionIcon, StickerIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
-import { type Room, type IEventRelation, type IContent, THREAD_RELATION_TYPE, EventType } from "matrix-js-sdk/src/matrix";
+import { type Room, type IEventRelation, THREAD_RELATION_TYPE, EventType } from "matrix-js-sdk/src/matrix";
 
 import { _t } from "../../../languageHandler";
 import ContextMenu, { aboveLeftOf, type MenuProps, useContextMenu } from "../../structures/ContextMenu";
@@ -21,8 +21,8 @@ import { CollapsibleButton, OverflowMenuContext } from "./CollapsibleButton";
 import { doMaybeLocalRoomAction } from "../../../utils/local-room";
 import { getKeyBindingsManager } from "../../../KeyBindingsManager";
 import { KeyBindingAction } from "../../../accessibility/KeyboardShortcuts";
-import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacks } from "../../../utils/imageSourcePacks";
-import { STICKER_SHORTCODE_KEY } from "../../../utils/ImagePacks";
+import { packStickerContent } from "../../../utils/packStickerContent";
+import { StickerStagingContext } from "../../../contexts/StickerStagingContext";
 import { useScopedRoomContext } from "../../../contexts/ScopedRoomContext";
 import { addReplyToMessageContent } from "../../../utils/Reply";
 import dis from "../../../dispatcher/dispatcher";
@@ -91,6 +91,7 @@ export function EmojiButton({
     // the "Replying" box afterward, the same as sending a text message or an attachment already
     // does. Not plumbed through as props (unlike `room`/`relation` above) since this component was
     // never given them and every other composer action already reaches for context directly here.
+    const stageSticker = useContext(StickerStagingContext);
     const { replyToEvent, timelineRenderingType, socialChat } = useScopedRoomContext(
         "replyToEvent",
         "timelineRenderingType",
@@ -183,24 +184,16 @@ export function EmojiButton({
     // nothing had ever told RoomViewStore the reply was actually acted on.
     const onChooseSticker = useCallback(
         (_value: string, custom?: CustomEmojiChoice): boolean => {
-            if (!custom || !room) return false;
+            if (!custom) return false;
+            // Haven: a composer that sends its sticker with the post (Social's) takes it instead.
+            if (stageSticker) {
+                stageSticker(custom);
+                onFinished();
+                return true;
+            }
+            if (!room) return false;
             const threadId = relation?.rel_type === THREAD_RELATION_TYPE.name ? (relation.event_id ?? null) : null;
-            // The pack's own room (a favorited pack can be anywhere), not the room it's sent to.
-            const packRoom = room.client.getRoom(custom.roomId);
-            const imageSourcePacks = packRoom
-                ? buildImageSourcePacks(custom.mxcUrl, packRoom, custom.stateKey, custom.shortcode, room.roomId)
-                : {};
-            // Haven: the image's description from its pack, as MSC2545 says a sticker's body should
-            // be; it's what the sticker's hover tooltip shows. The shortcode only when there's none.
-            const body = custom.description || custom.shortcode;
-            const content: IContent = {
-                body,
-                url: custom.mxcUrl,
-                info: custom.imageInfo ?? {},
-                // The shortcode, for Add to Pack, only when the body isn't already it.
-                ...(body !== custom.shortcode ? { [STICKER_SHORTCODE_KEY]: custom.shortcode } : {}),
-                ...(Object.keys(imageSourcePacks).length > 0 ? { [IMAGE_SOURCE_PACKS_KEY]: imageSourcePacks } : {}),
-            };
+            const content = packStickerContent(room.client, custom, room.roomId);
             if (replyToEvent) addReplyToMessageContent(content, replyToEvent);
             // Haven: a sticker from a profile or group's chat is chat.
             const sent = withSocialChatMarker(room, content, socialChat && !threadId);
@@ -224,7 +217,7 @@ export function EmojiButton({
             onFinished();
             return true;
         },
-        [room, relation, onFinished, replyToEvent, timelineRenderingType, socialChat],
+        [room, relation, onFinished, replyToEvent, timelineRenderingType, socialChat, stageSticker],
     );
 
     let contextMenu: React.ReactElement | null = null;

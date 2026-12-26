@@ -113,6 +113,7 @@ import EditorStateTransfer from "../../utils/EditorStateTransfer";
 import ErrorDialog from "../views/dialogs/ErrorDialog";
 import UploadBar from "./UploadBar";
 import MessageComposer from "../views/rooms/MessageComposer";
+import Stickerpicker from "../views/rooms/Stickerpicker";
 import JumpToBottomButton from "../views/rooms/JumpToBottomButton";
 import TopUnreadMessagesBar from "../views/rooms/TopUnreadMessagesBar";
 import { fetchInitialEvent } from "../../utils/EventUtils";
@@ -1389,6 +1390,8 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                 this.checkDesktopNotifications();
                 break;
             case "post_sticker_message":
+                // Haven: unless a Social composer opened the picker, to post it (Stickerpicker's onSticker).
+                if (Stickerpicker.takesSticker()) break;
                 this.injectSticker(
                     payload.data.content.url,
                     payload.data.content.info,

@@ -16,6 +16,7 @@ import { buildEditedContent, editDraftFor, sendPostEdit, type StagedMedia } from
 import { MSC4501_RELATES_TO_KEY, MSC4501_REL_TYPE_REPOST } from "../utils/room-classifier";
 import { PostComposerDialog } from "./PostComposerDialog";
 import { RepostPreview } from "./RepostPreview";
+import { isStagedSticker, type PostAttachmentFile } from "../utils/stagedSticker";
 
 interface Props {
     client: MatrixClient;
@@ -50,10 +51,12 @@ export function EditPostDialog({ client, event, room, onFinished }: Props): JSX.
             client: MatrixClient,
             body: string,
             roomId: string,
-            file?: File,
+            file?: PostAttachmentFile,
             media?: StagedMedia,
         ): Promise<void> => {
-            const content = await buildEditedContent(client, roomId, event, { body, file, media }, (f, caption) =>
+            // Editing doesn't offer stickers (PostComposerDialog), as a post can't become one.
+            const picked = isStagedSticker(file) ? undefined : file;
+            const content = await buildEditedContent(client, roomId, event, { body, file: picked, media }, (f, caption) =>
                 buildMediaMessageContent(client, roomId, f, caption),
             );
             await sendPostEdit(client, event, content);
