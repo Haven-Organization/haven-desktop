@@ -35,6 +35,7 @@ import { type MatrixEvent, type Room, RelationType, EventType, ThreadEvent } fro
 import { useMatrixClientContext } from "../../../../element-web/apps/web/src/contexts/MatrixClientContext";
 import { SocialEventTile } from "../components/SocialEventTile";
 import { sendLike, undoLike, sendComment, sendPostReadReceipt } from "../utils/social-actions";
+import { markThreadRead } from "../utils/markThreadRead";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { getProfileOwnerUserId } from "../utils/room-classifier";
 import { immediateParentId, threadRootId } from "../utils/thread-relations";
@@ -334,6 +335,23 @@ export function SocialPostView({
             thread.off(ThreadEvent.Update, onUpdate);
         };
     }, [client, room, rootEventId, refresh]);
+
+    // Haven: with the post open, its replies are read too, as in stock's thread view, so the thread
+    // leaves the Threads Activity Centre. Only while the window is in front, as SocialRoomPage marks
+    // posts; tick runs this again as replies load or arrive.
+    useEffect(() => {
+        const markRead = (): void => {
+            if (document.hidden || !document.hasFocus()) return;
+            markThreadRead(room, client, rootEventId).catch(() => {});
+        };
+        markRead();
+        window.addEventListener("focus", markRead);
+        document.addEventListener("visibilitychange", markRead);
+        return () => {
+            window.removeEventListener("focus", markRead);
+            document.removeEventListener("visibilitychange", markRead);
+        };
+    }, [client, room, rootEventId, tick]);
 
     // Every event the SERVER knows declares an m.thread relation targeting the root, fetched
     // directly via the /relations API (every page - see utils/threadReplies.ts) rather than relying

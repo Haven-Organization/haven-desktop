@@ -21,6 +21,7 @@ import {
     MinusIcon,
     SettingsSolidIcon,
     InlineCodeIcon,
+    VisibilityOnIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { _t } from "../../../../core/i18n/i18n";
@@ -194,20 +195,20 @@ export function MoreOptionContent({ vm }: MoreOptionContentProps): JSX.Element {
                 onClick={(evt) => evt.stopPropagation()}
                 hideChevron={true}
             />
+            {snapshot.canOpenTimeline && vm.onOpenTimeline && (
+                <MenuItem
+                    Icon={VisibilityOnIcon}
+                    label={_t("room_list|more_options|open_timeline")}
+                    onSelect={vm.onOpenTimeline}
+                    onClick={(evt) => evt.stopPropagation()}
+                    hideChevron={true}
+                />
+            )}
             {snapshot.canOpenDevtools && (
                 <MenuItem
                     Icon={InlineCodeIcon}
                     label={_t("room_list|more_options|dev_tools")}
                     onSelect={vm.onOpenDevtools}
-                    onClick={(evt) => evt.stopPropagation()}
-                    hideChevron={true}
-                />
-            )}
-            {snapshot.canOpenTimeline && vm.onOpenTimeline && (
-                <MenuItem
-                    Icon={InlineCodeIcon}
-                    label={_t("room_list|more_options|devtools_open_timeline")}
-                    onSelect={vm.onOpenTimeline}
                     onClick={(evt) => evt.stopPropagation()}
                     hideChevron={true}
                 />

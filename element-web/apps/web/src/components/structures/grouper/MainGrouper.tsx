@@ -109,6 +109,9 @@ export class MainGrouper extends BaseGrouper {
             // absorb hidden events to not split the summary
             return;
         }
+        // Haven: nor, with hidden events shown, what the panel's eventFilter leaves out (a Social
+        // room's posts, in its chat), which would otherwise show when the summary is expanded.
+        if (this.panel.props.eventFilter && !this.panel.props.eventFilter(ev)) return;
 
         if (ev.getType() === EventType.RoomPinnedEvents) {
             // If pinned messages are disabled, don't show the summary

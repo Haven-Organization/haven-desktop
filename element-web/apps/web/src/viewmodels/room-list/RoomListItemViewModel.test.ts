@@ -375,11 +375,8 @@ describe("RoomListItemViewModel", () => {
         expect(viewModel.getSnapshot().canOpenDevtools).toBe(true);
     });
 
-    it("offers the room's timeline for a room that opens as a Social page in developer mode", () => {
-        let developerMode = true;
-        vi.spyOn(SettingsStore, "getValue").mockImplementation((setting) =>
-            setting === "developerMode" ? developerMode : false,
-        );
+    it("offers the room's timeline for a room that opens as a Social page, without developer mode", () => {
+        vi.spyOn(SettingsStore, "getValue").mockReturnValue(false);
         vi.mocked(opensAsSocial).mockReturnValue(true);
         const dispatchSpy = vi.spyOn(dispatcher, "dispatch");
 
@@ -395,14 +392,13 @@ describe("RoomListItemViewModel", () => {
         );
         viewModel.dispose();
 
-        developerMode = false;
+        vi.mocked(opensAsSocial).mockReturnValue(false);
         viewModel = new RoomListItemViewModel({
             room,
             client: matrixClient,
             roomListStore: SDKContextClass.instance.roomListStore,
         });
         expect(viewModel.getSnapshot().canOpenTimeline).toBe(false);
-        vi.mocked(opensAsSocial).mockReturnValue(false);
     });
 
     describe("Room tags", () => {

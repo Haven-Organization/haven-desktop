@@ -451,8 +451,8 @@ export class RoomListItemViewModel
         // DeveloperToolsOption.tsx / RoomGeneralContextMenu.tsx) - the new room list's context menu
         // never had this item at all.
         const canOpenDevtools = SettingsStore.getValue("developerMode");
-        // Haven: as a space has, for a profile or group that opens as its Social page.
-        const canOpenTimeline = canOpenDevtools && opensAsSocial(room);
+        // Haven: for a profile or group that opens as its Social page, its chat timeline instead.
+        const canOpenTimeline = opensAsSocial(room);
 
         // A room with a pending invitation always sits in the Invites section, so it can't be moved
         // to another one, by dragging it or through the menu entries that assign a section.

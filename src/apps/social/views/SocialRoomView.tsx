@@ -47,7 +47,7 @@ import { Button, IconButton, Text, Tooltip } from "@vector-im/compound-web";
 import SettingsIcon from "@vector-im/compound-design-tokens/assets/web/icons/settings-solid";
 import EmailIcon from "@vector-im/compound-design-tokens/assets/web/icons/email-solid";
 import { DirectoryMember, startDmOnFirstMessage } from "../../../../element-web/apps/web/src/utils/direct-messages";
-import { LinkedText } from "@element-hq/web-shared-components";
+import { LinkedText, ReadMarker } from "@element-hq/web-shared-components";
 import CopyableText from "../../../../element-web/apps/web/src/components/views/elements/CopyableText";
 import { PostComposerButtons } from "../components/PostComposerButtons";
 import { CannotPostNotice, PostSendAsButton } from "../components/PostSendAsButton";
@@ -644,15 +644,17 @@ export function SocialRoomView({
             ids: new Set(tabPosts.filter((p) => isUnread(room, p.event, myUserId)).map((p) => p.event.getId()!)),
         };
     }
-    // Set once the jump is used or dismissed, or its post has been seen; for the tab it was on.
-    const [jumpDone, setJumpDone] = useState<RoomTab | null>(null);
-    const jumpIndex =
-        tab === "media" || jumpDone === tab || unreadAtOpen.current?.tab !== tab
+    // The oldest of them listed, which the read line goes under, as the room timeline's does.
+    const markerIndex =
+        tab === "media" || unreadAtOpen.current?.tab !== tab
             ? -1
             : firstUnreadIndex(
                   listedPosts.map((p) => p.event),
                   unreadAtOpen.current.ids,
               );
+    // Set once the jump is used or dismissed, or its post has been seen; for the tab it was on.
+    const [jumpDone, setJumpDone] = useState<RoomTab | null>(null);
+    const jumpIndex = jumpDone === tab ? -1 : markerIndex;
     const jumpEventId = jumpIndex >= 0 ? listedPosts[jumpIndex].event.getId()! : null;
 
     // The tabs' unread dots, which change as receipts come in.
@@ -1572,29 +1574,39 @@ export function SocialRoomView({
                     <p className="social_ContentEmpty">No posts yet.</p>
                 ) : (
                     <>
-                        {visiblePosts.map(({ event, myLikeEventId, myRepostEventId, replyCount }) => (
-                            <SocialEventTile
-                                key={event.getId()}
-                                event={event}
-                                room={room}
-                                isLiked={!!myLikeEventId}
-                                isReposted={!!myRepostEventId}
-                                replyCount={replyCount}
-                                isHighlighted={event.getId() === highlightedEventId}
-                                hideRoomName={hideRoomName}
-                                pillsGeneration={pillsGeneration}
-                                onViewUser={onViewUser}
-                                onOpenUserPanel={onOpenUserPanel}
-                                onNavigateToProfile={onNavigateToProfile}
-                                onRoomClick={onRoomClick}
-                                onViewThread={(e, r) => {
-                                    savedRoomScrollTop.current = scrollContainerRef?.current?.scrollTop ?? null;
-                                    setThreadEvent(e);
-                                    setThreadRoom(r);
-                                }}
-                                onLike={() => handleLike(event.getId()!, myLikeEventId)}
-                                onReply={(body, file) => handleReply(event.getId()!, body, file)}
-                            />
+                        {visiblePosts.map(({ event, myLikeEventId, myRepostEventId, replyCount }, i) => (
+                            <React.Fragment key={event.getId()}>
+                                <SocialEventTile
+                                    event={event}
+                                    room={room}
+                                    isLiked={!!myLikeEventId}
+                                    isReposted={!!myRepostEventId}
+                                    replyCount={replyCount}
+                                    isHighlighted={event.getId() === highlightedEventId}
+                                    hideRoomName={hideRoomName}
+                                    pillsGeneration={pillsGeneration}
+                                    onViewUser={onViewUser}
+                                    onOpenUserPanel={onOpenUserPanel}
+                                    onNavigateToProfile={onNavigateToProfile}
+                                    onRoomClick={onRoomClick}
+                                    onViewThread={(e, r) => {
+                                        savedRoomScrollTop.current = scrollContainerRef?.current?.scrollTop ?? null;
+                                        setThreadEvent(e);
+                                        setThreadRoom(r);
+                                    }}
+                                    onLike={() => handleLike(event.getId()!, myLikeEventId)}
+                                    onReply={(body, file) => handleReply(event.getId()!, body, file)}
+                                />
+                                {/* Everything above is what was unread; none when that's every post. */}
+                                {i === markerIndex && i < listedPosts.length - 1 && (
+                                    <ReadMarker
+                                        as="div"
+                                        kind="current"
+                                        eventId={event.getId()!}
+                                        className="social_RoomView_readMarker"
+                                    />
+                                )}
+                            </React.Fragment>
                         ))}
                         {/* Purely reveals more of what's already loaded in this room's timeline —
                             no network fetch, so no spinner (should be instant). */}

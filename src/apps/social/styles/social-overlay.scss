@@ -3308,6 +3308,12 @@ $social-room-bar-height: 64px;
     display: flex;
 }
 
+/* The room timeline's read line (ReadMarker), between two posts: it takes back half of each gap
+   around it, so the posts keep their usual spacing with the line in the middle. */
+.social_RoomView_readMarker {
+    margin-block: calc(var(--cpd-space-2x) * -1);
+}
+
 /* The room timeline's jump to its read marker (_TopUnreadMessagesBar.pcss), upside down: held at
    the bottom of the view while the list goes on below. */
 .social_RoomView_unreadJumpAnchor {

@@ -260,13 +260,13 @@
         "more_options": {
             "copy_link": "Copy link",
             "dev_tools": "Dev Tools",
-            "devtools_open_timeline": "See room timeline (devtools)",
             "favourited": "Favorited",
             "leave_room": "Leave room",
             "low_priority": "Low priority",
             "mark_read": "Mark as read",
             "mark_unread": "Mark as unread",
             "move_to_section": "Move to",
+            "open_timeline": "See room timeline",
             "remove_from_section": "Remove from section",
             "settings": "Settings"
         },

@@ -864,6 +864,29 @@ describe("MessagePanel", function () {
         expect(els[0].getAttribute("data-scroll-tokens")?.split(",")).toHaveLength(3);
     });
 
+    // Haven: a Social room's chat leaves its posts out (eventFilter), even from a summary of hidden events.
+    it("leaves what eventFilter rejects out of an event list summary of hidden events", () => {
+        const events = [1, 2, 3].map((ts) =>
+            TestUtilsMatrix.mkEvent({
+                event: true,
+                type: "m.reaction",
+                room: "!room:id",
+                user: "@user:id",
+                content: {},
+                ts,
+            }),
+        );
+        const left = events[1];
+        const { container } = render(
+            getComponent({ events, eventFilter: (event: MatrixEvent) => event !== left }, { showHiddenEvents: true }),
+            clientAndSDKContextRenderOptions(client, sdkContext),
+        );
+
+        const els = container.getElementsByClassName("mx_GenericEventListSummary");
+        expect(els.length).toEqual(1);
+        expect(els[0].getAttribute("data-scroll-tokens")?.split(",")).toEqual([events[0].getId(), events[2].getId()]);
+    });
+
     it("should handle large numbers of hidden events quickly", () => {
         // Increase the length of the loop here to test performance issues with
         // rendering
