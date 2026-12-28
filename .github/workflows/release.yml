@@ -622,15 +622,15 @@ jobs:
             - name: Check the native modules
               working-directory: element-web/apps/desktop
               run: |
-                  shopt -s globstar nullglob
-                  modules=(dist/mac-universal/*.app/**/*.node)
-                  if [ ${#modules[@]} -eq 0 ]; then
+                  # macOS's bash is 3.2, which has no globstar or mapfile, so find lists them.
+                  modules=$(find dist/mac-universal -path '*.app/*' -name '*.node')
+                  if [ -z "$modules" ]; then
                       echo "No native modules in the packaged app" >&2
                       exit 1
                   fi
-                  file "${modules[@]}"
+                  printf '%s\n' "$modules" | while IFS= read -r m; do file "$m"; done
                   for arch in x64 arm64; do
-                      printf '%s\n' "${modules[@]}" | grep -q "seshat-darwin-$arch" || { echo "Search (seshat) for $arch is missing" >&2; exit 1; }
+                      printf '%s\n' "$modules" | grep -q "seshat-darwin-$arch" || { echo "Search (seshat) for $arch is missing" >&2; exit 1; }
                   done
 
             - name: Collect the app
