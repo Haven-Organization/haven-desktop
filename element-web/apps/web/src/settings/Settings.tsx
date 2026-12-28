@@ -907,9 +907,9 @@ export const SETTINGS: Settings = {
         labsGroup: LabGroup.Messaging,
         displayName: _td("labs|notifications"),
         description: _td("labs|unrealiable_e2e"),
-        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
-        supportedLevelsAreOrdered: true,
-        // Haven: on unless the config's "features" says otherwise.
+        // Haven: locked on, shown greyed out in Labs. Only the config's "features" can turn it off, so
+        // a choice saved on a device while it could be switched there no longer counts.
+        supportedLevels: LEVELS_UI_FEATURE,
         default: true,
     },
     "feature_user_status": {

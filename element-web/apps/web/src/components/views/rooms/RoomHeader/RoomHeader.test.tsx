@@ -215,7 +215,7 @@ describe("RoomHeader", () => {
 
     it("opens the notifications panel", async () => {
         const user = userEvent.setup();
-        await SettingsStore.setValue("feature_notifications", null, SettingLevel.DEVICE, true);
+        // Haven: the notifications panel is locked on, and can only be set in the config.
 
         render(<RoomHeader room={room} />, getWrapper());
 
