@@ -1640,8 +1640,6 @@
             "required_msc_support": "Requires MSC4429 (Profile Updates for Legacy Sync)"
         },
         "feature_wysiwyg_composer_description": "Use rich text instead of Markdown in the message composer.",
-        "formatted_names": "Formatted names",
-        "formatted_names_description": "Show display names and room names with bold, italics and custom emoji when they have them (MSC4589, MSC4591).",
         "group_developer": "Developer",
         "group_encryption": "Encryption",
         "group_experimental": "Experimental",
@@ -2672,6 +2670,8 @@
             "bundled_emoji_font": "Use bundled emoji font",
             "compact_layout": "Show compact text and messages",
             "compact_layout_description": "Modern layout must be selected to use this feature.",
+            "formatted_names": "Show formatted names",
+            "formatted_names_description": "Show display names and room names with bold, italics and custom emoji when they have them.",
             "custom_font": "Use a system font",
             "custom_font_description": "Set the name of a font installed on your system & %(brand)s will attempt to use it.",
             "custom_font_name": "System font name",
@@ -2691,6 +2691,7 @@
             "room_banner_timeline_header": "Show room banners in timeline header",
             "room_list_backdrop_opacity": "Room list background opacity",
             "room_list_backdrop_opacity_description": "A blurred version of your profile picture shows behind the room list, spaces bar, and Social. Lower this to show more of it through the background color, or raise it all the way to turn the effect off.",
+            "names_heading": "Names",
             "room_list_heading": "Room List",
             "space_banner_room_list_header": "Show space banners in room list header",
             "timeline_image_size": "Image size in the timeline"

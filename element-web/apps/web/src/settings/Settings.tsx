@@ -246,8 +246,6 @@ export interface Settings {
     "feature_ask_to_join": IFeature;
     "feature_notifications": IFeature;
     "feature_msc4501_native_post_type": IFeature;
-    // Haven: MSC4589 formatted display names - see src/apps/framework/formattedDisplayName/.
-    "feature_msc4589_formatted_displaynames": IFeature;
     "feature_haven_multi_account": IFeature;
     "feature_msc4503_external_handles": IFeature;
     "Haven.secondarySyncMethod": IBaseSetting<"sliding" | "legacy">;
@@ -436,6 +434,8 @@ export interface Settings {
     "Haven.useOldRoomList": IFeature;
     // Haven: MSC4221 banners - see RoomHeader.tsx's own useRoomBanner call.
     "Haven.showRoomBannerInTimelineHeader": IBaseSetting<boolean>;
+    // Haven: MSC4589 formatted display names - see src/apps/framework/formattedDisplayName/.
+    "Haven.formattedNames": IBaseSetting<boolean>;
     // Haven: MSC4221 banners - see RoomListHeaderViewModel.ts's own computeBannerHttpUrl.
     "Haven.showSpaceBannerInRoomListHeader": IBaseSetting<boolean>;
     // Haven: room list "ambient backdrop" opacity - see BackdropPanel.tsx and
@@ -571,18 +571,6 @@ export const SETTINGS: Settings = {
         labsGroup: LabGroup.Social,
         displayName: _td("labs|msc4501_native_post_type"),
         supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG_PRIORITISED,
-        supportedLevelsAreOrdered: true,
-        default: false,
-    },
-    // Haven: MSC4589 formatted display names and MSC4591 formatted room names, one lab for both
-    // sibling MSCs (its ID predates MSC4591) - see src/apps/framework/formattedDisplayName/.
-    "feature_msc4589_formatted_displaynames": {
-        isFeature: true,
-        labsGroup: LabGroup.Ui,
-        displayName: _td("labs|formatted_names"),
-        description: _td("labs|formatted_names_description"),
-        // Haven: config.json's "features" sets the default; the user's own choice in Labs wins.
-        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG,
         supportedLevelsAreOrdered: true,
         default: false,
     },
@@ -1564,6 +1552,16 @@ export const SETTINGS: Settings = {
         controller: new ReloadOnChangeController(),
     },
     // Haven: MSC4221 banners - see RoomHeader.tsx's own useRoomBanner call.
+    // Haven: MSC4589 formatted display names and MSC4591 formatted room names, one setting for both
+    // sibling MSCs - see src/apps/framework/formattedDisplayName/.
+    "Haven.formattedNames": {
+        // config.json's "setting_defaults" can set the default; the user's own choice wins.
+        supportedLevels: LEVELS_DEVICE_ONLY_SETTINGS_WITH_CONFIG,
+        supportedLevelsAreOrdered: true,
+        displayName: _td("settings|appearance|formatted_names"),
+        description: _td("settings|appearance|formatted_names_description"),
+        default: true,
+    },
     "Haven.showRoomBannerInTimelineHeader": {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|appearance|room_banner_timeline_header"),

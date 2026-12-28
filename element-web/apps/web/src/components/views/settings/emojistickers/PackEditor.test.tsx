@@ -120,6 +120,23 @@ describe("PackEditor", () => {
         expect(screen.getByRole("button", { name: "Save Changes" })).not.toHaveAttribute("aria-disabled", "true");
     });
 
+    // Haven: an image added since the last save has no key until it's saved, and the draft used to
+    // keep it that way, so the pack still read as unsaved after a successful save.
+    it("reads as saved after saving a newly added image", async () => {
+        const room = mkStubRoom("!room:example.org", "Room", client);
+        vi.spyOn(ImagePacks, "addPackImageFromMxcUrl").mockResolvedValue({ mxcUrl: "mxc://example.org/new", info: {} } as never);
+        vi.spyOn(ImagePacks, "saveRoomImagePack").mockResolvedValue(undefined as never);
+        render(<PackEditor room={room} pack={makePack()} canManage={true} onBack={vi.fn()} />);
+
+        await userEvent.type(screen.getByRole("textbox", { name: "mxc:// URL" }), "mxc://example.org/new");
+        await userEvent.click(screen.getByRole("button", { name: "Add" }));
+        await userEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+        expect(screen.getByText(":new:")).toBeInTheDocument();
+        expect(screen.queryByText("You have unsaved changes.")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Save Changes" })).toHaveAttribute("aria-disabled", "true");
+    });
+
     it("saves the pack with the current display name, usage, and images keyed by shortcode", async () => {
         const room = mkStubRoom("!room:example.org", "Room", client);
         const saveSpy = vi.spyOn(ImagePacks, "saveRoomImagePack").mockResolvedValue(undefined as never);

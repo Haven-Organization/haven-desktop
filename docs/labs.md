@@ -37,12 +37,6 @@ next to the composer shows that account while you type. Commands that make a mes
 it, such as `/q /me waves`, `/q /shrug` or `/q /rainbow Hello`; other commands can't. A shortcut
 can't be the name of a slash command or another account's shortcut.
 
-### Formatted names (`feature_msc4589_formatted_displaynames`)
-
-Show display names and room names with bold, italics and custom emoji when they have them
-([MSC4589](https://github.com/matrix-org/matrix-spec-proposals/pull/4589),
-[MSC4591](https://github.com/matrix-org/matrix-spec-proposals/pull/4591)).
-
 ### External handles (`feature_msc4503_external_handles`)
 
 Show the handle a bridged user has on another network, such as a Fediverse handle, next to their

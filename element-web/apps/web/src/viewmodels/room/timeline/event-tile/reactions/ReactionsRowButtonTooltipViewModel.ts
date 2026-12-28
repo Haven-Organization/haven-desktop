@@ -79,7 +79,7 @@ export class ReactionsRowButtonTooltipViewModel
 
         if (room) {
             const senders: string[] = [];
-            // Haven: formatted names (MSC4589, behind the "Formatted names" lab), as HTML, for
+            // Haven: formatted names (MSC4589, behind the "Show formatted names" setting), as HTML, for
             // the senders that have one. Not for a name shown disambiguated with the user's ID,
             // which a formatted name would hide.
             const senderHtmls: (string | undefined)[] = [];

@@ -108,11 +108,9 @@ describe("ReactionsRowButtonTooltipViewModel", () => {
         expect(snapshot.caption).toContain(":thumbsup:");
     });
 
-    // Haven: formatted names (MSC4589) in the list of who reacted, with the "Formatted names" lab on.
+    // Haven: formatted names (MSC4589) in the list of who reacted, with the "Show formatted names" setting on.
     it("shows senders' formatted names, but not over a name disambiguated with the user's ID", () => {
-        vi.spyOn(SettingsStore, "getValue").mockImplementation(
-            (name) => name === "feature_msc4589_formatted_displaynames",
-        );
+        vi.spyOn(SettingsStore, "getValue").mockImplementation((name) => name === "Haven.formattedNames");
         const member = (userId: string, name: string, rawDisplayName: string): RoomMember =>
             ({
                 userId,

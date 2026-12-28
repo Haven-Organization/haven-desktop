@@ -1,7 +1,7 @@
 /*
  * Haven - MSC4591 formatted room names: an optional "m.formatted_name" object next to `name` in
  * m.room.name, with the same restricted HTML and rules as MSC4589 formatted display names (see
- * formattedDisplayName.ts, which does the checking and building), behind the same lab.
+ * formattedDisplayName.ts, which does the checking and building), behind the same setting.
  *
  * Plain names for pending invites, so invite spam can't put imagery in front of the user, and for
  * any room shown under another name than its m.room.name (a name computed from its members, or an
@@ -14,8 +14,8 @@ import { KnownMembership } from "matrix-js-sdk/src/types";
 
 import { useRoomState } from "../../../../element-web/apps/web/src/hooks/useRoomState";
 import { useMyRoomMembership } from "../../../../element-web/apps/web/src/hooks/useRoomMembers";
-import { useFeatureEnabled } from "../../../../element-web/apps/web/src/hooks/useSettings";
-import { FORMATTED_NAMES_LAB, renderFormattedName } from "./formattedDisplayName";
+import { useSettingValue } from "../../../../element-web/apps/web/src/hooks/useSettings";
+import { FORMATTED_NAMES_SETTING, renderFormattedName } from "./formattedDisplayName";
 
 export const FORMATTED_ROOM_NAME_STABLE_KEY = "m.formatted_name";
 export const FORMATTED_ROOM_NAME_UNSTABLE_KEY = "org.matrix.msc4591.formatted_name";
@@ -53,11 +53,11 @@ export function getRoomFormattedNameHtml(room: Room, shownName: string | undefin
     );
 }
 
-/** {@link formattedRoomNameHtml}, following the room's name, the user's membership and the lab. */
+/** {@link formattedRoomNameHtml}, following the room's name, the user's membership and the setting. */
 export function useRoomFormattedNameHtml(room: Room, shownName: string | undefined): string | undefined {
     const nameEvent = useRoomState(room, (state) => state.getStateEvents(EventType.RoomName, ""));
     const membership = useMyRoomMembership(room);
-    const enabled = useFeatureEnabled(FORMATTED_NAMES_LAB);
+    const enabled = useSettingValue(FORMATTED_NAMES_SETTING);
     return useMemo(
         () => (enabled ? formattedRoomNameHtml(nameEvent, membership, shownName) : undefined),
         [enabled, nameEvent, membership, shownName],

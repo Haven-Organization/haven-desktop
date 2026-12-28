@@ -83,6 +83,10 @@ What Haven adds on top of Element.
 - **Banners:** Rooms and spaces can have a banner
   ([MSC4221](https://github.com/matrix-org/matrix-spec-proposals/pull/4221)), and so can profiles
   ([MSC4427](https://github.com/matrix-org/matrix-spec-proposals/pull/4427)).
+- **Formatted names:** Display names and room names show bold, italics and custom emoji when they
+  have them ([MSC4589](https://github.com/matrix-org/matrix-spec-proposals/pull/4589),
+  [MSC4591](https://github.com/matrix-org/matrix-spec-proposals/pull/4591)). Turn it off under
+  Appearance.
 - **Device list:** See a user's devices from their profile again, with developer mode on.
 - **Mutual rooms:** See which rooms you share with someone from their profile.
 - **Room topic:** The room's topic shows under its name in the header.

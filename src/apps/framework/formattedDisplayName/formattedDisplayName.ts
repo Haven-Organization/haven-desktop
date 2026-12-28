@@ -2,7 +2,7 @@
  * Haven - formatted names: MSC4589 formatted display names and its sibling MSC4591 formatted room
  * names. Each is an optional { format, formatted_body } object next to the plain name, holding the
  * name as a strictly inline subset of message HTML (bold, italics, underline, strikethrough and
- * custom emoji). Display only, behind one lab for both.
+ * custom emoji). Display only, behind one setting for both (Appearance > Names).
  *
  * - MSC4589: "m.formatted_displayname" next to `displayname`, in profiles, m.room.member events and
  *   MSC4144 per-message profiles.
@@ -23,8 +23,8 @@ import { MatrixClientPeg } from "../../../../element-web/apps/web/src/MatrixClie
 
 export const FORMATTED_DISPLAYNAME_STABLE_KEY = "m.formatted_displayname";
 export const FORMATTED_DISPLAYNAME_UNSTABLE_KEY = "org.matrix.msc4589.formatted_displayname";
-/** The one lab for both formatted display names and formatted room names. Its ID predates MSC4591. */
-export const FORMATTED_NAMES_LAB = "feature_msc4589_formatted_displaynames";
+/** The one setting for both formatted display names and formatted room names, on by default. */
+export const FORMATTED_NAMES_SETTING = "Haven.formattedNames";
 
 const HTML_FORMAT = "org.matrix.custom.html";
 const MAX_BYTES = 1024;
@@ -157,14 +157,14 @@ export function formattedNameHtml(
     return sanitizeHtml(out.innerHTML, SANITIZE_OPTIONS);
 }
 
-/** Whether formatted names (display names and room names) are turned on (the lab). */
+/** Whether formatted names (display names and room names) are turned on. */
 export function formattedNamesEnabled(): boolean {
-    return SettingsStore.getValue(FORMATTED_NAMES_LAB);
+    return SettingsStore.getValue(FORMATTED_NAMES_SETTING);
 }
 
 /**
  * A formatted name already read out of its event or profile, as safe HTML in place of the plain
- * name `plain`, when the lab is on. Emoji keep animating, as custom emoji in messages do (see
+ * name `plain`, when the setting is on. Emoji keep animating, as custom emoji in messages do (see
  * Linkify.ts's img transform).
  */
 export function renderFormattedName(raw: unknown, plain: string | undefined): string | undefined {
@@ -174,7 +174,7 @@ export function renderFormattedName(raw: unknown, plain: string | undefined): st
 
 /**
  * The formatted name in `content` (a member event's, a profile's or a per-message profile's) as
- * safe HTML, when the lab is on and it matches `displayname`. Emoji keep animating, as custom
+ * safe HTML, when the setting is on and it matches `displayname`. Emoji keep animating, as custom
  * emoji in messages do (see Linkify.ts's img transform).
  */
 export function getFormattedDisplayNameHtml(

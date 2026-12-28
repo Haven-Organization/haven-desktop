@@ -4,8 +4,8 @@
 
 import React, { type JSX } from "react";
 
-import { useFeatureEnabled } from "../../../../element-web/apps/web/src/hooks/useSettings";
-import { FORMATTED_NAMES_LAB, renderFormattedDisplayName } from "./formattedDisplayName";
+import { useSettingValue } from "../../../../element-web/apps/web/src/hooks/useSettings";
+import { FORMATTED_NAMES_SETTING, renderFormattedDisplayName } from "./formattedDisplayName";
 
 interface Props {
     name: string;
@@ -21,12 +21,12 @@ export function FormattedName({ name, html, as: Tag = "span", className }: Props
 
 /**
  * The formatted name in a user's global profile, as safe HTML, where they're shown as themselves and
- * not as a member of a room. Only when it's of the name they're shown under, and the lab is on.
+ * not as a member of a room. Only when it's of the name they're shown under, and the setting is on.
  */
 export function useProfileFormattedNameHtml(
     profile: { formattedDisplayName?: unknown } | null | undefined,
     shownName: string | undefined,
 ): string | undefined {
-    const enabled = useFeatureEnabled(FORMATTED_NAMES_LAB);
+    const enabled = useSettingValue(FORMATTED_NAMES_SETTING);
     return enabled ? renderFormattedDisplayName(profile?.formattedDisplayName, shownName) : undefined;
 }

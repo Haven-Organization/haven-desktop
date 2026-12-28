@@ -398,7 +398,13 @@ export function PackEditor({ room, pack, canManage, onBack }: PackEditorProps): 
             // PackSnapshot's own doc) - `dirty` below is derived straight from this, so it clears
             // the instant the save resolves rather than however long the room's own state takes to
             // reflect it.
-            setSavedSnapshot(snapshotFromContent(content, pack.stateKey));
+            const saved = snapshotFromContent(content, pack.stateKey);
+            setSavedSnapshot(saved);
+            // Haven: and the draft takes the saved form. An image added since the last save has no
+            // key until it's saved, so a draft left as it was never matched the snapshot: the pack
+            // still read as unsaved after a successful save. The same goes for a trimmed name.
+            setDisplayName(saved.displayName);
+            setImages(saved.images);
         } finally {
             setBusy(false);
         }

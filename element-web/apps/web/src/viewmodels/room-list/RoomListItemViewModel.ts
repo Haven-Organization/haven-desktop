@@ -55,7 +55,7 @@ import {
     setRoomNotificationPrefs,
     setRoomNotificationsOn,
 } from "../../../../../../src/apps/framework/roomNotifications/roomNotificationPrefs";
-import { FORMATTED_NAMES_LAB } from "../../../../../../src/apps/framework/formattedDisplayName/formattedDisplayName";
+import { FORMATTED_NAMES_SETTING } from "../../../../../../src/apps/framework/formattedDisplayName/formattedDisplayName";
 import { getRoomFormattedNameHtml } from "../../../../../../src/apps/framework/formattedDisplayName/formattedRoomName";
 import { OPEN_AS_SOCIAL_SETTING, opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
 
@@ -161,7 +161,7 @@ export class RoomListItemViewModel
         this.disposables.trackListener(props.room, RoomStateEvent.Events, this.onRoomStateEvent);
         // Haven: the room's system notification and sound choices (roomNotificationPrefs.ts).
         this.disposables.trackListener(props.room, RoomEvent.AccountData, this.onRoomAccountData);
-        const formattedNamesRef = SettingsStore.watchSetting(FORMATTED_NAMES_LAB, null, () => this.updateItem());
+        const formattedNamesRef = SettingsStore.watchSetting(FORMATTED_NAMES_SETTING, null, () => this.updateItem());
         this.disposables.track(() => SettingsStore.unwatchSetting(formattedNamesRef));
         // Haven: Dev Tools shows in the room's menus as soon as developer mode is turned on (canOpenDevtools).
         const developerModeRef = SettingsStore.watchSetting("developerMode", null, () => this.updateItem());

@@ -122,6 +122,9 @@ export default class AppearanceUserSettingsTab extends React.Component<EmptyObje
                     <FontScalingPanel />
                     {this.renderAdvancedSection()}
                     <ImageSizePanel />
+                    <SettingsSubsection heading={_t("settings|appearance|names_heading")} formWrap>
+                        <SettingsFlag name="Haven.formattedNames" level={SettingLevel.DEVICE} />
+                    </SettingsSubsection>
                     <SettingsSubsection
                         heading={_t("settings|appearance|room_list_heading")}
                         description={_t("settings|appearance|room_list_backdrop_opacity_description")}
