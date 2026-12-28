@@ -8,11 +8,12 @@
  */
 
 import React, { type ComponentPropsWithoutRef, type JSX, type MouseEventHandler, type ReactNode } from "react";
-import { Avatar, IndicatorIcon, Tooltip } from "@vector-im/compound-web";
+import { IndicatorIcon, Tooltip } from "@vector-im/compound-web";
 import { ChevronRightIcon, ThreadsSolidIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { type ViewModel, useViewModel } from "../../../../../core/viewmodel";
 import styles from "./ThreadSummary.module.css";
+import { AnimatedAvatar } from "../../../../../core/AnimatedAvatar/AnimatedAvatar";
 
 export type ThreadSummaryNotificationIndicator = ComponentPropsWithoutRef<typeof IndicatorIcon>["indicator"];
 
@@ -135,7 +136,7 @@ export function ThreadMessagePreviewView({ vm }: Readonly<ThreadMessagePreviewVi
     return (
         <>
             {avatar && (
-                <Avatar
+                <AnimatedAvatar
                     id={avatar.id}
                     name={avatar.name}
                     src={avatar.src}

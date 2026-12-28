@@ -53,6 +53,7 @@ import { useRoomName } from "../../../hooks/useRoomName.ts";
 // Haven: MSC4501 + MSC4589
 import { useRoomFormattedNameHtml } from "../../../../../../../src/apps/framework/formattedDisplayName/formattedRoomName";
 import { ROOM_BANNER_EVENT_TYPE } from "../../../../../../../src/apps/social/utils/room-classifier";
+import { ClickableBanner } from "../../../../../../../src/apps/social/components/ClickableBanner";
 
 const RoomBanner: React.FC<Pick<IProps, "room">> = ({ room }): JSX.Element | null => {
     const readBannerUrl = (): string | null =>
@@ -69,7 +70,8 @@ const RoomBanner: React.FC<Pick<IProps, "room">> = ({ room }): JSX.Element | nul
 
     const bannerHttpUrl = bannerMxc ? room.client.mxcUrlToHttp(bannerMxc) : null;
     if (!bannerHttpUrl) return null;
-    return <img src={bannerHttpUrl} className="mx_RoomSummaryCard_banner" alt="" aria-hidden />;
+    // Clicking the banner opens it full size, like the room avatar below it.
+    return <ClickableBanner src={bannerHttpUrl} className="mx_RoomSummaryCard_banner" name={room.name} />;
 };
 
 interface IProps {

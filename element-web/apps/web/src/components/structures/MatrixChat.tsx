@@ -65,6 +65,7 @@ import { calculateRoomVia, makeRoomPermalink } from "../../utils/permalinks/Perm
 import ThemeWatcher, { ThemeWatcherEvent } from "../../settings/watchers/ThemeWatcher";
 import { FontWatcher } from "../../settings/watchers/FontWatcher";
 import { RoomListBackdropWatcher } from "../../settings/watchers/RoomListBackdropWatcher";
+import { AvatarAutoplayWatcher } from "../../settings/watchers/AvatarAutoplayWatcher";
 import { storeRoomAliasInCache } from "../../RoomAliasCache";
 import ToastStore from "../../stores/ToastStore";
 import * as StorageManager from "../../utils/StorageManager";
@@ -258,6 +259,7 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
     private themeWatcher?: ThemeWatcher;
     private fontWatcher?: FontWatcher;
     private roomListBackdropWatcher?: RoomListBackdropWatcher;
+    private avatarAutoplayWatcher?: AvatarAutoplayWatcher;
     private readonly stores: SDKContextClass;
     private loadSessionAbortController = new AbortController();
 
@@ -533,6 +535,8 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
         this.themeWatcher.on(ThemeWatcherEvent.Change, setTheme);
         void this.fontWatcher.start();
         this.roomListBackdropWatcher.start();
+        this.avatarAutoplayWatcher = new AvatarAutoplayWatcher();
+        this.avatarAutoplayWatcher.start();
 
         void initSentry(SdkConfig.get("sentry"));
         window.addEventListener("resize", this.onWindowResized);
@@ -574,6 +578,7 @@ export default class MatrixChat extends React.PureComponent<IProps, IState> {
         this.themeWatcher?.stop();
         this.fontWatcher?.stop();
         this.roomListBackdropWatcher?.stop();
+        this.avatarAutoplayWatcher?.stop();
         UIStore.destroy();
         this.stores.resizeNotifier.removeListener("middlePanelResized", this.dispatchTimelineResize);
         RoomNotificationStateStore.instance.off(UPDATE_STATUS_INDICATOR, this.onUpdateStatusIndicator);

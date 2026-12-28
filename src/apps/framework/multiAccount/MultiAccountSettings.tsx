@@ -65,6 +65,7 @@ export function MultiAccountSection({ onManage }: { onManage: () => void }): JSX
                 <Field
                     element="select"
                     id="haven_MultiAccount_syncMethod"
+                    className="haven_MultiAccount_syncMethod"
                     label="Secondary Sync Method"
                     value={method}
                     onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>

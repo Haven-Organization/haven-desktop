@@ -20,6 +20,7 @@ import { UserInfoHeaderVerificationView } from "./UserInfoHeaderVerificationView
 import { SocialProfileButton } from "../../../../../../../../src/apps/social/components/SocialProfileButton";
 import { ExternalHandleBadge } from "../../../../../../../../src/apps/social/components/ExternalHandleBadge";
 import { useUserBanner } from "../../../../../../../../src/apps/social/utils/useUserBanner";
+import { ClickableBanner } from "../../../../../../../../src/apps/social/components/ClickableBanner";
 import { useLiveUserProfile } from "../../../../../../../../src/apps/social/utils/liveUserProfile";
 import {
     getMemberFormattedDisplayNameHtml,
@@ -79,10 +80,16 @@ export const UserInfoHeaderView: React.FC<UserInfoHeaderViewProps> = ({
     return (
         <React.Fragment>
             {/* haven apps-framework patch: only rendered once a banner resolves - see
-                useUserBanner.ts. Sits directly before mx_UserInfo_avatar so the sibling-selector
-                overlap rule in _UserInfo.pcss (mirroring RoomSummaryCardView's own banner/avatar
-                overlap) can apply. */}
-            {bannerUrl && <img src={bannerUrl} className="social_UserInfoBanner" alt="" aria-hidden />}
+                useUserBanner.ts. Clicking it opens it full size. Sits directly before
+                mx_UserInfo_avatar so the sibling-selector overlap rule in _UserInfo.pcss (mirroring
+                RoomSummaryCardView's own banner/avatar overlap) can apply. */}
+            {bannerUrl && (
+                <ClickableBanner
+                    src={bannerUrl}
+                    className="social_UserInfoBanner"
+                    name={(member as RoomMember).name || (member as User).displayName}
+                />
+            )}
             <div className="mx_UserInfo_avatar">
                 <div className="mx_UserInfo_avatar_transition">
                     <div className="mx_UserInfo_avatar_transition_child">

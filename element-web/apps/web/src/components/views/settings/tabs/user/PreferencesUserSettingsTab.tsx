@@ -148,10 +148,13 @@ export default class PreferencesUserSettingsTab extends React.Component<EmptyObj
     ];
 
     private static IMAGES_AND_VIDEOS_SETTINGS: BooleanSettingKey[] = [
-        "autoplayGifs",
         // haven patch: see VideoBodyViewModel
         "Haven.silentVideosAsGifs",
+        "autoplayGifs",
         "autoplayVideo",
+        // haven patch: see settings/watchers/AvatarAutoplayWatcher.ts
+        "Haven.autoplayUserAvatars",
+        "Haven.autoplayRoomAvatars",
         // haven patch: see utils/autoPip.ts
         "Haven.autoPipMedia",
         // haven patch: see src/apps/framework/gallery/MediaGrouper.tsx

@@ -129,6 +129,18 @@ describe("<ImageView />", () => {
         expect(getByText("The thread").closest(".mx_ImageView_sidePanel")).not.toBeNull();
     });
 
+    it("Haven: shows a footer at the bottom of the image's side", () => {
+        const { getByText } = render(
+            <ImageView
+                src="https://example.com/image.png"
+                onFinished={vi.fn()}
+                sidePanel={<p>The thread</p>}
+                mainFooter={<button>Go to post</button>}
+            />,
+        );
+        expect(getByText("Go to post").closest(".mx_ImageView_main .mx_ImageView_mainFooter")).not.toBeNull();
+    });
+
     it("should close on Escape when the lightbox itself has focus", async () => {
         const onFinished = vi.fn();
         const { getByRole } = render(<ImageView src="https://example.com/image.png" onFinished={onFinished} />);

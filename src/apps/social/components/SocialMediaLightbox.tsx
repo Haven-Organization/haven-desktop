@@ -4,12 +4,13 @@
  * A picture or video from a profile or group's Media tab (SocialRoomView), in the stock image
  * viewer with the post it's from, and that post's thread, down the right side. Going to the
  * previous or next one brings its post along. Opening a person or another room from the thread
- * closes the viewer first.
+ * closes the viewer first, as does "Go to post", which opens the picture's post on the page.
  */
 
 import React, { type JSX, useEffect, useState } from "react";
 import { type MatrixClient, type MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
 import { useCreateAutoDisposedViewModel, useViewModel } from "@element-hq/web-shared-components";
+import { Button } from "@vector-im/compound-web";
 
 import Modal from "../../../../element-web/apps/web/src/Modal";
 import ImageView from "../../../../element-web/apps/web/src/components/views/elements/ImageView";
@@ -25,6 +26,8 @@ interface Handlers {
     onOpenUserPanel?: (userId: string, room: Room) => void;
     onNavigateToProfile?: () => void;
     onRoomClick?: (roomId: string) => void;
+    /** Opens the post on the page, in place of the viewer. */
+    onOpenPost?: (event: MatrixEvent, room: Room) => void;
 }
 
 interface Props extends Handlers {
@@ -53,6 +56,7 @@ export function SocialMediaLightbox({
     onOpenUserPanel,
     onNavigateToProfile,
     onRoomClick,
+    onOpenPost,
 }: Props): JSX.Element {
     const vm = useCreateAutoDisposedViewModel(() => new GalleryNavigationViewModel({ items, initialIndex }));
     const { item, src, name } = useViewModel(vm);
@@ -99,6 +103,13 @@ export function SocialMediaLightbox({
             navigation={vm}
             videoControls={!isGifVideoEvent(item.event)}
             sidePanel={<div className="social_Content social_MediaLightbox_thread">{thread}</div>}
+            mainFooter={
+                onOpenPost && (
+                    <Button kind="primary" size="md" onClick={() => closing(onOpenPost)(postOf(room, item), room)}>
+                        Go to post
+                    </Button>
+                )
+            }
         />
     );
 }

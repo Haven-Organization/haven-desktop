@@ -20,7 +20,7 @@ import SettingsStore from "../../../../../settings/SettingsStore";
 import { SettingLevel } from "../../../../../settings/SettingLevel";
 import StyledCheckbox from "../../../elements/StyledCheckbox";
 import { useSettingValue } from "../../../../../hooks/useSettings";
-import { MetaSpace } from "../../../../../stores/spaces";
+import { MetaSpace, withMetaSpaceDefaults } from "../../../../../stores/spaces";
 import PosthogTrackers from "../../../../../PosthogTrackers";
 import SettingsTab from "../SettingsTab";
 import { SettingsSection } from "../../shared/SettingsSection";
@@ -61,7 +61,7 @@ const SidebarUserSettingsTab: React.FC = () => {
         [MetaSpace.Orphans]: orphansEnabled,
         [MetaSpace.VideoRooms]: videoRoomsEnabled,
         [MetaSpace.Social]: socialEnabled,
-    } = useSettingValue("Spaces.enabledMetaSpaces");
+    } = withMetaSpaceDefaults(useSettingValue("Spaces.enabledMetaSpaces"));
     const allRoomsInHome = useSettingValue("Spaces.allRoomsInHome");
     // "Favourites" and "People" meta spaces are not available in the new room list
     const useNewRoomList = !LEGACY_ROOM_LIST_AVAILABLE || !SettingsStore.getValue("Haven.useOldRoomList");

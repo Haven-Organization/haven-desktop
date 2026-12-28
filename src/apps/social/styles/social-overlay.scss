@@ -32,6 +32,27 @@ $social-room-bar-height: 64px;
     overflow: hidden;
 }
 
+// Custom emoji in a room topic or profile bio (bridges put them in the topic's m.topic HTML; see
+// topicSanitizeHtmlParams in HtmlUtils.tsx) at the text's size, the way emoji in a post sit in
+// its line. Overrides the size the image's own width/height gave it.
+.social_RoomView_topic,
+.mx_RoomSummaryCard_topic,
+.mx_RoomHeader_topic,
+.mx_RoomTopic {
+    img[data-mx-emoticon] {
+        height: 1.4em !important;
+        width: auto !important;
+        max-width: none !important;
+        max-height: none !important;
+        vertical-align: middle;
+    }
+}
+
+// Right panel room and user banners open full size when clicked (ClickableBanner.tsx).
+.social_ClickableBanner {
+    cursor: pointer;
+}
+
 // Window-level drag-and-drop feedback (useWindowFileDrop.ts, rendered from SocialHomeView.tsx) -
 // covers the whole layout (sidebar included) rather than just the content pane, since the drop
 // itself is handled at the window level too, not scoped to any one element.

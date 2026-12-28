@@ -12,7 +12,8 @@ Please see LICENSE files in the repository root for full details.
 import React, { type AriaRole, type JSX, type Ref, useCallback, useContext, useEffect, useState } from "react";
 import classNames from "classnames";
 import { ClientEvent, type SyncState } from "matrix-js-sdk/src/matrix";
-import { Avatar } from "@vector-im/compound-web";
+import { type Avatar } from "@vector-im/compound-web";
+import { AnimatedAvatar } from "@element-hq/web-shared-components";
 
 import SettingsStore from "../../../settings/SettingsStore";
 import { type ButtonEvent } from "../elements/AccessibleButton";
@@ -118,8 +119,9 @@ const BaseAvatar = (props: IProps): JSX.Element => {
         extraProps["role"] = undefined;
     }
 
+    // Haven: animated as "Autoplay user avatars" or "Autoplay room avatars" says, by its ID.
     return (
-        <Avatar
+        <AnimatedAvatar
             ref={ref}
             src={imageUrl}
             id={idName ?? ""}

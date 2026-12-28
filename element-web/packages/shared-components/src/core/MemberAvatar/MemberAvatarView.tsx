@@ -6,9 +6,9 @@
  */
 
 import React from "react";
-import { Avatar } from "@vector-im/compound-web";
 
 import { useViewModel, type ViewModel } from "../viewmodel";
+import { AnimatedAvatar } from "../AnimatedAvatar/AnimatedAvatar";
 
 export interface MemberAvatarViewSnapshot {
     /**
@@ -50,5 +50,5 @@ interface MemberAvatarViewProps {
 export function MemberAvatarView(props: MemberAvatarViewProps): React.ReactNode {
     const { name, id, url, size } = useViewModel(props.vm);
 
-    return <Avatar className={props.classNames} name={name} id={id} src={url} size={size} />;
+    return <AnimatedAvatar className={props.classNames} name={name} id={id} src={url} size={size} />;
 }

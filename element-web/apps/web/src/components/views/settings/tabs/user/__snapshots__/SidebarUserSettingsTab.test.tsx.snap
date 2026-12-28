@@ -229,6 +229,7 @@ exports[`<SidebarUserSettingsTab /> > renders sidebar settings with guest spa ur
                     >
                       <input
                         aria-describedby="react-use-id-4"
+                        checked=""
                         class="_input"
                         id="checkbox_EetmBG4yVC"
                         type="checkbox"
@@ -276,7 +277,7 @@ exports[`<SidebarUserSettingsTab /> > renders sidebar settings with guest spa ur
                       class="_message _help-message"
                       id="react-use-id-4"
                     >
-                      Group all your Social profiles and groups in one place.
+                      Group all your Social profiles and groups in one place. Shows once you're in one.
                     </span>
                   </div>
                 </div>
@@ -585,6 +586,7 @@ exports[`<SidebarUserSettingsTab /> > renders sidebar settings without guest spa
                     >
                       <input
                         aria-describedby="react-use-id-4"
+                        checked=""
                         class="_input"
                         id="checkbox_EetmBG4yVC"
                         type="checkbox"
@@ -632,7 +634,7 @@ exports[`<SidebarUserSettingsTab /> > renders sidebar settings without guest spa
                       class="_message _help-message"
                       id="react-use-id-4"
                     >
-                      Group all your Social profiles and groups in one place.
+                      Group all your Social profiles and groups in one place. Shows once you're in one.
                     </span>
                   </div>
                 </div>

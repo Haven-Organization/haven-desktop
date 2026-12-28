@@ -91,6 +91,23 @@ describe("Playback", () => {
         expect(playback.currentState).toEqual(PlaybackState.Playing);
     });
 
+    it("Haven: waits for decoding when played before it's done", async () => {
+        const decoded = Promise.withResolvers<typeof mockAudioBuffer>();
+        mockAudioContext.decodeAudioData.mockReturnValue(decoded.promise);
+        mockAudioBufferSourceNode.start.mockClear();
+        const playback = new Playback(new ArrayBuffer(8));
+        const preparing = playback.prepare();
+        expect(playback.currentState).toEqual(PlaybackState.Preparing);
+
+        const playing = playback.play();
+        decoded.resolve(mockAudioBuffer);
+        await Promise.all([preparing, playing]);
+
+        expect(mockAudioContext.decodeAudioData).toHaveBeenCalledTimes(1);
+        expect(mockAudioBufferSourceNode.start).toHaveBeenCalled();
+        expect(playback.currentState).toEqual(PlaybackState.Playing);
+    });
+
     it("toggles playback to paused from playing state", async () => {
         const buffer = new ArrayBuffer(8);
         const playback = new Playback(buffer);

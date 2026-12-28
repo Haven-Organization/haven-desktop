@@ -16,6 +16,7 @@ import { peekPendingFocusEvent, setPendingFocusEvent } from "../utils/pendingFoc
 import { SocialRoomPage } from "./SocialRoomPage";
 import { SocialRoomView } from "./SocialRoomView";
 import { markPostsRead } from "../utils/markPostsRead";
+import { registerAttachmentDropTarget } from "../utils/activeAttachmentTarget";
 
 const client = Object.assign(new EventEmitter(), { getUserId: () => "@me:example.org" });
 
@@ -112,5 +113,33 @@ describe("SocialRoomPage", () => {
             defaultDispatcher.dispatch({ action: Action.ViewRoom, room_id: room.roomId, event_id: "$post" }, true);
         });
         expect(focusToken()).toBe(2);
+    });
+
+    it("asks the page to focus its post composer", () => {
+        render(page());
+        expect(vi.mocked(SocialRoomView).mock.lastCall?.[0].autoFocusComposer).toBe(true);
+    });
+
+    it("attaches a file dropped on the window to the page's composer", () => {
+        const file = new File(["x"], "a.png", { type: "image/png" });
+        const drag = (type: string): void => {
+            const event = new Event(type, { cancelable: true });
+            Object.defineProperty(event, "dataTransfer", { value: { types: ["Files"], files: [file] } });
+            act(() => void window.dispatchEvent(event));
+        };
+        const receiveFiles = vi.fn();
+        const unregister = registerAttachmentDropTarget({ receiveFiles });
+        const { container } = render(page());
+
+        drag("dragenter");
+        expect(container.querySelector(".social_DropOverlay")).not.toBeNull();
+        drag("drop");
+        expect(receiveFiles).toHaveBeenCalledWith([file]);
+        expect(container.querySelector(".social_DropOverlay")).toBeNull();
+
+        // No overlay where there's no composer to take the file.
+        unregister();
+        drag("dragenter");
+        expect(container.querySelector(".social_DropOverlay")).toBeNull();
     });
 });

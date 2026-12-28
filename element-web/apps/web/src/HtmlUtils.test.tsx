@@ -49,6 +49,36 @@ describe("topicToHtml", () => {
         render(<div role="contentinfo">{topicToHtml("**pizza** 🍕", "<b>pizza</b> 🍕", null, false)}</div>);
         expect(getContent()).toEqual('<b>pizza</b> <span class="mx_Emoji" title=":pizza:">🍕</span>');
     });
+
+    // Haven
+    it("keeps custom emoji in an HTML topic", () => {
+        getMockClientWithEventEmitter({
+            mxcUrlToHttp: (mxc: string) => mxc.replace("mxc://", "https://hs.example/_matrix/media/download/"),
+        });
+        render(
+            <div role="contentinfo">
+                {topicToHtml(
+                    ":fox:",
+                    '<p><img data-mx-emoticon src="mxc://example.org/fox" alt=":fox:" title=":fox:" height="32"></p>',
+                    null,
+                    false,
+                )}
+            </div>,
+        );
+        const img = screen.getByRole("contentinfo").querySelector("img")!;
+        expect(img.hasAttribute("data-mx-emoticon")).toBe(true);
+        expect(img.getAttribute("src")).toContain("example.org/fox");
+        expect(img.getAttribute("alt")).toBe(":fox:");
+    });
+
+    it("shows other images in an HTML topic as their alt text", () => {
+        render(
+            <div role="contentinfo">
+                {topicToHtml("x", 'hi <img src="mxc://example.org/pic" alt="a picture">', null, false)}
+            </div>,
+        );
+        expect(getContent()).toEqual("hi <span>a picture</span>");
+    });
 });
 
 describe("bodyToHtml", () => {

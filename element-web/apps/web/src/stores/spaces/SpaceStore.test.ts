@@ -504,6 +504,35 @@ describe("SpaceStore", () => {
                     expect(store.isRoomInSpace(MetaSpace.Social, room1)).toBeFalsy();
                 });
 
+                it("shows the social space, on unless turned off, only once a profile or group is joined", async () => {
+                    // Saved before Social was on by default: no choice made for it.
+                    await SettingsStore.setValue("Spaces.enabledMetaSpaces", null, SettingLevel.DEVICE, {
+                        [MetaSpace.Home]: true,
+                    });
+                    vi.runOnlyPendingTimers();
+                    expect(store.enabledMetaSpaces).not.toContain(MetaSpace.Social);
+
+                    vi.mocked(client.getRoom(room2)!.currentState).getStateEvents.mockImplementation(
+                        testUtils.mockStateEventImplementation([
+                            testUtils.mkRoomCreateEvent("@me:server", room2, { type: MSC4501_ROOM_TYPE_PROFILE }),
+                        ]),
+                    );
+                    client.emit(
+                        RoomStateEvent.Events,
+                        { getRoomId: () => room2, getType: () => EventType.RoomCreate } as unknown as MatrixEvent,
+                        {} as unknown as RoomState,
+                        null,
+                    );
+                    expect(store.enabledMetaSpaces).toContain(MetaSpace.Social);
+
+                    await SettingsStore.setValue("Spaces.enabledMetaSpaces", null, SettingLevel.DEVICE, {
+                        [MetaSpace.Home]: true,
+                        [MetaSpace.Social]: false,
+                    });
+                    vi.runOnlyPendingTimers();
+                    expect(store.enabledMetaSpaces).not.toContain(MetaSpace.Social);
+                });
+
                 it("space contains child rooms", () => {
                     expect(store.isRoomInSpace(space1, fav1)).toBeTruthy();
                     expect(store.isRoomInSpace(space1, room1)).toBeTruthy();

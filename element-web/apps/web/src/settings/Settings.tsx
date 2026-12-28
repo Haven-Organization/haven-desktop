@@ -414,6 +414,10 @@ export interface Settings {
     "Haven.autoPipMedia": IBaseSetting<boolean>;
     // Haven: short videos with no sound show like GIFs - see VideoBodyViewModel.
     "Haven.silentVideosAsGifs": IBaseSetting<boolean>;
+    // Haven: animated avatars play on their own, or only while hovered - see shared-components'
+    // AnimatedAvatar and settings/watchers/AvatarAutoplayWatcher.ts.
+    "Haven.autoplayUserAvatars": IBaseSetting<boolean>;
+    "Haven.autoplayRoomAvatars": IBaseSetting<boolean>;
     // Haven: pictures and videos sent one after another show as one gallery - see
     // src/apps/framework/gallery/MediaGrouper.tsx.
     "Haven.groupMedia": IBaseSetting<boolean>;
@@ -1527,6 +1531,8 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         default: {
             [MetaSpace.Home]: true,
+            // Haven: shown once the user is in a profile or group (SpaceStore's enabledMetaSpaces).
+            [MetaSpace.Social]: true,
         },
     },
     "Spaces.showPeopleInSpace": {
@@ -1623,6 +1629,18 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|preferences|silent_videos_as_gifs"),
         description: _td("settings|preferences|silent_videos_as_gifs_description"),
+        default: true,
+    },
+    "Haven.autoplayUserAvatars": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|preferences|autoplay_user_avatars"),
+        description: _td("settings|preferences|autoplay_user_avatars_description"),
+        default: true,
+    },
+    "Haven.autoplayRoomAvatars": {
+        supportedLevels: LEVELS_ACCOUNT_SETTINGS,
+        displayName: _td("settings|preferences|autoplay_room_avatars"),
+        description: _td("settings|preferences|autoplay_room_avatars_description"),
         default: true,
     },
     "Haven.groupMedia": {
@@ -1727,7 +1745,7 @@ export const SETTINGS: Settings = {
         supportedLevels: LEVELS_ACCOUNT_SETTINGS,
         displayName: _td("settings|social|open_rooms_as_social"),
         description: _td("settings|social|open_rooms_as_social_description"),
-        default: false,
+        default: true,
     },
     // Haven: where a matrix.to or matrix: link to a profile, group or one of their posts opens - see
     // permalinkRouting.ts's tryRouteSocialRoom.

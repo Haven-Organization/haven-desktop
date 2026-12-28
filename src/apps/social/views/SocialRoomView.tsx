@@ -82,7 +82,7 @@ import {
     firstUnreadIndex,
     isListedEvent,
     isShownReply,
-    isThreadReply,
+    isReply,
     isUnread,
     getMediaItems,
     hasUnread,
@@ -118,6 +118,7 @@ import {
     removeRoomBanner,
 } from "../utils/social-actions";
 import { useComposerPermission } from "../utils/postSender";
+import { useAutoFocusComposer } from "../utils/useAutoFocusComposer";
 import { processSlashCommand } from "../utils/socialSlashCommands";
 import { peekPendingFocusEvent } from "../utils/pendingFocusEvent";
 import { type PostAttachmentFile } from "../utils/stagedSticker";
@@ -185,6 +186,9 @@ interface Props {
     /** Told which tab shows (Posts, Posts & Replies or Media): when it opens, and on each change.
      *  SocialRoomPage marks only what the tab shows as read. */
     onTabChange?: (tab: RoomTab) => void;
+    /** Puts the cursor in the post composer when the page opens, as a chat room does with its
+     *  message box. Set by SocialRoomPage (a Social page opened from the room list). */
+    autoFocusComposer?: boolean;
 }
 
 const TABS: { id: RoomTab; label: string }[] = [
@@ -235,7 +239,7 @@ function buildPostData(
             // transparently substitutes the target event's displayed body with the latest edit, so
             // showing the raw edit event too would just duplicate that same content. isListedEvent
             // leaves those out, along with reactions and the room's chat.
-            .filter((e) => isListedEvent(room, e) && (!isThreadReply(e) || !!showReply?.(e)))
+            .filter((e) => isListedEvent(room, e) && (!isReply(e) || !!showReply?.(e)))
             .map((event) => {
                 const eid = event.getId()!;
                 // Read my own like/repost state via the room's own relations aggregation
@@ -287,6 +291,7 @@ export function SocialRoomView({
     focusEventToken,
     initialScrollRestore,
     onTabChange,
+    autoFocusComposer = false,
 }: Props): JSX.Element {
     const client = useMatrixClientContext();
     const myUserId = client.getUserId() ?? "";
@@ -681,7 +686,7 @@ export function SocialRoomView({
             postsUnread ||
             hasUnread(
                 room,
-                allEvents.filter((e) => isThreadReply(e) && isListedEvent(room, e) && isShownReply(e, replyOwner)),
+                allEvents.filter((e) => isReply(e) && isListedEvent(room, e) && isShownReply(e, replyOwner)),
                 myUserId,
             ),
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1017,6 +1022,8 @@ export function SocialRoomView({
         observer.observe(target);
         return () => observer.disconnect();
     }, [canPost, scrollContainerRef, threadEvent]);
+
+    useAutoFocusComposer(autoFocusComposer, canPost, !!threadEvent, textareaRef);
 
     // The bar shows the room's name, banner and topic once the page's own header has scrolled
     // under it (SocialRoomBar), like a room's header.
@@ -1561,6 +1568,12 @@ export function SocialRoomView({
                                                 onOpenUserPanel,
                                                 onNavigateToProfile,
                                                 onRoomClick,
+                                                onOpenPost: (e, r) => {
+                                                    savedRoomScrollTop.current =
+                                                        scrollContainerRef?.current?.scrollTop ?? null;
+                                                    setThreadEvent(e);
+                                                    setThreadRoom(r);
+                                                },
                                             },
                                             i,
                                             tile,

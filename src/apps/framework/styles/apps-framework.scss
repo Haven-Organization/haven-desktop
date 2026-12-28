@@ -1194,6 +1194,13 @@
 }
 
 // Multiple accounts: Settings > Account > Manage Accounts (multiAccount/MultiAccountSettings.tsx)
+// Wide enough for the whole "Secondary Sync Method" label, which a select only as wide as its
+// options cut off.
+.haven_MultiAccount_syncMethod {
+    width: fit-content;
+    min-width: 240px;
+}
+
 .haven_ManageAccounts_backBar {
     margin-bottom: var(--cpd-space-2x);
 }

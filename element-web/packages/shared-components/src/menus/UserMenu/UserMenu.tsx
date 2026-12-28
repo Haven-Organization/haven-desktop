@@ -6,7 +6,7 @@
  */
 
 import React, { type JSX, type ReactNode } from "react";
-import { Avatar, Button, Link, Menu, MenuItem, Separator, Text } from "@vector-im/compound-web";
+import { Button, Link, Menu, MenuItem, Separator, Text } from "@vector-im/compound-web";
 import {
     DevicesIcon,
     HomeIcon,
@@ -20,6 +20,7 @@ import { useViewModel, type ViewModel } from "../../core/viewmodel";
 import { useI18n } from "../../core/i18n/i18nContext";
 import { type UserStatus } from "../../core/userStatus";
 import { SetStatusView, type SetStatusViewModel } from "../../status/SetStatusView";
+import { AnimatedAvatar } from "../../core/AnimatedAvatar/AnimatedAvatar";
 
 export interface UserMenuViewSnapshot {
     /**
@@ -152,7 +153,7 @@ export function UserMenuView({ vm, className }: UserMenuViewProps): JSX.Element 
     const trigger = (
         <button className={styles.triggerButton} aria-label={_t("menus|user_menu|title")} type="button">
             <div className={styles.avatarWrapper}>
-                <Avatar
+                <AnimatedAvatar
                     id={userId}
                     name={displayName}
                     type="round"
@@ -184,7 +185,9 @@ export function UserMenuView({ vm, className }: UserMenuViewProps): JSX.Element 
                 className={styles.container}
             >
                 <section className={classNames(styles.profile, styles.profilePrimary)}>
-                    {showAvatar && <Avatar id={userId} name={displayName} type="round" size="64px" src={avatarUrl} />}
+                    {showAvatar && (
+                        <AnimatedAvatar id={userId} name={displayName} type="round" size="64px" src={avatarUrl} />
+                    )}
                     <Text
                         className={classNames(styles.displayname, styles.constrainedText)}
                         type="body"

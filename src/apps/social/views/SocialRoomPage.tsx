@@ -30,6 +30,8 @@ import { resolveAndOpenPost } from "../components/SocialEventTile";
 import { clearPendingFocusEvent, setPendingFocusEvent } from "../utils/pendingFocusEvent";
 import { setPendingViewUserId } from "../utils/pendingViewUser";
 import { markPostsRead } from "../utils/markPostsRead";
+import { getActiveAttachmentDropTarget } from "../utils/activeAttachmentTarget";
+import { useWindowFileDrop } from "../utils/useWindowFileDrop";
 import { type RoomTab } from "../utils/roomTabs";
 import { getProfileRoomLink } from "../utils/social-actions";
 import { SocialRoomView } from "./SocialRoomView";
@@ -54,6 +56,9 @@ export function SocialRoomPage({ room, focusEventId }: Props): JSX.Element {
     const { rightPanelStore } = useContext(SDKContext);
     const scrollRef = useRef<HTMLElement>(null);
     const [tab, setTab] = useState<RoomTab>("posts");
+    // A file dropped anywhere on the window goes to the page's composer, as in the Social app.
+    // RoomView leaves out its own drop target for a Social page.
+    const isDraggingFile = useWindowFileDrop();
 
     // SocialRoomView opens the thread of the post left in pendingFocusEvent when it mounts, and
     // again each time focusToken changes. Clear it on each room change, before SocialRoomView's
@@ -175,22 +180,32 @@ export function SocialRoomPage({ room, focusEventId }: Props): JSX.Element {
         [client],
     );
 
+    // The overlay sits beside the scrolling page, not in it, so it stays over the whole view; the
+    // room body around it (mx_RoomView_body, a size container) is what it's placed in.
     return (
-        <main className="social_Content social_RoomPage" ref={scrollRef}>
-            <SocialRoomView
-                key={room.roomId}
-                room={room}
-                onViewUser={viewUser}
-                onOpenUserPanel={openUserPanel}
-                onOpenRoomPanel={openRoomPanel}
-                openPanelPhase={openPhase}
-                notificationsOpen={openPhase === RightPanelPhases.NotificationPanel}
-                onToggleNotifications={() => openRoomPanel(room, RightPanelPhases.NotificationPanel)}
-                onRoomClick={viewRoom}
-                scrollContainerRef={scrollRef}
-                focusEventToken={focusToken}
-                onTabChange={setTab}
-            />
-        </main>
+        <>
+            <main className="social_Content social_RoomPage" ref={scrollRef}>
+                <SocialRoomView
+                    key={room.roomId}
+                    room={room}
+                    onViewUser={viewUser}
+                    onOpenUserPanel={openUserPanel}
+                    onOpenRoomPanel={openRoomPanel}
+                    openPanelPhase={openPhase}
+                    notificationsOpen={openPhase === RightPanelPhases.NotificationPanel}
+                    onToggleNotifications={() => openRoomPanel(room, RightPanelPhases.NotificationPanel)}
+                    onRoomClick={viewRoom}
+                    scrollContainerRef={scrollRef}
+                    focusEventToken={focusToken}
+                    onTabChange={setTab}
+                    autoFocusComposer
+                />
+            </main>
+            {isDraggingFile && getActiveAttachmentDropTarget() && (
+                <div className="social_DropOverlay">
+                    <div className="social_DropOverlay_label">Drop file to attach</div>
+                </div>
+            )}
+        </>
     );
 }

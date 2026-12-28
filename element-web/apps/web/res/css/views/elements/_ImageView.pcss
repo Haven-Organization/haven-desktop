@@ -26,11 +26,26 @@ $button-gap: var(--cpd-space-3x);
 }
 
 .mx_ImageView_main {
+    position: relative;
     display: flex;
     flex-direction: column;
     flex: 1;
     min-width: 0;
     height: 100%;
+}
+
+/* Over the bottom of the image's side; only its contents take clicks, as the panel's do. */
+.mx_ImageView_mainFooter {
+    position: absolute;
+    inset-inline: 0;
+    bottom: var(--cpd-space-6x);
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+
+    > * {
+        pointer-events: initial;
+    }
 }
 
 .mx_ImageView_sidePanel {

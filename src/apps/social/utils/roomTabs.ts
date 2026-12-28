@@ -4,8 +4,9 @@
  * What the Posts, Posts & Replies and Media tabs of a profile or group page show (SocialRoomView),
  * and whether each has something unread for its dot.
  *
- * - Posts: the room's top-level posts.
- * - Posts & Replies: those, plus the replies in the room: a profile's owner's, or anyone's in a group.
+ * - Posts: the room's top-level posts, leaving out replies cross-posted to it.
+ * - Posts & Replies: those, plus the replies in the room: a profile's owner's, or anyone's in a group,
+ *   and the cross-posted ones.
  * - Media: the pictures and videos of everything on Posts & Replies in a group, or only the owner's
  *   on a profile. Reposts are left out, as their pictures are someone else's.
  */
@@ -19,13 +20,29 @@ import {
     isVisual,
 } from "../../framework/gallery/galleryContent";
 import { isSocialChatMessage } from "./socialChat";
-import { isSocialPostEventType, MSC4501_REL_TYPE_REPOST, MSC4501_RELATES_TO_KEY } from "./room-classifier";
+import {
+    isSocialPostEventType,
+    MSC4501_REL_TYPE_REPLY,
+    MSC4501_REL_TYPE_REPOST,
+    MSC4501_RELATES_TO_KEY,
+} from "./room-classifier";
 
 export type RoomTab = "posts" | "replies" | "media";
 
 /** Whether it's a reply in a post's thread. */
 export function isThreadReply(event: MatrixEvent): boolean {
     return event.getWireContent()?.["m.relates_to"]?.rel_type === RelationType.Thread;
+}
+
+/** Whether it's a reply made elsewhere, cross-posted here as a post (MSC4501's social reply). Reads the
+ *  wire content, as an edit doesn't declare the relation again. */
+export function isReplyCrossPost(event: MatrixEvent): boolean {
+    return event.getWireContent()?.[MSC4501_RELATES_TO_KEY]?.rel_type === MSC4501_REL_TYPE_REPLY;
+}
+
+/** Whether it goes on Posts & Replies only: a reply in a thread, or one cross-posted. */
+export function isReply(event: MatrixEvent): boolean {
+    return isThreadReply(event) || isReplyCrossPost(event);
 }
 
 /** Whether it's something the page lists, a post or a reply, rather than a reaction, an edit or chat. */

@@ -6,9 +6,9 @@
  */
 
 import React, { type AriaRole, type JSX, type Ref, useCallback, useEffect, useState } from "react";
-import { Avatar } from "@vector-im/compound-web";
 
 import { type ViewModel, useViewModel } from "../../../core/viewmodel";
+import { AnimatedAvatar } from "../../../core/AnimatedAvatar/AnimatedAvatar";
 
 /**
  * Data provided by the ViewModel to render a room avatar.
@@ -140,7 +140,7 @@ export function RoomAvatarView({ vm, ref }: Readonly<RoomAvatarViewProps>): JSX.
     }
 
     return (
-        <Avatar
+        <AnimatedAvatar
             ref={ref}
             src={src}
             id={idName ?? ""}

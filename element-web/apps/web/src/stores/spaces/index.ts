@@ -29,6 +29,14 @@ export enum MetaSpace {
     Social = "social-space",
 }
 
+/**
+ * Haven: the "Spaces.enabledMetaSpaces" value with the Social space on unless turned off, so an
+ * account that saved its choices before Social was on by default gets it too.
+ */
+export function withMetaSpaceDefaults(value: Partial<Record<MetaSpace, boolean>>): Partial<Record<MetaSpace, boolean>> {
+    return { [MetaSpace.Social]: true, ...value };
+}
+
 export const getMetaSpaceName = (spaceKey: MetaSpace, allRoomsInHome = false): string => {
     switch (spaceKey) {
         case MetaSpace.Home:

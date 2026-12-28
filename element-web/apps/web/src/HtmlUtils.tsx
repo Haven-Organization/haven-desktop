@@ -171,7 +171,19 @@ export const topicSanitizeHtmlParams: HtmlSanitizeOptions = {
         "br",
         "div",
         "span",
+        // Haven: custom emoji only (see transformTags.img below)
+        "img",
     ],
+    transformTags: {
+        ...sanitizeHtmlParams.transformTags,
+        // Haven: bridges put a profile bio's custom emoji in the topic's HTML (m.topic), marked
+        // data-mx-emoticon as in messages, so those go through the same image handling. Any other
+        // image is still not allowed in a topic; it shows as its alt text instead.
+        img: (tagName, attribs) =>
+            "data-mx-emoticon" in attribs
+                ? transformTags.img(tagName, attribs)
+                : { tagName: "span", attribs: {}, text: attribs.alt ?? "" },
+    },
 };
 
 abstract class BaseHighlighter<T extends React.ReactNode> {

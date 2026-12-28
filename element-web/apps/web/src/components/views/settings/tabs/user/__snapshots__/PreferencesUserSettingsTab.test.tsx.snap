@@ -1539,6 +1539,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_container"
                     >
                       <input
+                        checked=""
                         class="_input"
                         disabled=""
                         id="mx_SettingsFlag_q1SIAPqLMVXh"
@@ -1557,8 +1558,14 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_q1SIAPqLMVXh"
                     >
-                      Autoplay GIFs
+                      Show short videos with no sound as GIFs
                     </label>
+                    <span
+                      class="_message _help-message"
+                      id="radix-react-use-id-8"
+                    >
+                      Videos up to 30 seconds long with no sound play on a loop with no controls, like GIFs, and follow Autoplay GIFs.
+                    </span>
                   </div>
                 </div>
                 <div
@@ -1571,7 +1578,6 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_container"
                     >
                       <input
-                        checked=""
                         class="_input"
                         disabled=""
                         id="mx_SettingsFlag_dXFDGgBsKXay"
@@ -1590,14 +1596,8 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_dXFDGgBsKXay"
                     >
-                      Show short videos with no sound as GIFs
+                      Autoplay GIFs
                     </label>
-                    <span
-                      class="_message _help-message"
-                      id="radix-react-use-id-8"
-                    >
-                      Videos up to 30 seconds long with no sound play on a loop with no controls, like GIFs, and follow Autoplay GIFs.
-                    </span>
                   </div>
                 </div>
                 <div
@@ -1661,13 +1661,13 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_8jmzPIlPoBCv"
                     >
-                      Keep videos and music playing in picture in picture when you navigate away
+                      Autoplay user avatars
                     </label>
                     <span
                       class="_message _help-message"
                       id="radix-react-use-id-9"
                     >
-                      When you scroll something you're playing out of view, or go to another room, page or app, it carries on in a small player you can move around.
+                      When off, an animated user avatar plays while you hover over it.
                     </span>
                   </div>
                 </div>
@@ -1700,11 +1700,89 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_enFRaTjdsFou"
                     >
-                      Show pictures and videos sent one after another as a gallery
+                      Autoplay room avatars
                     </label>
                     <span
                       class="_message _help-message"
                       id="radix-react-use-id-10"
+                    >
+                      When off, an animated room avatar plays while you hover over it.
+                    </span>
+                  </div>
+                </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        checked=""
+                        class="_input"
+                        disabled=""
+                        id="mx_SettingsFlag_bfwnd5rz4XNX"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="mx_SettingsFlag_bfwnd5rz4XNX"
+                    >
+                      Keep videos and music playing in picture in picture when you navigate away
+                    </label>
+                    <span
+                      class="_message _help-message"
+                      id="radix-react-use-id-11"
+                    >
+                      When you scroll something you're playing out of view, or go to another room, page or app, it carries on in a small player you can move around.
+                    </span>
+                  </div>
+                </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        checked=""
+                        class="_input"
+                        disabled=""
+                        id="mx_SettingsFlag_gs5uWEzYzZrS"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="mx_SettingsFlag_gs5uWEzYzZrS"
+                    >
+                      Show pictures and videos sent one after another as a gallery
+                    </label>
+                    <span
+                      class="_message _help-message"
+                      id="radix-react-use-id-12"
                     >
                       Only when they have no captions. You can still show them as separate messages from each gallery.
                     </span>
@@ -1744,72 +1822,6 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                         checked=""
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_bfwnd5rz4XNX"
-                        role="switch"
-                        type="checkbox"
-                      />
-                      <div
-                        class="_ui"
-                      />
-                    </div>
-                  </div>
-                  <div
-                    class="_inline-field-body"
-                  >
-                    <label
-                      class="_label"
-                      for="mx_SettingsFlag_bfwnd5rz4XNX"
-                    >
-                      Show typing notifications
-                    </label>
-                  </div>
-                </div>
-                <div
-                  class="_inline-field"
-                >
-                  <div
-                    class="_inline-field-control"
-                  >
-                    <div
-                      class="_container"
-                    >
-                      <input
-                        checked=""
-                        class="_input"
-                        disabled=""
-                        id="mx_SettingsFlag_gs5uWEzYzZrS"
-                        role="switch"
-                        type="checkbox"
-                      />
-                      <div
-                        class="_ui"
-                      />
-                    </div>
-                  </div>
-                  <div
-                    class="_inline-field-body"
-                  >
-                    <label
-                      class="_label"
-                      for="mx_SettingsFlag_gs5uWEzYzZrS"
-                    >
-                      Show a placeholder for removed messages
-                    </label>
-                  </div>
-                </div>
-                <div
-                  class="_inline-field"
-                >
-                  <div
-                    class="_inline-field-control"
-                  >
-                    <div
-                      class="_container"
-                    >
-                      <input
-                        checked=""
-                        class="_input"
-                        disabled=""
                         id="mx_SettingsFlag_qWg7OgID1yRR"
                         role="switch"
                         type="checkbox"
@@ -1826,7 +1838,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_qWg7OgID1yRR"
                     >
-                      Show read receipts sent by other users
+                      Show typing notifications
                     </label>
                   </div>
                 </div>
@@ -1859,7 +1871,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_pOPewl7rtMbV"
                     >
-                      Show join/leave messages (invites/removes/bans unaffected)
+                      Show a placeholder for removed messages
                     </label>
                   </div>
                 </div>
@@ -1892,7 +1904,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_cmt3PZSyNp3v"
                     >
-                      Show display name changes
+                      Show read receipts sent by other users
                     </label>
                   </div>
                 </div>
@@ -1925,7 +1937,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_dJJz3lHUv9XX"
                     >
-                      Show chat effects (animations when receiving e.g. confetti)
+                      Show join/leave messages (invites/removes/bans unaffected)
                     </label>
                   </div>
                 </div>
@@ -1958,7 +1970,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_SBSSOZDRlzlA"
                     >
-                      Show profile picture changes
+                      Show display name changes
                     </label>
                   </div>
                 </div>
@@ -1991,7 +2003,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_FLEpLCb0jpp6"
                     >
-                      Show avatars in user, room and event mentions
+                      Show chat effects (animations when receiving e.g. confetti)
                     </label>
                   </div>
                 </div>
@@ -2024,7 +2036,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_NQFWldEwbV3q"
                     >
-                      Enable big emoji in chat
+                      Show profile picture changes
                     </label>
                   </div>
                 </div>
@@ -2057,7 +2069,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_5ZjibYJT2HFm"
                     >
-                      Jump to the bottom of the timeline when you send a message
+                      Show avatars in user, room and event mentions
                     </label>
                   </div>
                 </div>
@@ -2090,7 +2102,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       class="_label"
                       for="mx_SettingsFlag_mTnTitfNlxc2"
                     >
-                      Show current profile picture and name for users in message history
+                      Enable big emoji in chat
                     </label>
                   </div>
                 </div>
@@ -2122,6 +2134,72 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                     <label
                       class="_label"
                       for="mx_SettingsFlag_XGIAmbtYRSKz"
+                    >
+                      Jump to the bottom of the timeline when you send a message
+                    </label>
+                  </div>
+                </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        checked=""
+                        class="_input"
+                        disabled=""
+                        id="mx_SettingsFlag_EmvBNjMo1M5u"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="mx_SettingsFlag_EmvBNjMo1M5u"
+                    >
+                      Show current profile picture and name for users in message history
+                    </label>
+                  </div>
+                </div>
+                <div
+                  class="_inline-field"
+                >
+                  <div
+                    class="_inline-field-control"
+                  >
+                    <div
+                      class="_container"
+                    >
+                      <input
+                        checked=""
+                        class="_input"
+                        disabled=""
+                        id="mx_SettingsFlag_Y94bcWLNuG9Y"
+                        role="switch"
+                        type="checkbox"
+                      />
+                      <div
+                        class="_ui"
+                      />
+                    </div>
+                  </div>
+                  <div
+                    class="_inline-field-body"
+                  >
+                    <label
+                      class="_label"
+                      for="mx_SettingsFlag_Y94bcWLNuG9Y"
                     >
                       Show pinned messages banner
                     </label>
@@ -2159,7 +2237,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                     >
                       <input
                         class="_input"
-                        id="react-use-id-11"
+                        id="react-use-id-13"
                         role="switch"
                         type="checkbox"
                       />
@@ -2173,7 +2251,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="react-use-id-11"
+                      for="react-use-id-13"
                     >
                       Hide avatars of room and inviter
                     </label>
@@ -2187,13 +2265,13 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                 >
                   <label
                     class="_label"
-                    for="radix-react-use-id-12"
+                    for="radix-react-use-id-14"
                   >
                     Show media in timeline
                   </label>
                   <span
                     class="_message _help-message mx_MediaPreviewAccountSetting_RadioHelp"
-                    id="radix-react-use-id-13"
+                    id="radix-react-use-id-15"
                   >
                     Hidden media can always be shown by selecting it
                   </span>
@@ -2306,7 +2384,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                         checked=""
                         class="_input"
                         disabled=""
-                        id="react-use-id-14"
+                        id="react-use-id-16"
                         role="switch"
                         type="checkbox"
                       />
@@ -2320,13 +2398,13 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="react-use-id-14"
+                      for="react-use-id-16"
                     >
                       Allow users to invite you to rooms
                     </label>
                     <span
                       class="_message _help-message"
-                      id="radix-react-use-id-15"
+                      id="radix-react-use-id-17"
                     >
                       Your account provider does not offer this feature.
                     </span>
@@ -2371,7 +2449,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                       <input
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_EmvBNjMo1M5u"
+                        id="mx_SettingsFlag_MLlWoiX0WYpG"
                         role="switch"
                         type="checkbox"
                       />
@@ -2385,7 +2463,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="mx_SettingsFlag_EmvBNjMo1M5u"
+                      for="mx_SettingsFlag_MLlWoiX0WYpG"
                     >
                       Show NSFW content
                     </label>
@@ -2425,7 +2503,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                         checked=""
                         class="_input"
                         disabled=""
-                        id="mx_SettingsFlag_Y94bcWLNuG9Y"
+                        id="mx_SettingsFlag_pq8kkSDQsew1"
                         role="switch"
                         type="checkbox"
                       />
@@ -2439,7 +2517,7 @@ exports[`PreferencesUserSettingsTab > should render 1`] = `
                   >
                     <label
                       class="_label"
-                      for="mx_SettingsFlag_Y94bcWLNuG9Y"
+                      for="mx_SettingsFlag_pq8kkSDQsew1"
                     >
                       Prompt before sending invites to potentially invalid matrix IDs
                     </label>

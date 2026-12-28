@@ -375,6 +375,7 @@ describe("RoomListHeaderViewModel", () => {
             expect(dispatchSpy).toHaveBeenCalledWith({
                 action: Action.ViewRoom,
                 room_id: "!space:server",
+                forceTimeline: false,
                 metricsTrigger: undefined,
             });
         });

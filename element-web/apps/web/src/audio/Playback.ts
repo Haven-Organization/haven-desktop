@@ -140,14 +140,21 @@ export class Playback extends EventEmitter implements IDestroyable, PlaybackInte
         }
     }
 
-    public async prepare(): Promise<void> {
+    /** Haven: the decoding under way, which play() waits for. */
+    private preparing?: Promise<void>;
+
+    public prepare(): Promise<void> {
         // don't attempt to decode the media again
         // AudioContext.decodeAudioData detaches the array buffer `this.buf`
         // meaning it cannot be re-read
-        if (this.state !== PlaybackState.Decoding) {
-            return;
-        }
+        // Haven: a call while it's decoding gets the same promise, rather than one that resolves at once.
+        if (this.preparing) return this.preparing;
+        if (this.state !== PlaybackState.Decoding) return Promise.resolve();
+        this.preparing = this.decode();
+        return this.preparing;
+    }
 
+    private async decode(): Promise<void> {
         this.state = PlaybackState.Preparing;
 
         // The point where we use an audio element is fairly arbitrary, though we don't want
@@ -210,6 +217,11 @@ export class Playback extends EventEmitter implements IDestroyable, PlaybackInte
     };
 
     public async play(): Promise<void> {
+        // Haven: pressed while the file is still decoding (the player only greys out its button before
+        // that starts), wait for it. Otherwise no source is started, but the clock runs, and the
+        // decoding then finishing sets the state back to Stopped: time going by with no sound.
+        if (this.state === PlaybackState.Decoding || this.state === PlaybackState.Preparing) await this.prepare();
+
         // We can't restart a buffer source, so we need to create a new one if we hit the end
         if (this.state === PlaybackState.Stopped) {
             this.disconnectSource();

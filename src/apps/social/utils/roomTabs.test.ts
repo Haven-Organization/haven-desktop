@@ -2,8 +2,17 @@
 import { describe, expect, it } from "vitest";
 import { MatrixEvent, type Room } from "matrix-js-sdk/src/matrix";
 
-import { firstUnreadIndex, getMediaItems, hasUnread, isListedEvent, isShownReply, isThreadReply } from "./roomTabs";
-import { MSC4501_REL_TYPE_REPOST, MSC4501_RELATES_TO_KEY } from "./room-classifier";
+import {
+    firstUnreadIndex,
+    getMediaItems,
+    hasUnread,
+    isListedEvent,
+    isReply,
+    isReplyCrossPost,
+    isShownReply,
+    isThreadReply,
+} from "./roomTabs";
+import { MSC4501_REL_TYPE_REPLY, MSC4501_REL_TYPE_REPOST, MSC4501_RELATES_TO_KEY } from "./room-classifier";
 
 const owner = "@owner:example.org";
 const other = "@other:example.org";
@@ -39,6 +48,16 @@ describe("roomTabs", () => {
             content: { "m.relates_to": { rel_type: "m.annotation", event_id: "$x", key: "👍" } },
         });
         expect(isListedEvent(room, reaction)).toBe(false);
+    });
+
+    it("counts a cross-posted reply as a reply, not a post", () => {
+        const crossPost = text(owner, { [MSC4501_RELATES_TO_KEY]: { rel_type: MSC4501_REL_TYPE_REPLY } });
+        const repost = text(owner, { [MSC4501_RELATES_TO_KEY]: { rel_type: MSC4501_REL_TYPE_REPOST } });
+        expect(isReplyCrossPost(crossPost)).toBe(true);
+        expect(isReply(crossPost)).toBe(true);
+        expect(isReply(text(owner, inThread))).toBe(true);
+        expect(isReply(repost)).toBe(false);
+        expect(isReply(text(owner))).toBe(false);
     });
 
     it("shows only the owner's replies on a profile, and anyone's in a group", () => {

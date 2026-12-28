@@ -44,6 +44,7 @@ import {
     UPDATE_HOME_BEHAVIOUR,
     UPDATE_INVITED_SPACES,
     UPDATE_SELECTED_SPACE,
+    withMetaSpaceDefaults,
     UPDATE_SUGGESTED_ROOMS,
     UPDATE_TOP_LEVEL_SPACES,
 } from ".";
@@ -159,6 +160,8 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
     // The following properties are set by onReady as they live in account_data
     private _allRoomsInHome = false;
     private _enabledMetaSpaces: MetaSpace[] = [];
+    // Haven: whether the Social space shows, which it does once the user is in a profile or group.
+    private socialShown = false;
     private _storeReadyDeferred = Promise.withResolvers<void>();
 
     public constructor(
@@ -199,8 +202,10 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
         return Array.from(this._invitedSpaces);
     }
 
+    /** Haven: the meta spaces turned on, less the Social space until the user is in a profile or group. */
     public get enabledMetaSpaces(): MetaSpace[] {
-        return this._enabledMetaSpaces;
+        if (this.socialShown) return this._enabledMetaSpaces;
+        return this._enabledMetaSpaces.filter((space) => space !== MetaSpace.Social);
     }
 
     public get spacePanelSpaces(): Room[] {
@@ -670,7 +675,8 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
 
     private rebuildMetaSpaces = (visibleRooms: Room[]): void => {
         if (!this.matrixClient) return;
-        const enabledMetaSpaces = new Set(this.enabledMetaSpaces);
+        // Haven: those turned on, the Social space included, which this works out whether to show.
+        const enabledMetaSpaces = new Set(this._enabledMetaSpaces);
 
         if (enabledMetaSpaces.has(MetaSpace.Home)) {
             this.rebuildHomeSpace(visibleRooms);
@@ -703,6 +709,12 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
             this.roomIdsBySpace.set(MetaSpace.Social, new Set(social.map((r) => r.roomId)));
         } else {
             this.roomIdsBySpace.delete(MetaSpace.Social);
+        }
+        const socialShown = !!this.roomIdsBySpace.get(MetaSpace.Social)?.size;
+        if (socialShown !== this.socialShown) {
+            this.socialShown = socialShown;
+            this.emit(UPDATE_TOP_LEVEL_SPACES, this.spacePanelSpaces, this.enabledMetaSpaces);
+            if (!socialShown && this.activeSpace === MetaSpace.Social) this.goToFirstSpace(true);
         }
 
         if (isMetaSpace(this.activeSpace)) {
@@ -1216,7 +1228,7 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
         this.matrixClient.on(ClientEvent.AccountData, this.onAccountData);
 
         const oldMetaSpaces = this._enabledMetaSpaces;
-        const enabledMetaSpaces = SettingsStore.getValue("Spaces.enabledMetaSpaces");
+        const enabledMetaSpaces = withMetaSpaceDefaults(SettingsStore.getValue("Spaces.enabledMetaSpaces"));
         this._enabledMetaSpaces = this.metaSpaceOrder.filter((k) => enabledMetaSpaces[k]);
 
         this._allRoomsInHome = SettingsStore.getValue("Spaces.allRoomsInHome");
@@ -1234,7 +1246,9 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
         const valid =
             lastSpaceId &&
             (ModuleApi.instance.extras.spacePanelItems.has(lastSpaceId) ||
-                (!isMetaSpace(lastSpaceId) ? this.matrixClient.getRoom(lastSpaceId) : enabledMetaSpaces[lastSpaceId]));
+                (!isMetaSpace(lastSpaceId)
+                    ? this.matrixClient.getRoom(lastSpaceId)
+                    : this.enabledMetaSpaces.includes(lastSpaceId)));
         if (valid) {
             // don't context switch here as it may break permalinks
             this.setActiveSpace(lastSpaceId, false);
@@ -1333,7 +1347,7 @@ export default class SpaceStore extends AsyncStoreWithClient<EmptyObject> {
                     }
 
                     case "Spaces.enabledMetaSpaces": {
-                        const newValue = SettingsStore.getValue("Spaces.enabledMetaSpaces");
+                        const newValue = withMetaSpaceDefaults(SettingsStore.getValue("Spaces.enabledMetaSpaces"));
                         const enabledMetaSpaces = this.metaSpaceOrder.filter((k) => newValue[k]);
                         if (arrayHasDiff(this._enabledMetaSpaces, enabledMetaSpaces)) {
                             const hadPeopleOrHomeEnabled = this.enabledMetaSpaces.some((s) => {

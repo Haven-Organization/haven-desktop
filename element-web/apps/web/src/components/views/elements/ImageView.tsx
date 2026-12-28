@@ -101,6 +101,9 @@ interface IProps {
 
     /** Haven: shown down the right side, beside the image and its toolbar (Social's Media tab puts the post's thread there). */
     sidePanel?: ReactNode;
+
+    /** Haven: shown at the bottom of the image's side when there's a side panel (Social's "Go to post"). */
+    mainFooter?: ReactNode;
 }
 
 interface IState {
@@ -701,6 +704,9 @@ export default class ImageView extends React.Component<IProps, IState> {
                     <>
                         <div className="mx_ImageView_main">
                             {this.renderMain(info, title, image, contextMenuButton)}
+                            {this.props.mainFooter && (
+                                <div className="mx_ImageView_mainFooter">{this.props.mainFooter}</div>
+                            )}
                         </div>
                         <aside className="mx_ImageView_sidePanel">{this.props.sidePanel}</aside>
                     </>
