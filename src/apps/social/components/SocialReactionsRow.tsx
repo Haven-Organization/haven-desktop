@@ -154,7 +154,7 @@ export function SocialReactionsRow({
     const items = useMemo((): JSX.Element[] | undefined => {
         // Haven: with the reactions the post's bridge counted on its source network. Clicking one
         // that's only been seen there reacts with it on Matrix.
-        const mappedItems = pillTallies(reactionGroups, externalCounts).map(({ content, events, count }) => {
+        const mappedItems = pillTallies(reactionGroups, externalCounts).map(({ content, events, count, shortcode }) => {
             const myReactionEvent = myReactions?.find((reactionEvent) => {
                 if (reactionEvent.isRedacted()) {
                     return false;
@@ -177,6 +177,8 @@ export function SocialReactionsRow({
                     // upstream ReactionsRowAdapter's own identical prop for the pattern this
                     // mirrors.
                     reactions={reactions}
+                    // Haven: the name of a custom emoji only the bridge counted, sent when clicked.
+                    shortcode={shortcode}
                 />
             );
         });

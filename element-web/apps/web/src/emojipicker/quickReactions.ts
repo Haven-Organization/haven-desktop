@@ -31,7 +31,7 @@ import {
     type RoomImagePack,
 } from "../utils/ImagePacks";
 import { type CustomEmojiChoice, isCustomEmoji, makeCustomEmoji } from "../components/views/emojipicker/customEmoji";
-import { REACTION_SHORTCODE_KEY } from "../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
+import { reactionShortcodeFields } from "../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
 import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacks } from "../utils/imageSourcePacks";
 import { applySkinTone, type EmojiSkinTone, stripSkinTone } from "@element-hq/web-shared-components";
 
@@ -248,7 +248,7 @@ export function toggleQuickReaction(
                 ? buildImageSourcePacks(custom.mxcUrl, sourceRoom, custom.pack.stateKey, custom.shortcode, roomId)
                 : {};
         extra = {
-            ...(shortcode ? { [REACTION_SHORTCODE_KEY.name]: `:${shortcode}:` } : {}),
+            ...reactionShortcodeFields(shortcode),
             ...(Object.keys(sourcePacks).length ? { [IMAGE_SOURCE_PACKS_KEY]: sourcePacks } : {}),
         };
         recentImages.add("emoticon", slot.key);

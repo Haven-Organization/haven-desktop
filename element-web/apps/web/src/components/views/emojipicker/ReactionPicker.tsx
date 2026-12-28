@@ -16,7 +16,7 @@ import dis from "../../../dispatcher/dispatcher";
 import { Action } from "../../../dispatcher/actions";
 import RoomContext from "../../../contexts/RoomContext";
 import { type FocusComposerPayload } from "../../../dispatcher/payloads/FocusComposerPayload";
-import { REACTION_SHORTCODE_KEY } from "../../../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
+import { reactionShortcodeFields } from "../../../viewmodels/room/timeline/event-tile/reactions/reactionShortcode";
 import { IMAGE_SOURCE_PACKS_KEY, buildImageSourcePacks } from "../../../utils/imageSourcePacks";
 import { HavenEmojiPicker } from "../../../emojipicker/HavenEmojiPicker";
 import { EmojiPickerWithRecents } from "../../../emojipicker/EmojiPickerWithRecents";
@@ -107,8 +107,8 @@ class ReactionPicker extends React.Component<IProps, IState> {
         // Haven: a custom emoji reaction's `key` is its mxc:// URL, not its shortcode text - this
         // is the same convention MSC4459/MSC4027 use and that ReactionsRowButtonViewModel.ts (see
         // its own `content.startsWith("mxc://")` check) already expects on the *render* side. The
-        // human-readable shortcode still travels along for tooltips/aria-labels, under
-        // REACTION_SHORTCODE_KEY (com.beeper.reaction.shortcode).
+        // human-readable shortcode still travels along for tooltips/aria-labels, under both
+        // "shortcode" and "com.beeper.reaction.shortcode" (reactionShortcodeFields).
         const key = custom ? custom.mxcUrl : reaction;
         const myReactions = this.getReactions();
         if (myReactions.hasOwnProperty(key)) {
@@ -144,7 +144,7 @@ class ReactionPicker extends React.Component<IProps, IState> {
                     event_id: this.props.mxEvent.getId()!,
                     key,
                 },
-                ...(custom ? { [REACTION_SHORTCODE_KEY.name]: `:${custom.shortcode}:` } : {}),
+                ...reactionShortcodeFields(custom?.shortcode),
                 ...(Object.keys(imageSourcePacks).length > 0 ? { [IMAGE_SOURCE_PACKS_KEY]: imageSourcePacks } : {}),
             };
             // eslint-disable-next-line @typescript-eslint/no-explicit-any

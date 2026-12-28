@@ -20,7 +20,7 @@ import dis from "../../../../../dispatcher/dispatcher";
 import Modal from "../../../../../Modal";
 import ReactionsDialog from "../../../../../components/views/dialogs/ReactionsDialog";
 import { ReactionsRowButtonTooltipViewModel } from "./ReactionsRowButtonTooltipViewModel";
-import { REACTION_SHORTCODE_KEY } from "./reactionShortcode";
+import { REACTION_SHORTCODE_KEY, reactionShortcodeFields } from "./reactionShortcode";
 
 export interface ReactionsRowButtonViewModelProps {
     /**
@@ -64,6 +64,11 @@ export interface ReactionsRowButtonViewModelProps {
      * onContextMenu) with the rest of the event's reaction groups, not just this button's own.
      */
     reactions?: Relations | null;
+    /**
+     * Haven: a custom emoji's ":shortcode:" for a reaction no Matrix event names yet (one only a
+     * post's bridge counted), sent along when clicking reacts with it.
+     */
+    shortcode?: string;
 }
 
 export class ReactionsRowButtonViewModel
@@ -227,6 +232,10 @@ export class ReactionsRowButtonViewModel
         this.snapshot.merge({ isDisabled: !!disabled });
     }
 
+    public setShortcode(shortcode?: string): void {
+        this.props = { ...this.props, shortcode };
+    }
+
     public setReactions(reactions?: Relations | null): void {
         this.props = { ...this.props, reactions };
     }
@@ -247,6 +256,16 @@ export class ReactionsRowButtonViewModel
         this.snapshot.merge({ imageSrc: ReactionsRowButtonViewModel.getImageSrc(this.props, hoveredOrFocused) });
     };
 
+    /** The custom emoji's name: the one given, or the first a reaction event carries. */
+    private getShortcode(): string | undefined {
+        if (this.props.shortcode) return this.props.shortcode;
+        for (const event of this.props.reactionEvents) {
+            const shortcode = REACTION_SHORTCODE_KEY.findIn<unknown>(event.getContent());
+            if (typeof shortcode === "string" && shortcode) return shortcode;
+        }
+        return undefined;
+    }
+
     public onClick = (): void => {
         const { client, mxEvent, myReactionEvent, content, disabled } = this.props;
         if (disabled) return;
@@ -262,6 +281,9 @@ export class ReactionsRowButtonViewModel
                 event_id: mxEvent.getId()!,
                 key: content,
             },
+            // Haven: a custom emoji goes out with its name, as when it's picked from a pack, for the
+            // clients and bridges that show or need it (MSC4027).
+            ...(content.startsWith("mxc://") ? reactionShortcodeFields(this.getShortcode()) : {}),
         });
         dis.dispatch({ action: "message_sent" });
     };

@@ -45,6 +45,8 @@ export interface ReactionsRowButtonAdapterProps {
     disabled?: boolean;
     /** Enables rendering custom reaction images. */
     customReactionImagesEnabled?: boolean;
+    /** Haven: a custom emoji's ":shortcode:" when no reaction event names it (see the view model). */
+    shortcode?: string;
 }
 
 /**
@@ -65,6 +67,7 @@ export function ReactionsRowButtonAdapter(props: Readonly<ReactionsRowButtonAdap
                 disabled: props.disabled,
                 customReactionImagesEnabled: props.customReactionImagesEnabled,
                 reactions: props.reactions,
+                shortcode: props.shortcode,
             }),
     );
 
@@ -75,6 +78,10 @@ export function ReactionsRowButtonAdapter(props: Readonly<ReactionsRowButtonAdap
     useEffect(() => {
         vm.setReactions(props.reactions);
     }, [props.reactions, vm]);
+
+    useEffect(() => {
+        vm.setShortcode(props.shortcode);
+    }, [props.shortcode, vm]);
 
     useEffect(() => {
         vm.setCount(props.count);

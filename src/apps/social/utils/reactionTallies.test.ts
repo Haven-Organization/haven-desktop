@@ -54,6 +54,12 @@ describe("getReactionTallies", () => {
         expect(tally).toEqual({ content: COPY, events: [], count: 2, tallied: 2, shortcode: ":bsob:" });
     });
 
+    it("names a custom emoji the bridge counted, even when Matrix's reactions to it don't", () => {
+        const unnamed = { content: COPY, events: [reaction(ME)] };
+        const [tally] = getReactionTallies([unnamed], counts({ reactions: [{ key: ":3:", count: 2, mxc: COPY }] }));
+        expect(tally.shortcode).toBe(":3:");
+    });
+
     it("includes likes and reposts only when asked to", () => {
         const groups = [{ content: "👍🏽", events: [reaction(ME)] }];
         const fields = counts({ likes: 2, reposts: 1, reactions: [{ key: "👍", count: 0 }] });

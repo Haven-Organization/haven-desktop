@@ -256,6 +256,41 @@ describe("ReactionsRowButtonViewModel", () => {
         expect(dis.dispatch).toHaveBeenCalledWith({ action: "message_sent" });
     });
 
+    // Haven: a custom emoji goes out named (MSC4027), whichever way the pill got its name.
+    describe("custom emoji shortcode", () => {
+        const MXC = "mxc://example.org/three";
+        const sentContent = (): Record<string, unknown> =>
+            vi.mocked(client.sendEvent).mock.calls[0][2] as unknown as Record<string, unknown>;
+
+        it("sends the name it was given, under both fields", () => {
+            const vm = tearDownAfterTest(
+                new ReactionsRowButtonViewModel(createProps({ content: MXC, reactionEvents: [], shortcode: ":3:" })),
+            );
+            vm.onClick();
+            expect(sentContent()).toMatchObject({
+                "shortcode": ":3:",
+                "com.beeper.reaction.shortcode": ":3:",
+            });
+        });
+
+        it("takes the name from a reaction event that has one", () => {
+            const unnamed = createReactionEvent("@alice:example.org", MXC);
+            const named = createReactionEvent("@bob:example.org", MXC);
+            named.getContent()["com.beeper.reaction.shortcode"] = "3";
+            const vm = tearDownAfterTest(
+                new ReactionsRowButtonViewModel(createProps({ content: MXC, reactionEvents: [unnamed, named] })),
+            );
+            vm.onClick();
+            expect(sentContent()).toMatchObject({ "shortcode": ":3:", "com.beeper.reaction.shortcode": ":3:" });
+        });
+
+        it("sends no name for an ordinary emoji", () => {
+            const vm = tearDownAfterTest(new ReactionsRowButtonViewModel(createProps({ shortcode: ":thumbsup:" })));
+            vm.onClick();
+            expect(sentContent()).not.toHaveProperty("shortcode");
+        });
+    });
+
     it("does nothing on click when disabled", () => {
         const vm = tearDownAfterTest(new ReactionsRowButtonViewModel(createProps({ disabled: true })));
 

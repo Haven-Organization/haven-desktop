@@ -58,6 +58,8 @@ See [docs/features.md](docs/features.md) for the full list of what Haven adds to
 - **Debian:** Grab the latest `.deb` from [Releases](https://github.com/Haven-Organization/haven-desktop/releases)
   and install it using `sudo apt install ./Haven-linux-x64.deb`
 - **Windows:** Grab the latest `.exe` from [Releases](https://github.com/Haven-Organization/haven-desktop/releases) and run it to install.
+- **macOS:** Grab `Haven-macos-universal.dmg` from [Releases](https://github.com/Haven-Organization/haven-desktop/releases). It isn't
+  signed by Apple yet, so see [docs/macos.md](docs/macos.md) for how to allow it to run.
 - **Docker (web version):** `docker run -p 8080:80 ghcr.io/haven-organization/haven-web`, see
   [docs/docker.md](docs/docker.md)
 

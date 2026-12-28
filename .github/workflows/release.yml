@@ -6,10 +6,11 @@ name: Release build
 #   - Linux x64 and arm64: AppImage (with its .zsync for delta updates), .deb and .pacman
 #   - Flatpak bundles for x86_64 and aarch64
 #   - Windows x64 and arm64 installers, code signed by SignPath once it's set up
+#   - a macOS universal DMG (Apple Silicon and Intel), unsigned: see docs/macos.md for running it
 #   - the Docker image of the web app, for x64 and arm64 (see docs/docker.md)
 #
-# The files' names have no version in them (Haven-linux-x64.AppImage, Haven-windows-x64-setup.exe
-# and so on), so the website can link to releases/latest/download/<name> and never change.
+# The files' names have no version in them (Haven-linux-x64.AppImage, Haven-windows-x64-setup.exe,
+# Haven-macos-universal.dmg and so on), so the website can link to releases/latest/download/<name> and never change.
 #
 # Pushing a haven-v* tag only builds the files: a web-only version bump is a tag with no release.
 # The Docker image is the exception: it's published to GitHub's registry for every haven-vX.Y.Z tag
@@ -561,9 +562,95 @@ jobs:
                   if-no-files-found: error
                   retention-days: 30
 
+    macos:
+        name: Build the macOS app (unsigned)
+        needs: webapp
+        # Apple Silicon. One universal app runs on Apple Silicon and Intel Macs alike.
+        runs-on: macos-26
+        env:
+            VERSION: ${{ needs.webapp.outputs.version }}
+            HAVEN_FULL_VERSION: ${{ needs.webapp.outputs.full-version }}
+            NX_SKIP_NX_CACHE: "true"
+            # Only element-desktop's dependencies are installed, so pnpm mustn't reinstall the workspace before each run.
+            PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: "false"
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: ${{ inputs.ref || github.ref }}
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: element-web/apps/desktop/.node-version
+
+            - name: Enable corepack
+              run: corepack enable
+
+            # The DMG's badged volume icon needs Quartz
+            # (https://github.com/electron-userland/electron-builder/issues/9511#issuecomment-3774092888).
+            - name: Install Quartz for the DMG icon
+              run: sudo pip3 install --break-system-packages pyobjc-framework-Quartz
+
+            # Search's prebuilt module comes in one package per architecture; the universal app needs both.
+            - name: Install the optional packages for both architectures
+              working-directory: element-web
+              run: |
+                  cat >> pnpm-workspace.yaml <<EOF
+
+                  supportedArchitectures:
+                      os: [current]
+                      cpu: [x64, arm64]
+                  EOF
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: webapp-asar
+                  path: element-web/apps/desktop
+
+            - name: Install dependencies
+              working-directory: element-web/apps/desktop
+              run: pnpm install --frozen-lockfile --filter element-desktop
+
+            # No Apple signing credentials are given, so electron-builder.ts builds it unsigned (only ad hoc
+            # signed, which Apple Silicon needs to run it at all) and skips notarization. macOS blocks such
+            # an app the first time it's opened; docs/macos.md says how to allow it.
+            - name: Build the app
+              working-directory: element-web/apps/desktop
+              run: |
+                  pnpm run build --publish never --universal --mac dmg \
+                      -c.dmg.artifactName=Haven-macos-universal.dmg
+
+            - name: Check the native modules
+              working-directory: element-web/apps/desktop
+              run: |
+                  shopt -s globstar nullglob
+                  modules=(dist/mac-universal/*.app/**/*.node)
+                  if [ ${#modules[@]} -eq 0 ]; then
+                      echo "No native modules in the packaged app" >&2
+                      exit 1
+                  fi
+                  file "${modules[@]}"
+                  for arch in x64 arm64; do
+                      printf '%s\n' "${modules[@]}" | grep -q "seshat-darwin-$arch" || { echo "Search (seshat) for $arch is missing" >&2; exit 1; }
+                  done
+
+            - name: Collect the app
+              working-directory: element-web/apps/desktop/dist
+              run: |
+                  test -f Haven-macos-universal.dmg || { echo "No Haven-macos-universal.dmg was built" >&2; ls -l; exit 1; }
+                  mkdir -p ../release
+                  mv Haven-macos-universal.dmg ../release/
+                  ls -l ../release
+
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: haven-macos-universal-${{ needs.webapp.outputs.version }}
+                  path: element-web/apps/desktop/release/
+                  if-no-files-found: error
+                  retention-days: 30
+
     draft-release:
         name: Make the draft release
-        needs: [webapp, linux, flatpak, windows]
+        needs: [webapp, linux, flatpak, windows, macos]
         if: github.event_name == 'workflow_dispatch' && inputs.draft-release
         runs-on: ubuntu-latest
         permissions:
@@ -582,7 +669,7 @@ jobs:
                   fi
                   gh api "repos/$GH_REPO/git/ref/tags/$REF" > /dev/null
 
-            # Every haven-* artifact: the web tarball and the Linux, Flatpak and Windows files.
+            # Every haven-* artifact: the web tarball and the Linux, Flatpak, Windows and macOS files.
             - uses: actions/download-artifact@v4
               with:
                   path: artifacts
@@ -607,6 +694,7 @@ jobs:
                       Haven-linux-arm64.flatpak
                       Haven-windows-x64-setup.exe
                       Haven-windows-arm64-setup.exe
+                      Haven-macos-universal.dmg
                   )
                   for file in "${expected[@]}"; do
                       test -f "$file" || { echo "Missing $file" >&2; exit 1; }
@@ -620,5 +708,18 @@ jobs:
             - name: Make the draft release
               working-directory: artifacts
               run: |
+                  cat > ../notes.md <<'EOF'
+                  Release notes to come.
+
+                  ### macOS
+
+                  `Haven-macos-universal.dmg` runs on Apple Silicon and Intel Macs. It isn't signed or notarized by Apple yet, so macOS blocks it the first time you open it. To allow it after dragging Haven to Applications, run this in Terminal, then open Haven as usual:
+
+                  ```
+                  xattr -dr com.apple.quarantine /Applications/Haven.app
+                  ```
+
+                  See [docs/macos.md](https://github.com/Haven-Organization/haven-desktop/blob/develop/docs/macos.md) for another way, through System Settings, and what this does.
+                  EOF
                   gh release create "$REF" --draft --verify-tag --title "Haven $VERSION" \
-                      --notes "Release notes to come." ./*
+                      --notes-file ../notes.md ./*

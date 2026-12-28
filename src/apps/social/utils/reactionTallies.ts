@@ -19,7 +19,7 @@ export interface ReactionTally {
     count: number;
     /** How many more the bridge counted than Matrix shows. */
     tallied: number;
-    /** A custom emoji's ":shortcode:", for one only the bridge has counted. */
+    /** A custom emoji's ":shortcode:", as the bridge named it when it counted some. */
     shortcode?: string;
 }
 
@@ -98,11 +98,14 @@ export function getReactionTallies(
             const people = new Set(events.map((event) => event.getSender())).size;
             more = Math.max(0, more - (people - countNewerThan(events, counts)));
         }
+        const shortcode = emojiName(ext.key) && `:${emojiName(ext.key)}:`;
         let [tally] = same;
         if (!tally) {
-            const shortcode = emojiName(ext.key) && `:${emojiName(ext.key)}:`;
             tally = { content: ext.mxc ?? ext.key, events: [], count: 0, tallied: 0, shortcode };
             tallies.push(tally);
+        } else if (shortcode && !tally.shortcode && tally.content.startsWith("mxc://")) {
+            // Sent along when the pill is clicked, in case none of the Matrix reactions names it.
+            tally.shortcode = shortcode;
         }
         tally.count += more;
         tally.tallied += more;
