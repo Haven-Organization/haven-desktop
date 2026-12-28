@@ -31,7 +31,7 @@ import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/d
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
 import { type ViewRoomPayload } from "../../../../element-web/apps/web/src/dispatcher/payloads/ViewRoomPayload";
 import { getMyReactions } from "../../../../element-web/apps/web/src/components/views/rooms/EventTile/ReactionsRowAdapter";
-import { stampSocialOrigin } from "../utils/socialHistoryOrigin";
+import { stampSocialOrigin, stampSocialProfileOwner } from "../utils/socialHistoryOrigin";
 import { RightPanelPhases } from "../../../../element-web/apps/web/src/stores/right-panel/RightPanelStorePhases";
 import RoomAvatar from "../../../../element-web/apps/web/src/components/views/avatars/RoomAvatar";
 import FacePile from "../../../../element-web/apps/web/src/components/views/elements/FacePile";
@@ -189,6 +189,9 @@ interface Props {
     /** Puts the cursor in the post composer when the page opens, as a chat room does with its
      *  message box. Set by SocialRoomPage (a Social page opened from the room list). */
     autoFocusComposer?: boolean;
+    /** Keeps the URL bar on this page's Social address ("social/room/..."). Off for SocialRoomPage:
+     *  in the room view the URL stays the room's own, or Back would open the Social app there. */
+    writesUrl?: boolean;
 }
 
 const TABS: { id: RoomTab; label: string }[] = [
@@ -292,6 +295,7 @@ export function SocialRoomView({
     initialScrollRestore,
     onTabChange,
     autoFocusComposer = false,
+    writesUrl = true,
 }: Props): JSX.Element {
     const client = useMatrixClientContext();
     const myUserId = client.getUserId() ?? "";
@@ -432,14 +436,24 @@ export function SocialRoomView({
     // same component.
     useEffect(() => {
         const eventId = threadEvent?.getId();
-        // threadRoom.roomId, not room.roomId - a cross-room repost/reply card click needs the
-        // URL to actually point at the post's real room, not whatever room this view represents.
-        writeSocialScreen(`social/room/${eventId ? threadRoom.roomId : room.roomId}${eventId ? `/${eventId}` : ""}`);
-        // Marks this history entry as "this room's own dedicated page" - see
-        // socialHistoryOrigin.ts's own doc for why a thread viewed here needs to be distinguished
-        // from the same post viewed via FeedPane's own thread panel (identical hash otherwise).
-        stampSocialOrigin("room");
-    }, [room.roomId, threadEvent, threadRoom]);
+        // Haven: not from the room view (SocialRoomPage), where this would leave a history entry that
+        // opens the Social app: Back from the next room landed on this profile in Social instead.
+        if (writesUrl) {
+            // threadRoom.roomId, not room.roomId - a cross-room repost/reply card click needs the
+            // URL to actually point at the post's real room, not whatever room this view represents.
+            writeSocialScreen(
+                `social/room/${eventId ? threadRoom.roomId : room.roomId}${eventId ? `/${eventId}` : ""}`,
+            );
+            // Marks this history entry as "this room's own dedicated page" - see
+            // socialHistoryOrigin.ts's own doc for why a thread viewed here needs to be distinguished
+            // from the same post viewed via FeedPane's own thread panel (identical hash otherwise).
+            stampSocialOrigin("room");
+        }
+        // Haven: so the page can still name its owner when reopened as an account that isn't in it
+        // (see stampSocialProfileOwner). In the room view this marks the room's own entry.
+        const owner = eventId ? undefined : getProfileOwnerUserId(room);
+        if (owner) stampSocialProfileOwner(room.roomId, owner);
+    }, [room, threadEvent, threadRoom, writesUrl]);
 
     // Slash command autocomplete (see SlashCommandAutocomplete.tsx) - selection tracks the
     // textarea's own cursor position, kept in sync via onChange/onSelect/onClick/onKeyUp since a

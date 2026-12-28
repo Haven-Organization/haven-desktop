@@ -29,6 +29,8 @@ export type SocialOrigin = "feed" | "room";
 
 interface SocialHistoryState {
     socialOrigin?: SocialOrigin;
+    /** Haven: whose profile room this entry shows - see stampSocialProfileOwner. */
+    socialProfileOwner?: { roomId: string; userId: string };
 }
 
 let lastPopStateOrigin: SocialOrigin | undefined;
@@ -44,4 +46,23 @@ export function stampSocialOrigin(origin: SocialOrigin): void {
 
 export function getLastPopStateOrigin(): SocialOrigin | undefined {
     return lastPopStateOrigin;
+}
+
+/**
+ * Haven: records on the current history entry whose profile room it shows. A
+ * "social/room/!id" address holds only the room, and reopening it (Back/Forward, or the reload
+ * when switching accounts) as an account that isn't in the room, on a server that isn't either,
+ * only gets the room's public summary, which doesn't name the owner. Without the owner the page
+ * couldn't fetch their profile, so their name showed its custom emoji as plain shortcodes.
+ * history.state survives both Back/Forward and a reload.
+ */
+export function stampSocialProfileOwner(roomId: string, userId: string): void {
+    const current = (history.state as SocialHistoryState | null) ?? {};
+    history.replaceState({ ...current, socialProfileOwner: { roomId, userId } }, "", window.location.href);
+}
+
+/** The owner {@link stampSocialProfileOwner} recorded for `roomId` on the current history entry. */
+export function getStampedProfileOwner(roomId: string): string | undefined {
+    const owner = (history.state as SocialHistoryState | null)?.socialProfileOwner;
+    return owner?.roomId === roomId ? owner.userId : undefined;
 }

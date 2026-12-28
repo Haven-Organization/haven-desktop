@@ -61,7 +61,7 @@ import { socialApp } from "../app";
 import { RightPanelPhases } from "../../../../element-web/apps/web/src/stores/right-panel/RightPanelStorePhases";
 import defaultDispatcher from "../../../../element-web/apps/web/src/dispatcher/dispatcher";
 import { Action } from "../../../../element-web/apps/web/src/dispatcher/actions";
-import { stampSocialOrigin } from "../utils/socialHistoryOrigin";
+import { getStampedProfileOwner, stampSocialOrigin } from "../utils/socialHistoryOrigin";
 import { replyCountFor, gatherRoomEvents, buildDirectReplyCounts } from "../utils/thread-relations";
 import { consumePendingFeedThread } from "../utils/pendingFeedThread";
 import { useDispatcher } from "../../../../element-web/apps/web/src/hooks/useDispatcher";
@@ -754,7 +754,9 @@ function SocialHomeViewInner(): JSX.Element {
                     setNav((prev: SocialNav) => ({
                         section: prev.section,
                         roomPreview: {
-                            userId: "",
+                            // Haven: the address names only the room; its history entry may name
+                            // the owner (see stampSocialProfileOwner).
+                            userId: getStampedProfileOwner(roomId) ?? "",
                             roomId,
                             joinRule: resolution.joinRule,
                             name: resolution.name,

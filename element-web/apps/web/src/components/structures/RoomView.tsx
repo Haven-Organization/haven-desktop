@@ -163,11 +163,20 @@ import { EventPresentationContextProvider } from "../../utils/EventPresentationC
 import { rejectInvite } from "../../../../../../src/apps/framework/inviteRejection";
 import { getSender, maySenderSend, onSendAsChanged } from "../../../../../../src/apps/framework/multiAccount/sendAs";
 import { mayUserSend } from "../../../../../../src/apps/social/utils/socialChat";
-import { OPEN_AS_SOCIAL_SETTING, opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
+import {
+    OPEN_AS_SOCIAL_SETTING,
+    opensAsSocial,
+    socialPreviewFromSummary,
+} from "../../../../../../src/apps/social/utils/openAsSocial";
 
 // Haven: loaded when first needed, as the Social app pulls in a lot.
 const SocialRoomPage = lazy(() =>
     import("../../../../../../src/apps/social/views/SocialRoomPage").then((m) => ({ default: m.SocialRoomPage })),
+);
+const SocialRoomPreviewPage = lazy(() =>
+    import("../../../../../../src/apps/social/views/SocialRoomPreviewPage").then((m) => ({
+        default: m.SocialRoomPreviewPage,
+    })),
 );
 
 const DEBUG = false;
@@ -2362,6 +2371,32 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
         return this.getPermalinkCreatorForRoom();
     }
 
+    /**
+     * Haven: Social's follow page, in place of the knock screen, for a profile or group this
+     * server can't read (not in it, and peeking failed or isn't possible) - see
+     * SocialRoomPreviewPage. Null when the stock view should show.
+     */
+    private renderSocialPreview(): ReactNode {
+        const roomId = this.state.roomId;
+        const summary = this.state.roomSummary;
+        if (!roomId || summary?.room_id !== roomId || this.props.threepidInvite) return null;
+        const preview = socialPreviewFromSummary(summary);
+        if (!preview) return null;
+        return (
+            <div className="mx_RoomView">
+                <ErrorBoundary>
+                    <Suspense fallback={<Spinner />}>
+                        <SocialRoomPreviewPage
+                            roomId={roomId}
+                            preview={preview}
+                            via={this.roomViewStore.getViaServers()}
+                        />
+                    </Suspense>
+                </ErrorBoundary>
+            </div>
+        );
+    }
+
     private renderLocalRoomCreateLoader(localRoom: LocalRoom): ReactNode {
         if (!this.state.room || !this.context?.client) return null;
         const names = this.state.room.getDefaultRoomName(this.context.client.getSafeUserId());
@@ -2490,6 +2525,9 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
                     </div>
                 );
             } else {
+                const socialPreview = this.renderSocialPreview();
+                if (socialPreview) return socialPreview;
+
                 let inviterName: string | undefined;
                 if (this.props.oobData) {
                     inviterName = this.props.oobData.inviterName;
@@ -2596,6 +2634,9 @@ export class RoomView extends React.Component<IRoomProps, IRoomState> {
             this.canAskToJoin &&
             ([KnownMembership.Knock, KnownMembership.Leave] as Array<string>).includes(myMembership)
         ) {
+            // Haven: a follow request sent from Social's follow page keeps showing there.
+            const socialPreview = myMembership === KnownMembership.Knock ? this.renderSocialPreview() : null;
+            if (socialPreview) return socialPreview;
             return (
                 <div className="mx_RoomView">
                     <ErrorBoundary>

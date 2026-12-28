@@ -106,13 +106,19 @@ const { newTimelinePanelHandle, newTimelinePanelProps } = vi.hoisted(() => ({
     /** The props the stub was last rendered with. */
     newTimelinePanelProps: { current: {} as Record<string, any> },
 }));
-import { opensAsSocial } from "../../../../../../src/apps/social/utils/openAsSocial";
+import { opensAsSocial, socialPreviewFromSummary } from "../../../../../../src/apps/social/utils/openAsSocial";
 vi.mock("../../../../../../src/apps/social/utils/openAsSocial", () => ({
     OPEN_AS_SOCIAL_SETTING: "Social.openRoomsAsSocial",
     opensAsSocial: vi.fn(() => false),
+    socialPreviewFromSummary: vi.fn(() => null),
 }));
 vi.mock("../../../../../../src/apps/social/views/SocialRoomPage", () => ({
     SocialRoomPage: () => <div data-testid="social-room-page" />,
+}));
+vi.mock("../../../../../../src/apps/social/views/SocialRoomPreviewPage", () => ({
+    SocialRoomPreviewPage: ({ roomId }: { roomId: string }) => (
+        <div data-testid="social-room-preview-page">{roomId}</div>
+    ),
 }));
 
 vi.mock("./NewTimelinePanel", () => ({
@@ -1286,6 +1292,32 @@ describe("RoomView", () => {
             expect(cli.peekInRoom).not.toHaveBeenCalled();
             expect(screen.getByRole("button", { name: "Join the discussion" })).toBeInTheDocument();
             expect(stores.roomViewStore.getRoomSummary()).toEqual(summary);
+        });
+
+        // Haven: a profile or group this server can't read shows Social's follow page, not the knock
+        // screen (SocialRoomPreviewPage).
+        it("shows Social's follow page for a profile it can't peek into", async () => {
+            const summary = {
+                room_id: room.roomId,
+                room_type: "org.matrix.msc4501.social.profile",
+                join_rule: "knock_restricted",
+                world_readable: true,
+                guest_can_join: false,
+                num_joined_members: 1,
+            } as unknown as Awaited<ReturnType<MatrixClient["getRoomSummary"]>>;
+            cli.getRoomSummary.mockResolvedValue(summary);
+            cli.peekInRoom.mockRejectedValue(new MatrixError({ errcode: "M_FORBIDDEN" }));
+            vi.mocked(socialPreviewFromSummary).mockReturnValue({ joinRule: "knock", name: "Profile" });
+
+            try {
+                await mountRoomView();
+
+                expect(await screen.findByTestId("social-room-preview-page")).toHaveTextContent(room.roomId);
+                expect(vi.mocked(socialPreviewFromSummary)).toHaveBeenCalledWith(summary);
+                expect(screen.queryByRole("button", { name: "Join the discussion" })).not.toBeInTheDocument();
+            } finally {
+                vi.mocked(socialPreviewFromSummary).mockReturnValue(null);
+            }
         });
 
         it("peeks into a room we have already joined", async () => {

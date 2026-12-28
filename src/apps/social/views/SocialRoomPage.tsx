@@ -199,6 +199,7 @@ export function SocialRoomPage({ room, focusEventId }: Props): JSX.Element {
                     focusEventToken={focusToken}
                     onTabChange={setTab}
                     autoFocusComposer
+                    writesUrl={false}
                 />
             </main>
             {isDraggingFile && getActiveAttachmentDropTarget() && (

@@ -120,6 +120,13 @@ describe("SocialRoomPage", () => {
         expect(vi.mocked(SocialRoomView).mock.lastCall?.[0].autoFocusComposer).toBe(true);
     });
 
+    // A Social address written from the room view left a history entry that opened the Social app,
+    // so Back from the next room showed this profile there instead.
+    it("keeps the room's own URL rather than the page's Social one", () => {
+        render(page());
+        expect(vi.mocked(SocialRoomView).mock.lastCall?.[0].writesUrl).toBe(false);
+    });
+
     it("attaches a file dropped on the window to the page's composer", () => {
         const file = new File(["x"], "a.png", { type: "image/png" });
         const drag = (type: string): void => {
