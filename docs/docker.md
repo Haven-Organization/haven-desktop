@@ -7,7 +7,7 @@ docker run -p 8080:80 ghcr.io/haven-organization/haven-web
 ```
 
 Then open <http://localhost:8080>. `latest` is the newest version; each version also has its own tag,
-such as `0.14.0`.
+such as `0.15.0`.
 
 Browsers only allow encryption on `https://` sites and `localhost`, so to use Haven from anywhere
 else, put the container behind a reverse proxy that handles HTTPS.

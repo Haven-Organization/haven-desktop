@@ -33,6 +33,25 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="0.15.0" date="2026-12-28">
+      <description>
+        <p>A macOS version, profile tabs, galleries, and Social pages in the room list:</p>
+        <ul>
+          <li>A macOS version for Apple Silicon and Intel Macs, not yet signed by Apple</li>
+          <li>Profiles and groups have Posts, Posts &amp; Replies and Media tabs, with an unread line and a button that jumps to the first unread post</li>
+          <li>Profiles and groups in the room list open as their Social page, and have their own Social space</li>
+          <li>Pictures and videos sent together show as a gallery, with a viewer that steps through them</li>
+          <li>Animated avatars, with settings to turn them off, and room and profile banners that open full size</li>
+          <li>Private notes on people's profiles (MSC4441), and their handles on other networks from profile connections (MSC4607)</li>
+          <li>Multiple accounts: send as another account with a shortcut like /q, and manage a room as any of your accounts in it</li>
+          <li>Smoother picture in picture, with a button that goes back to the message</li>
+          <li>PeerTube videos play embedded from any instance</li>
+          <li>Stickers go on the post's attachment shelf in Social, posts have a React button, and reactions with custom emoji carry their names</li>
+          <li>Formatted names are a setting under Appearance, on by default</li>
+          <li>Sync with the latest upstream Element (26 commits)</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.14.0" date="2026-12-18">
       <description>
         <p>Sync with upstream Element and its security fixes, picture in picture, and multiple accounts:</p>
