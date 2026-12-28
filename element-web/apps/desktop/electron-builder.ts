@@ -22,7 +22,7 @@ import { LogMessageByKey } from "app-builder-lib/out/node-module-collector/modul
 import { createAppImageUpdateInfoHook } from "./scripts/appimage-update-info.js";
 
 import pkg from "./package.json" with { type: "json" };
-import { createCachedSign, getAuthenticodeSignature, getSignToolManager } from "./scripts/sign-cache.ts";
+import { createCachedSign } from "./scripts/sign-cache.ts";
 import { assertNoHardLinks } from "./scripts/hard-links.ts";
 import { pruneSeshatBinaries } from "./scripts/seshat-binaries.ts";
 import { writeMacReleasesJson } from "./scripts/mac-releases.ts";
@@ -31,6 +31,7 @@ import { assertNativeLibraries } from "./scripts/native-libraries.ts";
 import { toSquirrelVersion } from "./scripts/squirrel-version.ts";
 import { assertAsarIntegrity, getPackagedAppPath } from "./scripts/check-asar-integrity.ts";
 import { notariseDmg } from "./scripts/notarise-dmg.ts";
+import { assertWindowsSigned, getAuthenticodeSignature, getSignToolManager } from "./scripts/win-sign.ts";
 
 /**
  * This script has different outputs depending on your os platform.
@@ -384,6 +385,7 @@ const config: Omit<Writable<Configuration>, "electronFuses" | "publish"> & {
         await assertArtifactsPresent(buildResult);
         recordPrepackagedApp();
         await assertAsarIntegrity(buildResult, packagedAppPaths);
+        await assertWindowsSigned(packagedAppPaths, buildResult.artifactPaths);
         const macReleases = await writeMacReleasesJson(
             buildResult,
             config.extraMetadata.version ?? pkg.version,

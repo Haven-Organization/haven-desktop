@@ -33,6 +33,7 @@ import {
     type TimestampDisplayState,
 } from "./EventTileDerivedState";
 import { type MemberInfo } from "./DisambiguatedProfileViewModel";
+import { textForEvent } from "../../../../TextForEvent";
 import { TimelineRenderingType } from "../../../../contexts/RoomContext";
 import { type Layout } from "../../../../settings/enums/Layout";
 import { MessageTimestampViewModel, type MessageTimestampViewModelProps } from "./timestamp/MessageTimestampViewModel";
@@ -141,6 +142,8 @@ export interface EventTileMultiSelectState {
     selectable: boolean;
     /** Whether the event is selected. */
     selected: boolean;
+    /** The event as text, naming its sender, such as "Alice: Hello". */
+    label?: string;
 }
 
 /** Event display inputs after renderer and event display information has been normalized. */
@@ -611,7 +614,7 @@ export class EventTileViewModel extends BaseViewModel<EventTileViewModelRenderSt
 
     /** Whether the event can be selected and is selected, while its timeline is selecting events. */
     private static getMultiSelectState(
-        { multiSelect, mxEvent }: EventTileViewModelDependencies,
+        { multiSelect, mxEvent, matrixClient }: EventTileViewModelDependencies,
         forExport: boolean | undefined,
     ): EventTileMultiSelectState | undefined {
         if (!multiSelect?.isActive || forExport) return undefined;
@@ -619,6 +622,7 @@ export class EventTileViewModel extends BaseViewModel<EventTileViewModelRenderSt
         return {
             selectable: multiSelect.isSelectable(mxEvent),
             selected: !!eventId && multiSelect.isSelected(eventId),
+            label: textForEvent(mxEvent, matrixClient) || undefined,
         };
     }
 

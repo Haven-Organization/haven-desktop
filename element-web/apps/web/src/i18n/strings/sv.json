@@ -794,6 +794,18 @@
             "master_private_key_cached_status": "Privat huvudnyckel:",
             "not_found": "hittades inte",
             "not_found_locally": "hittades inte lokalt",
+            "not_found_remotely": "hittades inte remotely",
+            "offline_device": "Enhet i offline-läge",
+            "offline_device_dehydration_key": "Nyckel till Dehydration",
+            "offline_device_dehydration_key_cached_locally": "cachad lokalt",
+            "offline_device_dehydration_key_cached_remotely": "cachade server-side",
+            "offline_device_id": "ID för enhet i offline-läge",
+            "offline_device_id_none": "Ingen",
+            "offline_device_next_scheduled_dehydration": "Nästa schemalagda uppdatering av dehydrated enhet",
+            "offline_device_next_scheduled_dehydration_none": "inte schemalagd",
+            "offline_device_status": "Status för enheter i offline-läge:",
+            "offline_device_status_server_disabled": "inaktiverad server-side",
+            "offline_device_status_server_enabled": "aktiverad server-side",
             "secret_storage_not_ready": "inte klar",
             "secret_storage_ready": "klar",
             "secret_storage_status": "Hemlig lagring:",
@@ -986,12 +998,6 @@
             "heading": "Någon av följande kan vara äventyrad:",
             "title": "Dina meddelanden är inte säkra"
         },
-        "new_recovery_method_detected": {
-            "description_1": "En ny säkerhetsfras och -nyckel för säkra meddelanden har detekterats.",
-            "description_2": "Den här enheten krypterar historik med den nya återställningsmetoden.",
-            "title": "Ny återställningsmetod",
-            "warning": "Om du inte har ställt in den nya återställningsmetoden kan en angripare försöka komma åt ditt konto. Byt ditt kontolösenord och ställ in en ny återställningsmetod omedelbart i inställningarna."
-        },
         "pinned_identity_changed": "%(displayName)ss (<b>%(userId)s</b>) digitala identitet återställdes. <a>Läs mer</a>",
         "pinned_identity_changed_no_displayname": "<b>%(userId)s</b>s användarkonto återställdes. <a>Läs mer</a>",
         "recovery_key_description": "Dina chattar säkerhetskopieras automatiskt med end-to-end-kryptering. För att återställa denna säkerhetskopia och behålla din digitala identitet när du förlorar åtkomst till alla dina enheter behöver du din återställningsnyckel.",
@@ -1002,7 +1008,6 @@
             "warning": "Om du inte tog bort återställningsmetoden kan en angripare försöka komma åt ditt konto. Byt ditt kontolösenord och ställ in en ny återställningsmetod omedelbart i inställningarna."
         },
         "set_up_recovery": "Säkerhetskopiera dina chattar",
-        "set_up_toast_title": "Ställ in säker säkerhetskopiering",
         "turn_on_key_storage": "Slå på nyckellagring",
         "turn_on_key_storage_description": "Detta gör att du kan se din chatthistorik på alla nya enheter och krävs för säkerhetskopiering av chattar och digital identitet.",
         "unable_to_setup_keys_error": "Kunde inte ställa in nycklar",
@@ -2561,10 +2566,18 @@
                 "title": "Nyckellagring"
             },
             "offline_device": {
+                "activate": "Aktivera",
+                "activate_offline_device": "Aktivera enhet i offline-läge",
+                "create_recovery_key_to_activate": "Skapa en återställningsnyckel för att aktivera din enhet i offline-läge.",
+                "enter_your_recovery_key": "Ange din återställningsnyckel",
+                "need_to_enter_recovery_key": "Du måste ange din återställningsnyckel.",
                 "offline_device_active": "Aktiv",
                 "offline_device_description": "Med funktionen för offlineenheter kan du ta emot krypterade meddelanden även när du inte är inloggad på någon enhet.",
                 "offline_device_not_available": "Ej tillgänglig",
-                "title": "Enhet i offline-läge"
+                "title": "Enhet i offline-läge",
+                "you_can_now_receive": "Du kan nu ta emot krypterade meddelanden även när du inte är inloggad på några enheter.",
+                "your_offline_device_is_activated": "Din enhet i offline-läge är aktiverad",
+                "your_recovery_key_is_needed_to_activate_offline_device": "Din återställningsnyckel behövs för att aktivera din offline-enhet. Om du inte kommer ihåg din återställningsnyckel går du tillbaka till föregående skärm för att ändra återställningsnyckeln."
             },
             "recovery": {
                 "backup_set_up_hint": "För att ändra din återställningsnyckel, gå till <b>Inställningar → Kryptering → Säkerhetskopiering</b>",
@@ -2694,34 +2707,6 @@
             "default_label": "Tillåt användare att bjuda in dig till rum"
         },
         "jump_to_bottom_on_send": "Hoppa till botten av tidslinjen när du skickar ett meddelande",
-        "key_backup": {
-            "setup_secure_backup": {
-                "backup_setup_success_description": "Dina nycklar säkerhetskopieras nu från denna enhet.",
-                "backup_setup_success_title": "Säkerhetskopiering lyckades",
-                "cancel_warning": "Om du avbryter nu så kan du förlora krypterade meddelanden och data om du förlorar åtkomst till dina inloggningar.",
-                "confirm_security_phrase": "Bekräfta din säkerhetsfras",
-                "description": "Skydda mot att förlora åtkomst till krypterade meddelanden och data genom att säkerhetskopiera krypteringsnycklar på din server.",
-                "download_or_copy": "%(downloadButton)s eller %(copyButton)s",
-                "enter_phrase_description": "Ange en säkerhetsfras som bara du känner till, eftersom den används för att säkra din data. För att vara säker, bör du inte återanvända ditt kontolösenord.",
-                "enter_phrase_title": "Ange en säkerhetsfras",
-                "enter_phrase_to_confirm": "Ange din säkerhetsfras igen för att bekräfta den.",
-                "generate_security_key_description": "Vi kommer att generera en återställningsnyckel så du kan lagra någonstans säkert, som en lösenordshanterare eller ett kassaskåp.",
-                "generate_security_key_title": "Generera en återställningsnyckel",
-                "pass_phrase_match_failed": "Det matchar inte.",
-                "pass_phrase_match_success": "Det matchar!",
-                "phrase_strong_enough": "Fantastiskt! Den här säkerhetsfrasen ser tillräckligt stark ut.",
-                "secret_storage_query_failure": "Det gick inte att kontrollera nyckellagringsstatus",
-                "security_key_safety_reminder": "Lagra din återställningsnyckel säkert, som i en lösenordshanterare eller ett kassaskåp, eftersom den används för att säkra din krypterade data.",
-                "set_phrase_again": "Gå tillbaka och sätt den igen.",
-                "settings_reminder": "Du kan även ställa in säker säkerhetskopiering och hantera dina nycklar i inställningarna.",
-                "title_confirm_phrase": "Bekräfta säkerhetsfras",
-                "title_save_key": "Spara din återställningsnyckel",
-                "title_set_phrase": "Sätt en säkerhetsfras",
-                "unable_to_setup": "Det gick inte att konfigurera nyckellagring",
-                "use_different_passphrase": "Använd en annan lösenfras?",
-                "use_phrase_only_you_know": "Använd en hemlig fras endast du känner till, och spara valfritt en återställningsnyckel att använda för säkerhetskopiering."
-            }
-        },
         "key_export_import": {
             "confirm_passphrase": "Bekräfta lösenfrasen",
             "enter_passphrase": "Ange lösenfras",
@@ -2872,7 +2857,7 @@
             "message_search_pending_rooms": "Rum som väntar på indexering: %(pendingRooms)s",
             "message_search_room_progress": "%(doneRooms)s av %(totalRooms)s",
             "message_search_section": "Meddelandesök",
-            "message_search_sleep_time": "Hur snabbt ska meddelanden laddas ner.",
+            "message_search_sleep_time": "Hur långsamt ska meddelanden laddas ner (fördröjning i ms, ju större desto långsammare).",
             "message_search_space_used": "Använt utrymme:",
             "message_search_unsupported": "%(brand)s saknar vissa komponenter som krävs som krävs för att säkert cacha krypterade meddelanden lokalt. Om du vill experimentera med den här funktionen, bygg en anpassad %(brand)s Skrivbord med <nativeLink>sökkomponenter tillagda</nativeLink>.",
             "message_search_unsupported_web": "%(brand)s kan inte säkert cacha krypterade meddelanden lokalt när den kör i en webbläsare. Använd <desktopLink>%(brand)s Skrivbord</desktopLink> för att krypterade meddelanden ska visas i sökresultaten.",

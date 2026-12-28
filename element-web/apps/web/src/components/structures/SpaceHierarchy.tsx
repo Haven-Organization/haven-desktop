@@ -257,6 +257,7 @@ const Tile = React.forwardRef<HTMLLIElement, ITileProps>(function Tile(
         if (hasPermissions) {
             checkbox = (
                 <StyledCheckbox
+                    className="mx_SpaceHierarchy_roomTile_checkbox"
                     aria-labelledby={checkboxLabelId}
                     checked={!!selected}
                     tabIndex={-1}
@@ -283,7 +284,12 @@ const Tile = React.forwardRef<HTMLLIElement, ITileProps>(function Tile(
                         ev.stopPropagation();
                     }}
                 >
-                    <StyledCheckbox aria-labelledby={checkboxLabelId} disabled={true} tabIndex={-1} />
+                    <StyledCheckbox
+                        className="mx_SpaceHierarchy_roomTile_checkbox"
+                        aria-labelledby={checkboxLabelId}
+                        disabled={true}
+                        tabIndex={-1}
+                    />
                 </TextWithTooltip>
             );
         }
