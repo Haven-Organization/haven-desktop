@@ -14,7 +14,9 @@ name: Release build
 #
 # Pushing a haven-v* tag only builds the files: a web-only version bump is a tag with no release.
 # The Docker image is the exception: it's published to GitHub's registry for every haven-vX.Y.Z tag
-# pushed. A run started by hand builds and tests it, but doesn't publish it.
+# pushed. A run started by hand builds and tests it, and publishes it only with "Publish the Docker
+# image" ticked, for a haven-vX.Y.Z tag matching HAVEN_VERSION (to publish a version's image again,
+# such as with newer bridge widgets, without pushing its tag again).
 # A draft GitHub release is made only when this is run by hand from the Actions tab with "Make a
 # draft release" ticked, for a haven-vX.Y.Z tag matching HAVEN_VERSION. Someone still writes the
 # release notes and publishes it.
@@ -39,6 +41,11 @@ on:
                 type: string
             draft-release:
                 description: "Make a draft release (only for a haven-vX.Y.Z tag matching HAVEN_VERSION)"
+                required: false
+                type: boolean
+                default: false
+            publish-docker:
+                description: "Publish the Docker image (only for a haven-vX.Y.Z tag matching HAVEN_VERSION)"
                 required: false
                 type: boolean
                 default: false
@@ -166,6 +173,8 @@ jobs:
         env:
             VERSION: ${{ needs.webapp.outputs.version }}
             FULL_VERSION: ${{ needs.webapp.outputs.full-version }}
+            REF: ${{ inputs.ref || github.ref_name }}
+            PUBLISH_REQUESTED: ${{ inputs.publish-docker && 'true' || 'false' }}
         steps:
             - uses: actions/checkout@v4
               with:
@@ -193,21 +202,26 @@ jobs:
               run: ./docker/test-image.sh haven-web:test
 
             - name: Log in to GitHub's registry
-              if: github.event_name == 'push'
+              if: github.event_name == 'push' || inputs.publish-docker
               env:
                   GH_TOKEN: ${{ github.token }}
               run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-            # Only for a tag matching HAVEN_VERSION, so no other tag can replace a version's image.
+            # Only for a tag matching HAVEN_VERSION, so no other tag can replace a version's image. A run
+            # started by hand publishes only when asked to, and only for that tag as it is on GitHub.
             - name: Build for every platform, and publish
+              env:
+                  GH_TOKEN: ${{ github.token }}
               run: |
                   image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/haven-web"
                   publish=()
-                  if [ "$GITHUB_EVENT_NAME" = push ]; then
-                      if [ "$GITHUB_REF_NAME" = "haven-v$VERSION" ]; then
-                          publish=(--push)
+                  if [ "$GITHUB_EVENT_NAME" = push ] || [ "$PUBLISH_REQUESTED" = true ]; then
+                      if [ "$REF" != "haven-v$VERSION" ]; then
+                          echo "::warning::Not publishing: $REF isn't the tag haven-v$VERSION"
+                      elif [ "$GITHUB_EVENT_NAME" != push ] && ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$REF" > /dev/null; then
+                          echo "::warning::Not publishing: there's no tag $REF"
                       else
-                          echo "::warning::Not publishing: the tag $GITHUB_REF_NAME isn't haven-v$VERSION"
+                          publish=(--push)
                       fi
                   fi
                   docker buildx build --platform linux/amd64,linux/arm64 --build-context webapp=webapp \

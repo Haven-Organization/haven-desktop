@@ -221,8 +221,9 @@ the `haven-vX.Y.Z` tag with "Make a draft release" ticked: once every build has 
 draft release with all the files attached, ready for its notes to be written and published.
 
 The run also builds and tests the web version's [Docker image](docker.md), from the same web build.
-A pushed `haven-vX.Y.Z` tag that matches `HAVEN_VERSION` publishes it, as `X.Y.Z` and `latest`; a run
-started by hand doesn't.
+A pushed `haven-vX.Y.Z` tag that matches `HAVEN_VERSION` publishes it, as `X.Y.Z` and `latest`. A run
+started by hand publishes it only with "Publish the Docker image" ticked and that tag as the ref, such
+as to publish a version's image again with newer bridge widgets without pushing its tag again.
 
 The Linux packages are built on Ubuntu 22.04, whose glibc 2.35 is the oldest the `.deb` allows, and
 the run fails if a native module needs a newer one.
